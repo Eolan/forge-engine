@@ -6725,7 +6725,12 @@ float3 standard_light(Frame* f, Material mat, Surface s, StandardInputs si)
             room = interior_atlas(mat, o, d, s.instance_place, max(length(s.dpdx), length(s.dpdy)));
         else
             room = interior_room(o, d, s.instance_place, max(length(s.dpdx), length(s.dpdy)), shop);
-        float3 h = hash_color(s.instance_place);
+        // Each room cell in a whole-building or batched mesh picks its own curtain share
+        // (matching `interior_room`'s cell hash; single-window kits at cell (0,0) keep `instance_place`).
+        float2 room_size = ROOM_HIGH.xy - ROOM_LOW.xy;
+        float2 room_cell = floor((o.xy - ROOM_LOW.xy) / room_size);
+        uint curtain_id = s.instance_place ^ uint(int(room_cell.x) * 7919 + int(room_cell.y) * 104729);
+        float3 h = hash_color(curtain_id);
         // A shop keeps its window bare, and a picture of a room has its atlas's blinds.
         float curtain = !atlas && !shop && h.x < ROOM_CURTAINS ? 0.35 + 0.5 * h.x / ROOM_CURTAINS : 0.0;
         if (atlas)
