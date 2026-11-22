@@ -597,6 +597,11 @@ pub const MATERIAL_MASK_PAIRS: u32 = 262144;
 /// ([`forge_core::material::Parallax`], D-107).
 pub const MATERIAL_RELIEF: u32 = 524288;
 
+/// [`GpuMaterial`]'s flags: with [`MATERIAL_INTERIOR`], align each window's room box to its
+/// per-window UVs (`floor(uv)` = room id, `frac(uv)` = pane position) so batched/whole-building
+/// meshes never cut a partition wall through a window (`RenderLayer::interior_uv`).
+pub const MATERIAL_INTERIOR_UV: u32 = 1048576;
+
 /// The textures a world's materials sample, uploaded with their mips and visible to every
 /// shader through the bindless set. Released when dropped.
 pub struct TextureSet {
@@ -1487,6 +1492,11 @@ pub fn gpu_rows(table: &MaterialTable, textures: Option<&TextureSet>) -> Vec<Gpu
                         0
                     }
                     | if r.interior { MATERIAL_INTERIOR } else { 0 }
+                    | if r.interior && r.interior_uv {
+                        MATERIAL_INTERIOR_UV
+                    } else {
+                        0
+                    }
                     | if r.interior && r.shop {
                         MATERIAL_SHOP
                     } else {

@@ -317,6 +317,10 @@ pub struct RenderLayer {
     /// `emissive` lights them whole. The rooms stand in
     /// the mesh's own metres, so such a row reads no UVs: its `uv` is ignored.
     pub room_atlas: Option<RoomAtlas>,
+    /// With `interior`: align each window's interior box to the quad's per-window UVs (`floor(uv)`
+    /// picks the room seed, `frac(uv)` maps `[0, 1]` inside one room cell) so whole-building and
+    /// batched-city meshes never slice a partition wall across a window or misalign the floor.
+    pub interior_uv: bool,
     /// With `interior`: a shop behind the glass rather than a home: its floor level with the
     /// glass's foot, 6 m deep, shelves of goods on its walls, no curtain, and its lights
     /// brighter than a home's.
@@ -468,6 +472,7 @@ impl Default for RenderLayer {
             hex_tiling: false,
             world_projected: false,
             interior: false,
+            interior_uv: false,
             room_atlas: None,
             shop: false,
             glazed: false,

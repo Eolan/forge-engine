@@ -183,6 +183,7 @@ static const uint MATERIAL_FLAG_MICROBLEND = 65536; // a layered material's laye
 static const uint MATERIAL_FLAG_DRAWN_AFTER = 8192; // left out of the visibility pass, drawn after the resolve; the rays meet it (D-065's glass)
 static const uint MATERIAL_FLAG_MASK_PAIRS = 262144; // with MULTILAYER: its masks two a texture (BC5), the ninth and tenth in mask_texture_8 and _9
 static const uint MATERIAL_FLAG_RELIEF = 524288; // a height map marched in the resolve (D-107, `relief_surface`)
+static const uint MATERIAL_FLAG_INTERIOR_UV = 1048576; // with INTERIOR: align each window's room to its per-window UV cell (`RenderLayer::interior_uv`)
 static const uint CUTOUT_GROUND_WINDOW = 1u << 31; // `cluster_cutouts`: windowed ground reaching into the ground window (#197)
 static const uint CUTOUT_LADDER = 1u << 30;        // `describe_cluster`: a cluster of an instance crossing its ladder (D-075), dithered (`cutout_kept`)
 static const uint MESH_WINDOWED_GROUND = 1;     // Mesh::flags: its fragments in the frame's ground window go (#197)
@@ -6408,7 +6409,8 @@ float3 shop_shelves(float along, float up, uint id, float3 wall)
         return float3(0.30, 0.24, 0.18);
     float x = along / 0.3;
     uint block = uint(int(floor(x)));
-    float3 goods = hash_color(id ^ block * 0x9E3779B9u ^ uint(row) * 0x85EBCA6Bu) * 0.4 + 0.25;
+    float3 raw_goods = hash_color(id ^ block * 0x9E3779B9u ^ uint(row) * 0x85EBCA6Bu) * 0.4 + 0.25;
+    float3 goods = lerp(float3(0.46, 0.42, 0.37), raw_goods, 0.32);
     // The gap over the goods and between two boxes, in their shade.
     return frac(row) > 0.8 || frac(x) < 0.08 ? goods * 0.35 : goods;
 }
@@ -6720,16 +6722,34 @@ float3 standard_light(Frame* f, Material mat, Surface s, StandardInputs si)
         // keeps its rooms (by its index, every window after it changed room).
         bool shop = (mat.flags & MATERIAL_FLAG_SHOP) != 0;
         bool atlas = (mat.flags & MATERIAL_FLAG_ROOM_ATLAS) != 0;
+        bool uv_fit = (mat.flags & MATERIAL_FLAG_INTERIOR_UV) != 0 && s.has_uv;
+        float3 room_o = o;
+        uint room_seed = s.instance_place;
+        if (uv_fit)
+        {
+            // Fit one complete room cleanly inside each window quad (`floor(uv)` = per-window seed,
+            // `frac(uv)` = [0, 1] inside the pane), guaranteeing zero mid-window wall splits and
+            // exact floor/sill alignment on arbitrary whole-building and batched-city meshes.
+            float2 win_cell = floor(s.uv - 1e-4);
+            float2 wuv = saturate(s.uv - win_cell);
+            room_seed = s.instance_place ^ uint(int(win_cell.x) * 7919 + int(win_cell.y) * 104729);
+            room_o = shop
+                ? float3(lerp(-0.95, 2.15, wuv.x), lerp(0.08, 3.15, wuv.y), 0.0)
+                : float3(lerp(-0.55, 1.75, wuv.x), lerp(-0.10, 1.85, wuv.y), 0.0);
+        }
         float3 room;
         if (atlas)
-            room = interior_atlas(mat, o, d, s.instance_place, max(length(s.dpdx), length(s.dpdy)));
+            room = interior_atlas(mat, room_o, d, room_seed, max(length(s.dpdx), length(s.dpdy)));
         else
-            room = interior_room(o, d, s.instance_place, max(length(s.dpdx), length(s.dpdy)), shop);
-        // Each room cell in a whole-building or batched mesh picks its own curtain share
-        // (matching `interior_room`'s cell hash; single-window kits at cell (0,0) keep `instance_place`).
-        float2 room_size = ROOM_HIGH.xy - ROOM_LOW.xy;
-        float2 room_cell = floor((o.xy - ROOM_LOW.xy) / room_size);
-        uint curtain_id = s.instance_place ^ uint(int(room_cell.x) * 7919 + int(room_cell.y) * 104729);
+            room = interior_room(room_o, d, room_seed, max(length(s.dpdx), length(s.dpdy)), shop);
+        // Each room cell picks its own French sheer net curtain share.
+        uint curtain_id = room_seed;
+        if (!uv_fit)
+        {
+            float2 room_size = ROOM_HIGH.xy - ROOM_LOW.xy;
+            float2 room_cell = floor((o.xy - ROOM_LOW.xy) / room_size);
+            curtain_id = s.instance_place ^ uint(int(room_cell.x) * 7919 + int(room_cell.y) * 104729);
+        }
         float3 h = hash_color(curtain_id);
         // A shop keeps its window bare, and a picture of a room has its atlas's blinds.
         float curtain = !atlas && !shop && h.x < ROOM_CURTAINS ? 0.35 + 0.5 * h.x / ROOM_CURTAINS : 0.0;
