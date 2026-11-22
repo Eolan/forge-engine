@@ -474,6 +474,15 @@ pub fn decal_reflections(default: bool) -> Spec<bool> {
     )
 }
 
+/// D-110: stochastic ray-fade candidate testing for instances crossing a D-106 handover.
+pub fn ray_fade(default: bool) -> Spec<bool> {
+    Spec::bool(
+        "r.rays.fade",
+        default,
+        "Rays meet fading instances by chance matching their drawn share during D-106 hand-overs (D-110).",
+    )
+}
+
 /// Relief marched from the rows' height maps (D-107).
 pub fn pom(default: bool) -> Spec<bool> {
     Spec::bool(

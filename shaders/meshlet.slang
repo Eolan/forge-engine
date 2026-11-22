@@ -200,6 +200,7 @@ static const float STAND_IN_SHADOW_START = 4.0; // metres, for INSTANCE_GOES; on
 static const uint INSTANCE_NO_HEIGHTS = 4096;   // Instance::flags: left out of the heights seen from above (#418: a plant, whose crown is no roof)
 static const uint INSTANCE_NO_ROOM_LIGHT = 2048; // Instance::flags: left out of a cube's faces where the cube is its room's light (#416: a house's furniture)
 static const uint INSTANCE_HULL = 1024;        // Instance::flags: a hull round other instances (D-106): a shadow ray from one of them meets it from its front alone (`ray_blocked`, `g_shadows_leave_hulls`)
+static const uint INSTANCE_FADING = 8192;      // Instance::flags: in a D-106 handover (D-110): non-opaque in TLAS, tested against drawn share when OPTION_FADE_RAYS is on
 static const uint INSTANCE_NO_FAR_SHADOW_RAYS = 64; // Instance::flags: not met by the shadow rays from far points (D-075 step 3, `shadow_world`)
 // The TLAS records' mask bits, one a world of rays (#301): an instance a kind of ray does not meet
 // leaves its bit out, and a pass's rays carry their own (`g_ray_mask`).
@@ -267,6 +268,8 @@ static const uint OPTION_SCREEN_GI = 1u << 22;
 static const uint OPTION_HEIGHT_LIGHT = 1u << 23;
 // With it: the street cubes' ambient light stays over it; else only a room's cube does.
 static const uint OPTION_HEIGHT_STREETS = 1u << 24;
+// D-110 (`r.rays.fade`): rays test INSTANCE_FADING candidates against their D-106 drawn share.
+static const uint OPTION_FADE_RAYS = 1u << 28;
 static const uint OPTION_RING_MOVERS = 1u << 17;
 // With OPTION_RING: a ring past the scene's far shadows, whose casters are the far shadow rays' world.
 static const uint OPTION_RING_FAR = 1u << 18;
@@ -664,6 +667,8 @@ static uint g_ray_mask = RAY_SHADOW;
 // open bases of the buildings' hulls, and its rays, passing up through them and out by their
 // roofs, lost the buildings' shadows until the buildings' own pieces came.
 static bool g_shadows_leave_hulls = true;
+// D-110: per-ray fade threshold in [0, 1) matching the pixel's D-106 draw noise (negative: no fade test).
+static float g_ray_fade_noise = -1.0;
 // The ray flag that says so.
 uint hull_flag()
 {
@@ -7533,7 +7538,9 @@ float denoised_sun_shadow(Frame* f, float3 n, uint2 pixel)
 // (`ray_candidate_kept`, `shadow_candidate_kept`), as an any-hit shader would (#265).
 uint ray_opacity(Frame* f)
 {
-    return (f[0].flags & (FLAG_CUTOUTS | FLAG_JELLY)) != 0 ? RAY_FLAG_NONE : RAY_FLAG_FORCE_OPAQUE;
+    bool non_opaque = (f[0].flags & (FLAG_CUTOUTS | FLAG_JELLY)) != 0
+        || (f[0].options & OPTION_FADE_RAYS) != 0u;
+    return non_opaque ? RAY_FLAG_NONE : RAY_FLAG_FORCE_OPAQUE;
 }
 
 // The triangle of instance `instance`'s cut a ray met: `primitive` of its structure's `geometry`,
@@ -7583,6 +7590,20 @@ bool ray_candidate_kept(Frame* f, uint instance, uint primitive, float2 b)
 {
     RtScene* rs = f[0].rt_scene;
     Instance inst = f[0].instances[instance];
+    // D-110: a fading instance is met with the same probability as its D-106 drawn share, using the
+    // pixel's draw noise so a stand-in and its replacement pieces take exact complementary shares.
+    if ((f[0].options & OPTION_FADE_RAYS) != 0u
+        && (inst.flags & INSTANCE_FADING) != 0u
+        && g_ray_fade_noise >= 0.0
+        && instance_fading_now(f, instance, inst))
+    {
+        float value = f[0].ladder[instance];
+        float noise = g_ray_fade_noise * FADE_WHOLE;
+        float goes = fade_goes(value);
+        float comes = fade_comes(value);
+        if (noise < goes || noise >= comes)
+            return false;
+    }
     RtMesh mesh = rs[0].meshes[inst.mesh];
     uint tri = mesh.first_triangle + primitive;
     Material mat = f[0].materials[inst.material + rs[0].sections[tri]];
@@ -9339,6 +9360,7 @@ uint shade_pixel<let SHADOWS : int>(uint class_index, uint2 pixel, uint vis)
     g_ray_mask = shadow_world(f, surface_relative, pixel);
     // As `sun_shadow_trace_main`: a stand-in's own surface is no piece of a hull.
     g_shadows_leave_hulls = grass || (f[0].instances[p.instance_index].flags & INSTANCE_COARSE) == 0u;
+    g_ray_fade_noise = interleaved_gradient_noise(pixel, f[0].noise_frame, float2(41.0, 7.0));
     // The rings' shadow (D-108) where no ray can trace: the same image the denoiser's would be.
     if ((SHADOWS == 0 || f[0].tlas == 0) && (f[0].flags & FLAG_SHADOWS) != 0 && resolve_push.sun_shadow != 0xFFFFFFFFu)
         s.shadow = denoised_sun_shadow(f, grass ? s.n : leaf_shadow_normal(f, mat, s.n), pixel);
@@ -10277,6 +10299,7 @@ void sun_shadow_trace_main(uint3 id : SV_DispatchThreadID)
     g_ray_mask = shadow_world(f, surface_relative, pixel);
     // A stand-in's own surface is no piece of a hull (`g_shadows_leave_hulls`).
     g_shadows_leave_hulls = is_grass(vis) || (s.inst.flags & INSTANCE_COARSE) == 0u;
+    g_ray_fade_noise = interleaved_gradient_noise(pixel, f[0].noise_frame, float2(41.0, 7.0));
     // A point of the disc, uniform in area, as `sun_shadow` aims.
     float2 u = spatio_temporal_noise(pixel, f[0].noise_frame);
     float3 t = normalize(cross(sun, abs(sun.y) < 0.99 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0)));
@@ -10809,6 +10832,7 @@ void diffuse_trace_main(uint3 id : SV_DispatchThreadID)
     }
     // The trees' cards near, their proxies far, as the resolve's own rays.
     g_ray_mask = shadow_world(f, s.relative, pixel);
+    g_ray_fade_noise = interleaved_gradient_noise(pixel, f[0].noise_frame, float2(41.0, 7.0));
     // The noise's point moved by R2's first step, apart from the sun's disc points of
     // `sun_shadow_trace_main`. It repeats with TAA's cycle: a pixel traces the cycle's directions
     // (8 under DLAA) over and over, and REBLUR settles on them. Turned each round, they doubled a
@@ -11977,7 +12001,12 @@ void tlas_instances_main(uint3 id : SV_DispatchThreadID)
     // stays non-opaque as a whole.
     uint masked = vacant ? 0u : masked_rows(inst);
     uint opacity = 0x4u; // VK_GEOMETRY_INSTANCE_FORCE_OPAQUE_BIT
-    if (masked != 0u)
+    if (!vacant && (inst.flags & INSTANCE_FADING) != 0u)
+    {
+        // D-110: fading instances enter the candidate loop so rays test their D-106 drawn share.
+        opacity = 0x8u | 0x20u; // FORCE_NO_OPAQUE | DISABLE_OPACITY_MICROMAPS_EXT
+    }
+    else if (masked != 0u)
     {
         opacity = 0x8u; // FORCE_NO_OPAQUE
         if (tlas_push.rt_meshes != nullptr)

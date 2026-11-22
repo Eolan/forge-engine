@@ -60,6 +60,8 @@ pub(crate) struct RenderVars {
     reflection_motion: Var<bool>,
     /// The decals' mirror rays (`r.reflections.decals`, #395).
     decal_reflections: Var<bool>,
+    /// Rays meet fading instances by chance matching their drawn share (`r.rays.fade`, D-110).
+    ray_fade: Var<bool>,
     /// The settings that are a bit of the culling flags: shadows, reflections, culling, LOD and
     /// the debug views.
     bits: Vec<(Var<bool>, u32)>,
@@ -370,6 +372,7 @@ impl Gallery {
                 true,
                 self.renderer.decal_mirrors,
             ),
+            ray_fade: s.add_from(rs::ray_fade(false), false, self.renderer.fade_rays),
             pom: s.add(rs::pom(self.renderer.relief.enabled)),
             pom_steps: s.add(rs::pom_steps(i64::from(self.renderer.relief.steps))),
             pom_shadow_steps: s.add(rs::pom_shadow_steps(i64::from(
@@ -854,6 +857,9 @@ impl Gallery {
         }
         if changed(v.decal_reflections) {
             self.renderer.decal_mirrors = s.get(v.decal_reflections);
+        }
+        if changed(v.ray_fade) {
+            self.renderer.fade_rays = s.get(v.ray_fade);
         }
         self.renderer.relief = forge_render::parallax::ReliefSettings {
             enabled: s.get(v.pom),

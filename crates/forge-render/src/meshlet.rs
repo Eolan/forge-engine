@@ -151,6 +151,9 @@ const INSTANCE_COARSE: u32 = 512;
 /// `Instance::flags`: a hull the shadow rays pass out of ([`Visibility::hull`], `INSTANCE_HULL` in
 /// the shader).
 const INSTANCE_HULL: u32 = 1024;
+/// `Instance::flags`: an instance in a D-106 handover whose ray hits are tested stochastically
+/// against its drawn share ([`Visibility::fading`], `INSTANCE_FADING` in the shader, D-110).
+const INSTANCE_FADING: u32 = 8192;
 /// `Instance::flags`: an instance with a side it goes across (D-106, a stand-in): its shadow rays
 /// start clear of the pieces replacing it (`INSTANCE_GOES` in the shader).
 const INSTANCE_GOES: u32 = 256;
@@ -182,6 +185,9 @@ pub struct Visibility {
     /// that starts inside it passes out. For a shell that encloses a volume with its triangles
     /// wound to face out; a sheet marked so would cast from one side only.
     pub hull: bool,
+    /// In a D-106 fade crossing (D-110): flagged non-opaque in the TLAS so rays meet it with the
+    /// same probability as its drawn share when `r.rays.fade` (`MeshletRenderer::fade_rays`) is on.
+    pub fading: bool,
     /// Drawn in a reflection cube's faces where the cube is its room's light (D-108 without
     /// probes, #416): a house's furniture is not. A cube sees its room from one point, and a table
     /// beside that point fills a share of its view it has none of in the room's surface. Its own
@@ -205,6 +211,7 @@ impl Visibility {
         mirrors: true,
         coarse: false,
         hull: false,
+        fading: false,
         rooms: true,
         heights: true,
     };
@@ -218,6 +225,7 @@ impl Visibility {
         mirrors: false,
         coarse: false,
         hull: false,
+        fading: false,
         rooms: true,
         heights: true,
     };
@@ -231,6 +239,7 @@ impl Visibility {
         mirrors: false,
         coarse: false,
         hull: false,
+        fading: false,
         rooms: true,
         heights: true,
     };
@@ -245,6 +254,7 @@ impl Visibility {
         mirrors: false,
         coarse: false,
         hull: false,
+        fading: false,
         rooms: true,
         heights: true,
     };
@@ -274,6 +284,7 @@ impl Visibility {
             })
             | (if self.coarse { INSTANCE_COARSE } else { 0 })
             | (if self.hull { INSTANCE_HULL } else { 0 })
+            | (if self.fading { INSTANCE_FADING } else { 0 })
             | (if self.rooms {
                 0
             } else {
@@ -322,6 +333,7 @@ fn ray_worlds(flags: u32) -> u32 {
 const INSTANCE_VISIBILITY: u32 = INSTANCE_NO_RASTER
     | INSTANCE_COARSE
     | INSTANCE_HULL
+    | INSTANCE_FADING
     | INSTANCE_NO_SHADOW_RAYS
     | INSTANCE_NO_FAR_SHADOW_RAYS
     | INSTANCE_NO_PROBE_RAYS
@@ -911,6 +923,9 @@ const OPTION_SCREEN_GI: u32 = 1 << 22;
 const OPTION_HEIGHT_LIGHT: u32 = 1 << 23;
 /// `options`, with it: the street cubes' ambient light stays over it (`OPTION_HEIGHT_STREETS`).
 const OPTION_HEIGHT_STREETS: u32 = 1 << 24;
+/// `options`: rays test [`Visibility::fading`] instances stochastically against their D-106 drawn
+/// share (D-110, `r.rays.fade`, `OPTION_FADE_RAYS`).
+const OPTION_FADE_RAYS: u32 = 1 << 28;
 /// `options`, with the heights' light: it takes the street cubes' colour where one stands
 /// (`OPTION_HEIGHT_COLOUR`, #420).
 const OPTION_HEIGHT_COLOUR: u32 = 1 << 26;
@@ -5565,6 +5580,9 @@ pub struct MeshletRenderer {
     pub decal_mirrors: bool,
     /// Relief marched from the rows' height maps, and the micro-shadows (D-107).
     pub relief: crate::parallax::ReliefSettings,
+    /// Whether rays test [`Visibility::fading`] instances stochastically against their D-106 drawn
+    /// share (D-110, `r.rays.fade`, off by default until measured on the city flight).
+    pub fade_rays: bool,
 }
 
 /// What to draw this frame.
@@ -6202,6 +6220,7 @@ impl MeshletRenderer {
             gi_trace: false,
             decal_mirrors: true,
             relief: crate::parallax::ReliefSettings::default(),
+            fade_rays: false,
         })
     }
 
@@ -6817,6 +6836,11 @@ impl MeshletRenderer {
                         } else {
                             0
                         }
+                } else {
+                    0
+                }
+                | if self.fade_rays {
+                    OPTION_FADE_RAYS
                 } else {
                     0
                 }
@@ -11477,6 +11501,20 @@ mod tests {
         assert_eq!(builder.far_shadows, 0.0);
         builder.set_far_shadows(60.0);
         assert_eq!(builder.far_shadows, 60.0);
+    }
+
+    /// D-110: `Visibility::fading` sets `INSTANCE_FADING` without affecting the default presets or
+    /// ray-world masks.
+    #[test]
+    fn fading_visibility_sets_fading_bit() {
+        assert_eq!(Visibility::ALL.flags() & INSTANCE_FADING, 0);
+        assert_eq!(Visibility::NONE.flags() & INSTANCE_FADING, 0);
+        let v = Visibility {
+            fading: true,
+            ..Visibility::ALL
+        };
+        assert_eq!(v.flags(), INSTANCE_FADING);
+        assert_ne!(INSTANCE_VISIBILITY & INSTANCE_FADING, 0);
     }
 
     /// A ladder (D-075): the mesh names its next step, its instances' spheres hold the next

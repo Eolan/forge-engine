@@ -13623,6 +13623,11 @@ Measured on the city flight (2026-11-11, after the hull rule and the played run'
 
 **Not in this decision:** the probes and the surface cache already cross over a second or more by their own blend; the rings of the tier without rays (D-108) keep their cut.
 
+**Built (step 1, 2026-11-22):**
+- `Visibility::fading` (`INSTANCE_FADING`) in `forge-render/src/meshlet.rs` marks instances in a D-106 handover non-opaque in `tlas_instances_main` (`FORCE_NO_OPAQUE | DISABLE_OPACITY_MICROMAPS_EXT`).
+- `r.rays.fade` (`rs::ray_fade`, default `false`) drives `MeshletRenderer::fade_rays` → `OPTION_FADE_RAYS`.
+- `ray_candidate_kept` in `shaders/meshlet.slang` tests fading candidates against `[fade_goes, fade_comes)` using `g_ray_fade_noise` seeded from D-106's exact per-pixel draw noise (`interleaved_gradient_noise(pixel, noise_frame, (41, 7))`) in the resolve, sun shadow trace, and GI trace passes so stand-ins and replacement pieces take complementary ray shares.
+
 ## D-111 — The first launch on a GPU with ray queries but little headroom: which tier it picks ✅ (the owner, 2026-11-21: by the preset)
 
 **The question:** D-108 decided that rays stay the default wherever the device has them, and D-081's first launch picks a quality preset by the GPU's memory. Since 2026-11-21 the tier without rays is a setting (`r.rays 0`, the menu's "Ray tracing" row). Should the first launch pick it on a GPU that has ray queries but little headroom?
