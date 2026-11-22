@@ -11484,6 +11484,8 @@ struct RequestedRaysPush
     uint color_image;       // storage (rgba16f): read and written
     uint width;
     uint height;
+    uint probe_base;        // D-109: non-zero when the requesting pass used probes for its indoor base mirror
+    uint _pad;
 };
 
 [[vk::push_constant]]
@@ -11533,6 +11535,21 @@ void requested_rays_main(uint3 id : SV_DispatchThreadID)
         {
             float4 up_table = p.sky[SH_COEFFICIENTS];
             float3 mirror = sky_view_luminance(uint(up_table.w + 0.5), up_table.xyz, p.sky[SH_COEFFICIENTS + 1].xyz, direction) * 3.14159265;
+            if (p.probe_base != 0u && p.probes != nullptr)
+            {
+                // Match `glass/draw`'s D-109 indoor probe base mirror using the exact mirror
+                // normal identity `normalize(v + r) == n` so replacement is energy-conserving.
+                float3 cam_rel = point.xyz / point.w;
+                float3 v = normalize(-cam_rel);
+                float3 half_n = v + direction;
+                float3 n = dot(half_n, half_n) > 1e-6 ? normalize(half_n) : direction;
+                float3 open_n = sh_irradiance(p.sky, n);
+                float3 open_r = sh_irradiance(p.sky, direction);
+                float3 toward_r;
+                float sky_limit;
+                probe_irradiance_mirror(p.probes, world, n, n, v, open_n, direction, open_r, toward_r, sky_limit);
+                mirror = lerp(toward_r, mirror, sky_limit);
+            }
             added += request.w * (hit.xyz - mirror) * (f[0].sun_illuminance * f[0].exposure / 3.14159265);
         }
     }

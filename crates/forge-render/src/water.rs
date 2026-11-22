@@ -2565,6 +2565,7 @@ impl WaterSurface {
             sun: sun_requests,
             depth,
             view_proj: params.view_proj,
+            probe_base: false,
         }
     }
 }

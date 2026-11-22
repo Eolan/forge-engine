@@ -4984,6 +4984,7 @@ impl Demo for Gallery {
                     } else {
                         Vec3::ZERO
                     },
+                    probes,
                 },
                 taa_frame.color,
                 targets.depth,

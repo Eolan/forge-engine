@@ -17,6 +17,7 @@
 // it by the room's own depth).
 
 import bindless;
+import probes;
 import skyframe;
 import skyview;
 import sh;
@@ -145,6 +146,7 @@ struct GlassFrame
     float4 sun;           // xyz: towards the sun, unit (#339's glints)
     float4 sun_light;     // rgb: its pre-exposed illuminance through the air (0 below the horizon)
     float2* pane_heights; // each pane's lowest and highest corner as given (#339's blinds); null without pane ids
+    ProbeField* probes;   // D-109: or null; indoors, the room's probes replace the open sky
 };
 
 struct GlassPush
@@ -319,12 +321,30 @@ float4 draw_main(GlassVaryings input) : SV_Target0
     GlassLight l = glass_light(f, input);
     float4 up_table = f[0].sky_light[SH_COEFFICIENTS];
     float3 forward = f[0].sky_light[SH_COEFFICIENTS + 1].xyz;
-    float3 sky = sky_view_luminance(uint(up_table.w + 0.5), up_table.xyz, forward, l.mirror) * f[0].sky_scale;
+    float3 sky_pi = sky_view_luminance(uint(up_table.w + 0.5), up_table.xyz, forward, l.mirror) * PI;
+    float3 sky_diffuse_pi = sh_irradiance(f[0].sky_light, l.normal);
+    float3 mirror_pi = sky_pi;
+    float3 diffuse_pi = sky_diffuse_pi;
+    // D-109: when probes are bound, panes facing an enclosed room take the room's probes for
+    // their mirror term and local probe irradiance for their haze veil & blinds instead of the
+    // open sky (preventing white sky glare on interior windows & halls).
+    if (f[0].probes != nullptr)
+    {
+        float3 world = input.rel + f[0].camera.xyz;
+        float3 v = -input.rel / max(l.distance, 1e-4);
+        float3 open_r = sh_irradiance(f[0].sky_light, l.mirror);
+        float3 toward_r;
+        float sky_limit;
+        diffuse_pi = probe_irradiance_mirror(
+            f[0].probes, world, l.normal, l.normal, v, sky_diffuse_pi, l.mirror, open_r, toward_r, sky_limit);
+        mirror_pi = lerp(toward_r, sky_pi, sky_limit);
+    }
+    float3 sky = mirror_pi * (f[0].sky_scale / PI);
     // The pane's haze (#339): what it scatters of what passes is taken from the room behind and
-    // given back as a veil the sky lights, as a white diffuser facing out would be.
+    // given back as a veil the local light illuminates, as a white diffuser would be.
     float through = l.through * (1.0 - l.haze) * (1.0 - l.blind);
     float alpha = 1.0 - through;
-    float3 sky_diffuse = sh_irradiance(f[0].sky_light, l.normal) * (f[0].sky_scale / PI);
+    float3 sky_diffuse = diffuse_pi * (f[0].sky_scale / PI);
     float3 veil = l.haze * l.through * sky_diffuse;
     // A blind behind it (#339): its fabric lit by the sky the window sees, through the glass.
     float3 blind = (l.blind * l.through * BLIND_LIGHT) * l.blind_albedo * sky_diffuse;

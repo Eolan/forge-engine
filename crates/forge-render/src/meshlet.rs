@@ -1581,9 +1581,11 @@ struct RequestedRaysPush {
     color_image: u32,
     width: u32,
     height: u32,
+    probe_base: u32,
+    _pad: u32,
 }
 
-const _: () = assert!(std::mem::size_of::<RequestedRaysPush>() == 112);
+const _: () = assert!(std::mem::size_of::<RequestedRaysPush>() == 120);
 
 /// The rays a pass drawn after the resolve asks for ([`MeshletRenderer::trace_requested`],
 /// issue #105), per pixel. Both images are `R16G16B16A16_SFLOAT` and hold zero where the pass
@@ -1600,6 +1602,9 @@ pub struct RayRequests {
     pub depth: ImageHandle,
     /// The drawing camera's view-projection, camera-relative (jitter included).
     pub view_proj: Mat4,
+    /// D-109: true when the requesting pass (`glass/draw`) used probes for its indoor base
+    /// reflection instead of the open sky, so `trace_requested` replaces the same base term.
+    pub probe_base: bool,
 }
 
 /// What lights the resolve besides the sun (issues #47, #48, #53).
@@ -10600,6 +10605,8 @@ impl MeshletRenderer {
                     color_image: resources.storage(color, 0).0,
                     width: extent.width,
                     height: extent.height,
+                    probe_base: u32::from(requests.probe_base),
+                    _pad: 0,
                 },
             );
             commands.dispatch(extent.width.div_ceil(8), extent.height.div_ceil(8), 1);

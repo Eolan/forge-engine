@@ -34,6 +34,7 @@ use glam::{Mat4, Vec3};
 
 use crate::meshlet::RayRequests;
 use crate::meshlet::dynamic::Ranges;
+use crate::probes::ProbeLight;
 use crate::sky::SkyFrame;
 use crate::taa::HDR_FORMAT;
 
@@ -135,6 +136,9 @@ pub struct GlassParams {
     /// The sun's pre-exposed illuminance through the air, per channel: 0 below the horizon and
     /// at night.
     pub sun_light: Vec3,
+    /// Optional diffuse light probes (D-109): when bound, panes facing an enclosed room take
+    /// the room's probes for their mirror term, haze veil, and blinds instead of the open sky.
+    pub probes: Option<ProbeLight>,
 }
 
 /// Must match `GlassVertex` in `glass.slang`.
@@ -167,9 +171,10 @@ struct GpuGlassFrame {
     sun: [f32; 4],
     sun_light: [f32; 4],
     pane_heights: u64,
+    probes: u64,
 }
 
-const _: () = assert!(std::mem::size_of::<GpuGlassFrame>() == 200);
+const _: () = assert!(std::mem::size_of::<GpuGlassFrame>() == 208);
 
 /// The panes and their passes (D-065's part 4).
 pub struct Glass {
@@ -744,6 +749,7 @@ impl Glass {
             sun: params.sun.extend(0.0).to_array(),
             sun_light: params.sun_light.extend(0.0).to_array(),
             pane_heights: self.heights.as_ref().map_or(0, Buffer::address),
+            probes: params.probes.map_or(0, |p| p.address),
         };
         frame_buffer.write(0, &[gpu]);
         // The frame's depth by its sampled handle, known once the graph runs.
@@ -800,14 +806,22 @@ impl Glass {
                 commands.end_rendering();
                 Ok(())
             });
-        graph
+        let mut draw_pass = graph
             .pass("glass/draw")
             .image(depth, ImageAccess::Sampled(fragment))
             .image(sky.light.table, ImageAccess::Sampled(fragment))
             .image(sky.aerial(), ImageAccess::Sampled(fragment))
             .buffer(sky.light.buffer, BufferAccess::ShaderRead(fragment))
-            .image(color, ImageAccess::ColorAttachment)
-            .run(move |resources, commands| {
+            .image(color, ImageAccess::ColorAttachment);
+        if let Some(p) = params.probes {
+            draw_pass = draw_pass
+                .buffer(p.data, BufferAccess::ShaderRead(fragment))
+                .buffer(p.region, BufferAccess::ShaderRead(fragment))
+                .with(|b| p.declare_tables(b, fragment))
+                .image(p.irradiance, ImageAccess::Sampled(fragment))
+                .image(p.distance, ImageAccess::Sampled(fragment));
+        }
+        draw_pass.run(move |resources, commands| {
                 set_depth(resources);
                 let attachments = [vk::RenderingAttachmentInfo::default()
                     .image_view(resources.view(color))
@@ -834,6 +848,7 @@ impl Glass {
             sun,
             depth: glass_depth,
             view_proj: params.view_proj,
+            probe_base: params.probes.is_some(),
         }
     }
 }
