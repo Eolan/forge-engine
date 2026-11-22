@@ -13577,7 +13577,7 @@ Below 2 codes the difference is the rays' finer contacts. `docs/PROFILE.md` has 
   ring). A far ring is costly at once: in the city's million instances a frame of the widest ring takes tens of
   milliseconds, once every few seconds under a game's sun. Splitting that redraw over frames is left.
 
-## D-109 — Clear glass in a streamed world, near the camera only 🟡 (proposed 2026-11-08, waiting for the owner)
+## D-109 — Clear glass in a streamed world, near the camera only ✅ (proposed 2026-11-08; accepted 2026-11-22: the owner follows the recommendation, option A)
 
 **The problem.** In the private district the glass chunks are left out since 2026-11-05: drawn opaque they were near-black mirrors. So a façade's windows read as missing (the owner, 2026-11-08). The
 engine's clear panes (D-065, part 4) were tried once on the small district: 2.56 million triangles, 360 MB, `glass/draw` 0.49 ms, and a window onto a lit hall went white, its mirror term taking the sky
@@ -13600,7 +13600,7 @@ where the hall's walls stand.
 
 **Not decided:** the radius, and whether the far layer takes the fake rooms of `window` materials where a chunk has an atlas.
 
-## D-110 — The rays at a hand-over: a fading piece met as often as it is drawn 🟡 (proposed 2026-11-11, waiting for the owner)
+## D-110 — The rays at a hand-over: a fading piece met as often as it is drawn ✅ (proposed 2026-11-11; accepted 2026-11-22: the owner follows the recommendation, option A)
 
 **The problem.** At a hand-over (D-106) the picture crosses from a stand-in to its pieces over 8 to 40 m, pixel by pixel. The rays' structure cannot: a piece is in it or not.
 - A piece joins the structure when it joins the scene, 12 m of lead before its band: it casts a shadow, and shows in mirrors and in the bounce, before one pixel of it is drawn.
