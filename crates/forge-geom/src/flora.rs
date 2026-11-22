@@ -135,7 +135,8 @@ fn proxy_of(g: &TreeGraph, shrub: bool, broad: bool, lift: f32, share: f32) -> T
         lump_of(&mut mesh, centre, radius * share, i as u32 % 8, &faces);
         mesh.sections[first..].fill(3);
     }
-    mesh.uvs = vec![[0.0, 0.0]; mesh.positions.len()];
+    let missing = mesh.positions.len() - mesh.uvs.len();
+    mesh.uvs.extend(std::iter::repeat_n([0.0, 0.0], missing));
     mesh
 }
 
@@ -177,7 +178,8 @@ pub fn grown_shells(g: &TreeGraph, shrub: bool, broad: bool, lift: f32) -> TriMe
             }
         }
     }
-    mesh.uvs = vec![[0.0, 0.0]; mesh.positions.len()];
+    let missing = mesh.positions.len() - mesh.uvs.len();
+    mesh.uvs.extend(std::iter::repeat_n([0.0, 0.0], missing));
     mesh
 }
 
@@ -307,46 +309,94 @@ fn tubes(
             })
             .collect()
     };
+    // Distance along the branch graph from the root for continuous cylindrical bark UVs (`v`).
+    let mut dist = vec![0.0f32; n];
+    for i in 0..n {
+        let p = g.nodes[i].parent;
+        if p != NO_PARENT && (p as usize) < i {
+            dist[i] = dist[p as usize] + g.nodes[i].pos.distance(g.nodes[p as usize].pos);
+        }
+    }
+    let flare_phase = ((g.seed & 0xFFFF) as f32 / 65536.0) * std::f32::consts::TAU;
+
     // A plain ring round `centre`, square to node `i`'s axis.
-    let ring = |i: usize, centre: Vec3, r: f32| -> Vec<(Vec3, Vec3)> {
+    let ring = |i: usize, centre: Vec3, r: f32, root_buttress: bool| -> Vec<(Vec3, Vec3)> {
         (0..sides)
             .map(|k| {
+                let theta = k as f32 / sides as f32 * std::f32::consts::TAU;
                 let e = corner(across[i], axis[i], k);
-                (centre + e * r, e)
+                if root_buttress {
+                    let lobe = 0.5 + 0.5 * (5.0 * theta + flare_phase).cos();
+                    let r_flare = r * (1.08 + 0.32 * lobe);
+                    let sink = Vec3::NEG_Y * (0.08 + 0.06 * lobe);
+                    (centre + e * r_flare + sink, (e + Vec3::Y * 0.25).normalize())
+                } else {
+                    (centre + e * r, e)
+                }
             })
             .collect()
     };
     for i in (0..n).filter(|&i| drawn(i)) {
         let p = parent(i);
+        let is_trunk_root =
+            g.nodes[p].parent == NO_PARENT && g.nodes[i].order == 0 && g.nodes[p].radius >= 0.08;
         let start = if mitred(p) && next[p] == i {
             mitre(p)
         } else if flare || drawn(p) {
             let r = g.nodes[p].radius.max(g.nodes[i].radius);
-            ring(i, g.nodes[p].pos, r)
+            ring(i, g.nodes[p].pos, r, is_trunk_root)
         } else {
             // A twig off wood another pass draws starts at its own radius, buried in its parent:
             // from its parent's, a 1.5 cm twig left a 15 cm limb as a horn 8 cm across (a review).
-            ring(i, g.nodes[p].pos, g.nodes[i].radius)
+            ring(i, g.nodes[p].pos, g.nodes[i].radius, false)
         };
         let end = if mitred(i) {
             mitre(i)
         } else {
-            ring(i, g.nodes[i].pos, g.nodes[i].radius)
+            ring(i, g.nodes[i].pos, g.nodes[i].radius, false)
         };
+        // Cylindrical bark UVs: `u` wraps integer tiles around circumference, `v` runs along arc length.
+        let mean_r = 0.5 * (g.nodes[p].radius + g.nodes[i].radius);
+        let u_tiles = (std::f32::consts::TAU * mean_r * 0.85).round().max(1.0);
+        let v0 = dist[p] * 0.85;
+        let v1 = dist[i] * 0.85;
         for k in 0..sides as usize {
             let l = (k + 1) % sides as usize;
+            let u0 = (k as f32 / sides as f32) * u_tiles;
+            let u1 = ((k + 1) as f32 / sides as f32) * u_tiles;
             let (p0, p1, q0, q1) = (start[k], start[l], end[k], end[l]);
-            smooth_triangle(mesh, [p0.0, p1.0, q1.0], [p0.1, p1.1, q1.1], 0);
-            smooth_triangle(mesh, [p0.0, q1.0, q0.0], [p0.1, q1.1, q0.1], 0);
+            smooth_triangle_uv(
+                mesh,
+                [p0.0, p1.0, q1.0],
+                [p0.1, p1.1, q1.1],
+                [[u0, v0], [u1, v0], [u1, v1]],
+                0,
+            );
+            smooth_triangle_uv(
+                mesh,
+                [p0.0, q1.0, q0.0],
+                [p0.1, q1.1, q0.1],
+                [[u0, v0], [u1, v1], [u0, v1]],
+                0,
+            );
         }
         if !mitred(i) {
             // Closed by a cone half its radius long.
             let tip = g.nodes[i].pos + axis[i] * g.nodes[i].radius * 0.5;
+            let v_tip = v1 + g.nodes[i].radius * 0.5;
             for k in 0..sides as usize {
                 let l = (k + 1) % sides as usize;
+                let u0 = (k as f32 / sides as f32) * u_tiles;
+                let u1 = ((k + 1) as f32 / sides as f32) * u_tiles;
                 let n0 = (end[k].1 + axis[i]).normalize();
                 let n1 = (end[l].1 + axis[i]).normalize();
-                smooth_triangle(mesh, [end[k].0, end[l].0, tip], [n0, n1, axis[i]], 0);
+                smooth_triangle_uv(
+                    mesh,
+                    [end[k].0, end[l].0, tip],
+                    [n0, n1, axis[i]],
+                    [[u0, v1], [u1, v1], [0.5 * (u0 + u1), v_tip]],
+                    0,
+                );
             }
         }
     }
@@ -751,6 +801,31 @@ pub fn shoots(mesh: &mut TriMesh, g: &TreeGraph, s: &Species) {
     }
 }
 
+/// A triangle with a normal and UV per corner, turned so it faces along the normals' sum.
+fn smooth_triangle_uv(
+    mesh: &mut TriMesh,
+    mut p: [Vec3; 3],
+    mut n: [Vec3; 3],
+    mut uv: [[f32; 2]; 3],
+    section: u8,
+) {
+    if (p[1] - p[0]).cross(p[2] - p[0]).dot(n[0] + n[1] + n[2]) < 0.0 {
+        p.swap(1, 2);
+        n.swap(1, 2);
+        uv.swap(1, 2);
+    }
+    let missing = mesh.positions.len() - mesh.uvs.len();
+    mesh.uvs.extend(std::iter::repeat_n([0.0, 0.0], missing));
+    let base = mesh.positions.len() as u32;
+    for ((q, m), t) in p.into_iter().zip(n).zip(uv) {
+        mesh.positions.push(q.to_array());
+        mesh.normals.push(m.to_array());
+        mesh.uvs.push(t);
+    }
+    mesh.indices.extend([base, base + 1, base + 2]);
+    mesh.sections.push(section);
+}
+
 /// A triangle with a normal per corner, turned so it faces along their sum.
 fn smooth_triangle(mesh: &mut TriMesh, mut p: [Vec3; 3], mut n: [Vec3; 3], section: u8) {
     if (p[1] - p[0]).cross(p[2] - p[0]).dot(n[0] + n[1] + n[2]) < 0.0 {
@@ -916,14 +991,23 @@ mod tests {
                     "{what}"
                 );
                 assert!(
-                    m.uvs.iter().flatten().all(|c| (0.0..=1.0).contains(c)),
+                    m.uvs.iter().flatten().all(|c| c.is_finite() && *c >= 0.0),
                     "{what}"
                 );
                 // Each card's four triangles in a row: its area, and its picture's column from
-                // the least `u` it reads (mirrored or not).
+                // the least `u` it reads (mirrored or not), with atlas UVs strictly inside [0, 1].
                 let cards: Vec<usize> = (0..m.sections.len())
                     .filter(|&t| m.sections[t] == 2)
                     .collect();
+                for &t in &cards {
+                    for c in 0..3 {
+                        let uv = m.uvs[m.indices[t * 3 + c] as usize];
+                        assert!(
+                            (0.0..=1.0).contains(&uv[0]) && (0.0..=1.0).contains(&uv[1]),
+                            "{what} card uv out of [0, 1]: {uv:?}"
+                        );
+                    }
+                }
                 let mut area = 0.0;
                 for card in cards.as_chunks::<4>().0 {
                     let (mut size, mut u) = (0.0, 1.0_f32);
