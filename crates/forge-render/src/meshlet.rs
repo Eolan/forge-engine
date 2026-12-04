@@ -188,6 +188,11 @@ pub struct Visibility {
     /// bit, not the probes': a tree's leaf cards are out of the probes' rays too (a proxy stands
     /// in for them there), and a cube without them saw the open sky where the tree stands (#417).
     pub rooms: bool,
+    /// Drawn in the heights seen from above, which the light without rays is marched against
+    /// (D-108 step 6): a plant is not (#418). The heights hold a column solid from its top to
+    /// the ground, a building's; a tree's crown stood in them as a roof over its own leaves and
+    /// over the lawn beneath it, which took a third of a path's light. Its shadow is the rings'.
+    pub heights: bool,
 }
 
 impl Visibility {
@@ -201,6 +206,7 @@ impl Visibility {
         coarse: false,
         hull: false,
         rooms: true,
+        heights: true,
     };
 
     /// Nothing sees it: hidden (#323, [`MeshletScene::set_static_visibility`]).
@@ -213,6 +219,7 @@ impl Visibility {
         coarse: false,
         hull: false,
         rooms: true,
+        heights: true,
     };
 
     /// Only the probes' rays meet it: a stand-in for their light (#297's crown proxies).
@@ -225,6 +232,7 @@ impl Visibility {
         coarse: false,
         hull: false,
         rooms: true,
+        heights: true,
     };
 
     /// Only the shadow rays from far points meet it (D-075 step 3): a tree's opaque proxy, its
@@ -238,6 +246,7 @@ impl Visibility {
         coarse: false,
         hull: false,
         rooms: true,
+        heights: true,
     };
 
     /// Its `Instance::flags` bits (`INSTANCE_NO_*` in the shader).
@@ -270,6 +279,7 @@ impl Visibility {
             } else {
                 INSTANCE_NO_ROOM_LIGHT
             })
+            | (if self.heights { 0 } else { INSTANCE_NO_HEIGHTS })
     }
 }
 
@@ -291,6 +301,8 @@ const INSTANCE_NO_MIRROR_RAYS: u32 = 32;
 const INSTANCE_NO_FAR_SHADOW_RAYS: u32 = 64;
 /// `Instance::flags`: left out of a cube's faces where the cube is its room's light (#416).
 const INSTANCE_NO_ROOM_LIGHT: u32 = 2048;
+/// `Instance::flags`: left out of the heights seen from above (#418).
+const INSTANCE_NO_HEIGHTS: u32 = 4096;
 /// The worlds of rays (`RAY_*` in the shader: the shadow rays, the probes', the mirrors', the far
 /// shadow rays) an instance of `flags` is met by: the bits its top-level record's mask keeps
 /// (`tlas_instances_main`).
@@ -314,7 +326,8 @@ const INSTANCE_VISIBILITY: u32 = INSTANCE_NO_RASTER
     | INSTANCE_NO_FAR_SHADOW_RAYS
     | INSTANCE_NO_PROBE_RAYS
     | INSTANCE_NO_MIRROR_RAYS
-    | INSTANCE_NO_ROOM_LIGHT;
+    | INSTANCE_NO_ROOM_LIGHT
+    | INSTANCE_NO_HEIGHTS;
 
 /// The visibility bits of a static instance a pool's mover shows (#338), from its own: the
 /// probes' rays alone see it, where it stood, as before; nothing else does (the mover is drawn
@@ -906,6 +919,9 @@ const OPTION_RING_MOVERS: u32 = 1 << 17;
 const OPTION_RING_FAR: u32 = 1 << 18;
 /// With [`OPTION_RING`]: orthographic, the LOD by its texels; without, a lamp's perspective.
 const OPTION_RING_ORTHO: u32 = 1 << 19;
+/// `Frame::options`: a ring's draw that is the heights seen from above (D-108 step 6): it leaves
+/// out what the heights do not hold ([`Visibility::heights`]).
+const OPTION_RING_HEIGHTS: u32 = 1 << 25;
 /// A frame's shadow-ring draws, at most: each has a frame block.
 const RING_CHAINS: u64 = 96;
 
@@ -8847,7 +8863,7 @@ impl MeshletRenderer {
                         false,
                         draw.tile,
                         [draw.rect.w, draw.rect.h],
-                        0,
+                        OPTION_RING_HEIGHTS,
                     );
                     chain(graph, block, layers[draw.ring], rect, true, RING_TEXELS);
                 }
@@ -11360,6 +11376,13 @@ mod tests {
             ray_worlds(furniture.flags()),
             ray_worlds(INSTANCE_NO_PROBE_RAYS)
         );
+        // A plant out of the heights still casts its shadow.
+        let plant = Visibility {
+            heights: false,
+            ..Visibility::ALL
+        };
+        assert_eq!(plant.flags(), INSTANCE_NO_HEIGHTS);
+        assert_eq!(ray_worlds(plant.flags()), 15);
         assert_ne!(Visibility::PROBES.flags() & INSTANCE_NO_SHADOW_RAYS, 0);
         let mut builder = MeshletSceneBuilder::new();
         builder.set_far_shadows(-5.0);

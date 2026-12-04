@@ -13097,6 +13097,26 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 
 *Its check.* 0 pixels with rays against `main`; validation and sync validation without ray queries on both paths; the bar with its smoke and its fog against the rays' at one exposure; the cost of each part.
 
+**Amended 2026-12-05: a plant stands in no column of the heights (#418).** Without rays the trees were near black and blue-grey, and the lawn in a tree's shade a third of a path tracer's. Measured in the village's garden from the front door (`--view=66.5,1.6,-164.6,146.8,0`, one exposure, `r.gi.reference 4`).
+
+- **The cause.** Step 6's heights hold a column solid from its top to the ground: a building's. A tree's crown stood in them as a roof, over the lawn beneath it and over its own leaves. A march from the lawn met the crown at once; a march from a leaf that looks down met the lawn in the tree's own shadow, in place of the sky's light there, which holds the ground's.
+- **What changed.**
+  - **A plant is left out of the heights** (`Visibility::heights`, `INSTANCE_NO_HEIGHTS`; the heights' draw says what it is, `OPTION_RING_HEIGHTS`). Its shadow is the rings', as before.
+  - **A plant's own surface takes the open sky's light, and the street cubes' where they stand**, in place of the march's: the cubes hold the lawn's green and the walls' colours round it. On the sky's light alone a crown came out at the path's level but grey-blue (its blue over its red 0.90 against 0.56).
+- **Results**, cd/m² at one exposure, `--time-of-day 0.75` and noon:
+
+| | Before | Now | The path | The probes |
+|---|---|---|---|---|
+| A crown from under it | 423 | 1 153 | 1 299 | 1 414 |
+| Its blue over its red | 0.90 | 0.65 | 0.56 | 0.57 |
+| The lawn in its shade | 510 | 1 345 | 1 120 | 1 360 |
+| The lawn in the sun | 2 606 | 3 129 | 3 347 | 3 268 |
+| The shrubs by the door | 308 | 693 | 679 | 780 |
+| At noon: the crown, the lawn in its shade, the shrubs | | 1 308, 1 493, 1 464 | 1 146, 885, 1 422 | |
+
+  The crown, the shrubs and the sunlit lawn are within a fifth of a stop of the path. With rays the frame is the base's (0 pixels). Inside, the living room and the hall moved by under 2 % (their openings see this garden).
+- **Limits.** The lawn in a tree's shade is over the path now, by a quarter of a stop at 0.75 and three quarters at noon, when the crown stands between it and most of the sky: nothing dims the sky's light under a crown but the sun's own shadow. A crown would need heights of its own, marched as half open. And a leaf takes no sun through the crown's other leaves, as the path's do.
+
 **Amended 2026-12-04: a room's daylight through its openings, and #416 put right (#417).** Built on the owner's word of that evening (to go on alone and follow the recommendations); `r.gi.portals 0` gives the frame without it.
 
 - **A fault in #416, first.** #416 had a cube's face leave out what the probes' rays leave out, to be rid of the furniture. A tree's leaf cards are out of the probes' rays too (an opaque proxy stands in for each crown, #297), so the cubes lost the trees' leaves and saw the open sky where a tree stands: 7 970 cd/m² through the living room's third window where the screen shows 1 230. The rooms came out brighter for it, and #416's "Now" column below was taken so. The furniture has its own bit now (`Visibility::rooms`, `INSTANCE_NO_ROOM_LIGHT`), the leaves are back in the cubes, and the figures to read are this entry's.
@@ -13126,7 +13146,7 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 - **Limits.**
   - **The wall beside the front door** is a third of the path's still (599 against 1 852 cd/m²). The patch's light is the mean over the whole of the opening's shadow-free outline on the floor; the door's leaves and its deep wall leave a third of that sunlit, and the path's wall stands beside that third at its full brightness.
   - **The bounces** are one light for the room, the cube's: 0.4 to 0.9 stop under the path remains by day, in every room measured.
-  - **What is outside** is the tier's own: its trees' shaded sides are bluer and, through some windows, 1.5 times a path's (#418). A room takes its colour from it.
+  - **What is outside** is the tier's own. Its trees were bluer and darker than a path's: put right the next day (#418, above).
   - A room with more than four openings gives the smallest to its cube's even light, as before.
 
 **Amended 2026-12-04: a room's light without rays, measured against a path (#416).** Inside the village's houses by day, the tier without rays was 1.5 to 2.5 stops under a path tracer's light, and a lamp-lit room's floor by night nearly 2 stops over it. Measured in linear light (`--capture-linear`, `--fixed-exposure`) against `r.gi.reference 4` (D-088's path without the probes, 32 rays a pixel), which this tier had not been held to: step 4's figure was a lamp-lit bar against the probes.

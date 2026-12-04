@@ -7944,13 +7944,15 @@ impl Scenario for PlanScenario {
                 let row = flora_rows[usize::from(sp)];
                 builder.add_instance_with_material(id, transform, row);
                 // The cards for the picture, the shadows and the mirrors; the proxy for the
-                // probes alone, and the shadow proxy for the far shadow rays alone.
+                // probes alone, and the shadow proxy for the far shadow rays alone. Out of the
+                // heights the light without rays is marched against (#418): a crown is no roof.
                 let plant = builder.instance_count() - 1;
                 builder.set_instance_visibility(
                     plant,
                     forge_render::Visibility {
                         probes: model.proxy.is_none(),
                         far_shadows: model.shadow.is_none(),
+                        heights: false,
                         ..forge_render::Visibility::ALL
                     },
                 );

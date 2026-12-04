@@ -3021,6 +3021,15 @@ an opening is: it is what lights the walls round the door (599 cd/m² on the wal
 
 ![The hall without rays: before, now, and the path-traced reference](images/city-plan-village-hall-no-rays.png)
 
+**The trees (#418, 2026-12-05).** Outside, the tier's trees were near black and blue-grey, and
+the lawn under a tree a third of a path's: the heights the light is marched against held each
+crown as a roof. A plant is out of the heights now and takes the open sky's light and the
+street cubes'. From the front door (`--view=66.5,1.6,-164.6,146.8,0`), a crown from under it
+went from 423 to 1 153 cd/m² (the path's 1 299), the shrubs from 308 to 693 (679), the lawn in
+the tree's shade from 510 to 1 345 (1 120: a little over now).
+
+![The garden without rays: before, now, and the path-traced reference](images/city-plan-village-garden-no-rays.png)
+
 ## Next (#245–#247)
 
 - Squares at the radial districts' centres; the landmarks' sightlines.

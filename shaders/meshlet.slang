@@ -197,6 +197,7 @@ static const uint INSTANCE_FADES = 128;        // Instance::flags: dissolves in 
 static const uint INSTANCE_GOES = 256;         // Instance::flags: a stand-in that goes as pieces come (D-106): its shadow rays start clear of them
 static const uint INSTANCE_COARSE = 512;       // Instance::flags: a coarse stand-in, a hollow shell (D-106): the probes' light on it, and on a traced ray meeting its back
 static const float STAND_IN_SHADOW_START = 4.0; // metres, for INSTANCE_GOES; only ever seen from afar
+static const uint INSTANCE_NO_HEIGHTS = 4096;   // Instance::flags: left out of the heights seen from above (#418: a plant, whose crown is no roof)
 static const uint INSTANCE_NO_ROOM_LIGHT = 2048; // Instance::flags: left out of a cube's faces where the cube is its room's light (#416: a house's furniture)
 static const uint INSTANCE_HULL = 1024;        // Instance::flags: a hull round other instances (D-106): a shadow ray from one of them meets it from its front alone (`ray_blocked`, `g_shadows_leave_hulls`)
 static const uint INSTANCE_NO_FAR_SHADOW_RAYS = 64; // Instance::flags: not met by the shadow rays from far points (D-075 step 3, `shadow_world`)
@@ -270,6 +271,7 @@ static const uint OPTION_RING_MOVERS = 1u << 17;
 // With OPTION_RING: a ring past the scene's far shadows, whose casters are the far shadow rays' world.
 static const uint OPTION_RING_FAR = 1u << 18;
 // With OPTION_RING: orthographic, the LOD by its texels; without, a lamp's perspective (the atlas).
+static const uint OPTION_RING_HEIGHTS = 1u << 25; // a ring's draw that is the heights seen from above (D-108 step 6)
 static const uint OPTION_RING_ORTHO = 1u << 19;
 public static const uint FLAG_FREEZE_CULLING = 1;
 public static const uint FLAG_CONE_CULLING = 2;
@@ -2907,6 +2909,10 @@ void cull_main(uint thread : SV_GroupThreadID)
         // (#417).
         if ((f[0].options & (OPTION_CUBE_FACE | OPTION_CUBE_AMBIENT)) == (OPTION_CUBE_FACE | OPTION_CUBE_AMBIENT))
             left_out |= INSTANCE_NO_ROOM_LIGHT;
+        // The heights seen from above hold what stands solid to the ground: not a plant
+        // (`Visibility::heights`, #418), whose crown would be a roof over the lawn under it.
+        if ((f[0].options & OPTION_RING_HEIGHTS) != 0u)
+            left_out |= INSTANCE_NO_HEIGHTS;
         visible = (inst.flags & (INSTANCE_VACANT | left_out)) == 0
             && (!frustum || sphere_in_frustum(f, sphere_center, sphere_radius))
             && ring_layer_holds(f, instance_index);
@@ -4329,6 +4335,10 @@ static float3 g_screen_near = float3(0.0);
 // What the heights seen from above leave this pixel (D-108, step 6): the share of the open sky's
 // irradiance it takes (rgb), and the share of the sky its mirror direction sees (a).
 static float4 g_height_light = float4(1.0);
+// Whether the pixel's surface stands in the heights seen from above (`Visibility::heights`): a
+// plant does not (#418), and takes the open sky's light and the street cubes' in place of the
+// march's.
+static bool g_in_heights = true;
 // The share of its reflection a decal-smoothed pixel's ray must carry to be traced, and from which
 // it carries all of it (#395): a puddle's middle, 1; the edge fades in between.
 static const float DECAL_MIRROR_LEAST = 0.5;
@@ -5081,7 +5091,10 @@ float3 sun_light(Frame* f, float3 albedo, float3 n, float3 geometric, float spec
             // step 6): the sky the buildings round the surface leave, and what they send back.
             // The sky's reflection dims by what its mirror direction meets there.
             float3 open_here = irradiance;
-            bool gathered = (f[0].options & OPTION_HEIGHT_LIGHT) != 0u;
+            // A plant stands in no column of the heights: the open sky's light, and the street
+            // cubes' where they stand, which hold the lawn's green and the walls' colours round
+            // it (the sky's alone left a crown grey-blue where a path's is green).
+            bool gathered = (f[0].options & OPTION_HEIGHT_LIGHT) != 0u && g_in_heights;
             if (gathered)
             {
                 irradiance = open_here * max(g_height_light.rgb, float3(0.0));
@@ -9336,7 +9349,11 @@ uint shade_pixel<let SHADOWS : int>(uint class_index, uint2 pixel, uint vis)
     if ((f[0].options & OPTION_SCREEN_GI) != 0u && bounce_image != 0xFFFFFFFFu && !grass)
         g_screen_near = screen_near_at(bounce_image, pixel, mul(f[0].view_proj, float4(surface_relative, 1.0)).w);
     g_height_light = float4(1.0);
-    if ((f[0].options & OPTION_HEIGHT_LIGHT) != 0u && f[0].height_light.x != 0xFFFFFFFFu && s.probes == nullptr)
+    // What the heights do not hold takes the open sky's light (#418): a plant stands in no column
+    // of theirs, and a march from one of its leaves met the lawn in the plant's own shadow, in
+    // place of the sky's light on a leaf that looks down, which holds the ground's.
+    g_in_heights = grass || (f[0].instances[instance_index].flags & INSTANCE_NO_HEIGHTS) == 0u;
+    if ((f[0].options & OPTION_HEIGHT_LIGHT) != 0u && f[0].height_light.x != 0xFFFFFFFFu && s.probes == nullptr && g_in_heights)
         g_height_light = height_light_at(f[0].height_light, pixel, mul(f[0].view_proj, float4(surface_relative, 1.0)).w);
     g_near_on = SHADOWS != 0 && f[0].gi_reference != 0u && (s.probes != nullptr || f[0].gi_reference >= GI_REFERENCE_PATH) && s.sky != nullptr && f[0].tlas != 0;
     // The entry's own switch in the test, so an entry without rays holds no ray query (D-108 step 5).
