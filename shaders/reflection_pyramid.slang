@@ -2,6 +2,7 @@
 // level half the one before it, rounded down. The nearest depth, which `screen_reflection` walks;
 // and the colour the class passes left, whose levels the rough rows read.
 import bindless;
+import reflection_cubes;
 
 struct Push
 {
@@ -103,18 +104,12 @@ struct CubePush
     uint2 tile;
     uint round; // the diffuse level's: how its light is settled (CUBE_ROUND_*, `CubeRound`)
     uint pad;
+    CubeSet* cubes; // the diffuse level's: the frame's cubes, the tile's among them
 };
 
 [[vk::push_constant]]
 CubePush cube_push;
 
-static const uint CUBE_TILES = 8u;
-static const uint CUBE_TILE_TEXELS = 256u;
-static const float CUBE_ROUGHEST = 0.42;
-static const float CUBE_LAST_LEVEL = 4.0;
-static const uint CUBE_DIFFUSE_LEVEL = 5u;
-// Texels along a side of a tile's diffuse level: one workgroup of `cube_diffuse_main`.
-static const uint CUBE_DIFFUSE_SIDE = 8u;
 // How a round's diffuse light is settled (`cube_diffuse_main`, `CubeRound`).
 static const uint CUBE_ROUND_PLAIN = 0u;
 static const uint CUBE_ROUND_BOUNCE = 1u;
@@ -176,6 +171,18 @@ float3 cube_filtered(CubePush p, uint2 id)
     float a2 = a * a;
     Texture2D<float4> source = g_sampled_images[NonUniformResourceIndex(p.src_image)];
     float source_inset = 1.0 / float(CUBE_TILE_TEXELS);
+    // The diffuse light leaves out what comes in through the cube's openings (#417): each surface
+    // takes that from the opening itself (`cube_portal_light`), and here it would count twice.
+    Cube own;
+    bool lit_through = false;
+    if (p.level == CUBE_DIFFUSE_LEVEL && p.cubes != nullptr)
+    {
+        for (uint i = 0u; i < p.cubes[0].total && !lit_through; i++)
+        {
+            own = p.cubes[0].cubes[i];
+            lit_through = all(own.tile.xy == p.tile) && own.portals[0].w > 0.0;
+        }
+    }
     float3 sum = float3(0.0);
     float weight = 0.0;
     const uint samples = 96u;
@@ -192,6 +199,11 @@ float3 cube_filtered(CubePush p, uint2 id)
             float r = sqrt(v);
             l = t * (cos(phi) * r) + b * (sin(phi) * r) + n * sqrt(max(1.0 - v, 0.0));
             nl = 1.0;
+            if (lit_through && cube_through_portal(own, l))
+            {
+                weight += nl;
+                continue;
+            }
         }
         else
         {
@@ -227,6 +239,34 @@ void cube_prefilter_main(uint3 id : SV_DispatchThreadID)
 static const uint CUBE_DIFFUSE_TEXELS = CUBE_DIFFUSE_SIDE * CUBE_DIFFUSE_SIDE;
 groupshared float3 s_round[CUBE_DIFFUSE_TEXELS]; // the round's diffuse light as its faces give it
 groupshared float4 s_under[CUBE_DIFFUSE_TEXELS]; // the light its faces were drawn under; a: a gain
+groupshared float3 s_comes_in[CUBE_DIFFUSE_TEXELS]; // a sixteenth of an opening's light, by thread
+
+// What cube `c` sees through a sixteenth of its opening `k` from its own point (#417): thread
+// `thread`'s cell of a 4 x 4 grid over the rectangle, sixteen points of it, from the tile's level 0.
+// The sixteen threads of an opening make its mean over 256 points: the frame and the bars of a
+// window are in it, as much as they are of the opening.
+float3 cube_comes_in(CubePush p, Cube c, uint k, uint cell)
+{
+    float3 middle;
+    float3 inward;
+    float3 along;
+    float2 half;
+    float depth;
+    if (!cube_portal(c, k, middle, inward, along, half, depth))
+        return float3(0.0);
+    Texture2D<float4> source = g_sampled_images[NonUniformResourceIndex(p.src_image)];
+    float inset = 1.0 / float(CUBE_TILE_TEXELS);
+    float3 sum = float3(0.0);
+    for (uint s = 0u; s < 16u; s++)
+    {
+        // The point's place across the rectangle, -1 to 1 each way.
+        float2 at = (float2(cell % 4u, cell / 4u) + (float2(s % 4u, s / 4u) + float2(0.5)) * 0.25) * 0.5 - float2(1.0);
+        float3 d = normalize(middle + along * (at.x * half.x) + float3(0.0, at.y * half.y, 0.0) - c.center.xyz);
+        float2 place = float2(inset) + tile_place(d) * (1.0 - 2.0 * inset);
+        sum += source.SampleLevel(g_samplers[SAMPLER_LINEAR_CLAMP], (float2(p.tile) + place) / float(CUBE_TILES), 0.0).rgb;
+    }
+    return sum;
+}
 
 // A cube's last level, its diffuse light, one workgroup a tile (#416). With nothing else to light
 // its room, a cube's round is drawn under the diffuse light of the round before, a bounce a round:
@@ -261,6 +301,19 @@ void cube_diffuse_main(uint3 id : SV_GroupThreadID)
         under = float4(0.0);
     s_round[k] = round;
     s_under[k] = under;
+    // The light that comes in through the cube's openings: opening `k % CUBE_PORTALS`'s, a
+    // sixteenth of it by thread.
+    Cube own;
+    bool listed = false;
+    if (p.cubes != nullptr)
+    {
+        for (uint i = 0u; i < p.cubes[0].total && !listed; i++)
+        {
+            own = p.cubes[0].cubes[i];
+            listed = all(own.tile.xy == p.tile);
+        }
+    }
+    s_comes_in[k] = listed ? cube_comes_in(p, own, k % CUBE_PORTALS, k / CUBE_PORTALS) : float3(0.0);
     GroupMemoryBarrierWithGroupSync();
     float3 sum_round = float3(0.0);
     float3 sum_under = float3(0.0);
@@ -279,7 +332,7 @@ void cube_diffuse_main(uint3 id : SV_GroupThreadID)
     }
     else if (p.round == CUBE_ROUND_SUMMED)
     {
-        float3 first = float3(s_under[3].a, s_under[4].a, s_under[5].a);
+        float3 first = float3(s_under[CUBE_KEPT_BOUNCE].a, s_under[CUBE_KEPT_BOUNCE + 1u].a, s_under[CUBE_KEPT_BOUNCE + 2u].a);
         float3 least = CUBE_LEAST_BOUNCE * sum_under / float(CUBE_DIFFUSE_TEXELS);
         gain = clamp(change / max(first, float3(1e-6)), float3(0.0), float3(CUBE_MOST_GAIN));
         gain = float3(first.x > least.x ? gain.x : 0.0, first.y > least.y ? gain.y : 0.0, first.z > least.z ? gain.z : 0.0);
@@ -287,10 +340,25 @@ void cube_diffuse_main(uint3 id : SV_GroupThreadID)
     }
     else if (p.round == CUBE_ROUND_LATER)
     {
-        gain = clamp(float3(s_under[0].a, s_under[1].a, s_under[2].a), float3(0.0), float3(CUBE_MOST_GAIN));
+        gain = clamp(float3(s_under[CUBE_KEPT_GAIN].a, s_under[CUBE_KEPT_GAIN + 1u].a, s_under[CUBE_KEPT_GAIN + 2u].a), float3(0.0), float3(CUBE_MOST_GAIN));
         settled = round + change * min(gain / (1.0 - gain), float3(CUBE_MOST_CARRIED));
     }
     // Between none and all the bounces the round's own light could ever have.
     settled = clamp(settled, float3(0.0), round / (1.0 - gain));
-    level[texel] = float4(settled, k < 3u ? gain[k] : k < 6u ? noted[k - 3u] : 0.0);
+    // What the tile keeps with its light, in the alpha: the gain, the first bounce, and what comes
+    // in through each opening (CUBE_KEPT_*).
+    float kept = 0.0;
+    if (k < CUBE_KEPT_BOUNCE)
+        kept = gain[k - CUBE_KEPT_GAIN];
+    else if (k < CUBE_KEPT_PORTAL)
+        kept = noted[k - CUBE_KEPT_BOUNCE];
+    else if (k < CUBE_KEPT_PORTAL + 3u * CUBE_PORTALS)
+    {
+        uint opening = (k - CUBE_KEPT_PORTAL) / 3u;
+        float3 comes_in = float3(0.0);
+        for (uint i = opening; i < CUBE_DIFFUSE_TEXELS; i += CUBE_PORTALS)
+            comes_in += s_comes_in[i];
+        kept = (comes_in / 256.0)[(k - CUBE_KEPT_PORTAL) % 3u];
+    }
+    level[texel] = float4(settled, kept);
 }

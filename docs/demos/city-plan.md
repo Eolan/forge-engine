@@ -2997,16 +2997,25 @@ sums its bounces; and is drawn once more when a room beside it settles (D-108's 
 living room of the house above, a wall and the floor in cd/m² at one exposure
 (`--view=70.3,1.4,-174.7,56,0 --fixed-exposure --ev100 11`, `--time-of-day 0.75`):
 
+Then the daylight through the openings (#417, the same day): each room's cube has its windows
+and doorways as rectangles, a surface takes each one's light from the rectangle itself (so the
+reveals, the floor under a window and the walls by a door are lit as they stand to it), and the
+cube keeps the bounces alone (`r.gi.portals`). #416's first figures were taken with the trees'
+leaves missing from the cubes, a fault of that change put right with this one: the table has the
+ones to read.
+
 ![The living room without rays: before, now, and the path-traced reference](images/city-plan-village-room-no-rays.png)
 
-| | Before | Now | The path | The probes |
-|---|---|---|---|---|
-| Towards the windows | 113, 100 | 363, 314 | 437, 553 | 751, 710 |
-| Towards the hall | 170, 87 | 424, 268 | 508, 349 | 695, 524 |
-| At noon, towards the windows | 101, 88 | 517, 407 | 437, 540 | 707, 687 |
-| At midnight, its lamp on (`--ev100 5`) | 27, 43 | 24, 22 | 20, 12 | 27, 16 |
+| | Before | #416 alone | Now | The path | The probes |
+|---|---|---|---|---|---|
+| Towards the windows | 113, 100 | 203, 152 | 264, 357 | 437, 553 | 751, 710 |
+| Towards the hall | 170, 87 | 257, 138 | 265, 243 | 508, 349 | 695, 524 |
+| At noon, towards the windows | 101, 88 | 209, 146 | 268, 293 | 437, 540 | 707, 687 |
+| At midnight, its lamp on (`--ev100 5`) | 27, 43 | | 23, 22 | 20, 12 | 27, 16 |
 
-The long hall, lit from its front door alone, is still 1.2 stops under the path (#417).
+The rooms are 0.4 to 0.9 stop under the path by day, from 1.5 to 2.6. The long hall is still
+1.1 stops under: the sun's patch inside its front door, which lights the walls round it in the
+path, is spread thin by a cube that sees it from the hall's middle (#417, open).
 
 ## Next (#245–#247)
 

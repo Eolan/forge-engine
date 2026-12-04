@@ -592,6 +592,11 @@ soft edges, their pixel-wide minimum, their reactive mask and their hash:
     Transform", 1989.
   - The tent (the 4 × 4 box twice over), the strongest lamp's paired runs and the filter's edge
     weights are our own.
+- **A room's openings as rectangles of daylight** (`cube_portal_light`, #417): the light of each
+  on a surface is Lambert's formula clipped at the horizon, as the flat piece's below. Giving a
+  window's or a door's opening to the renderer as the place the daylight comes in is the offline
+  renderers' practice of portal lights; what the opening shines with, the mean of what the
+  room's own cube sees through it, and the mask that keeps it out of the cube's light are our own.
 - **A flat glowing piece as its rectangle** (`Emission::Flat`, `lamp_rect_share`, #369):
   - *Its exact diffuse light:* Johann Heinrich Lambert's formula for the light of a uniform
     polygon, *Photometria*, 1760 (the projected solid angle as a sum over its edges; as James

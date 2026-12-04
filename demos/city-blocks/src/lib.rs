@@ -1726,28 +1726,77 @@ impl Gallery {
                 .collect();
             let rooms = running.as_ref().filter(|_| !args.no_regions);
             volumes.extend(rooms.into_iter().flat_map(|running| {
-                running
-                    .probe_regions()
-                    .into_iter()
-                    .filter(|v| v.kind == forge_render::RegionKind::Room)
+                use forge_render::RegionKind;
+                let regions = running.probe_regions();
+                // A region's prism in the scene frame: its outline on the ground, its floor and
+                // its ceiling.
+                let prism = |v: &forge_render::RegionVolume| {
+                    let at = |c: glam::Vec2, y: f32| {
+                        to_scene(glam::DVec3::new(
+                            f64::from(c.x),
+                            f64::from(y),
+                            f64::from(c.y),
+                        ))
+                    };
+                    let corners = v.corners.map(|c| {
+                        let p = at(c, v.floor);
+                        glam::Vec2::new(p.x, p.z)
+                    });
+                    (
+                        corners,
+                        at(v.corners[0], v.floor).y,
+                        at(v.corners[0], v.ceiling).y,
+                    )
+                };
+                // The rooms' own boxes, turned with them (#415).
+                let rooms: Vec<(u32, CubeVolume)> = regions
+                    .iter()
+                    .filter(|v| v.kind == RegionKind::Room)
                     .map(|v| {
-                        // The room's own box, turned with it (#415): its corners and its floor
-                        // and ceiling in the scene frame.
-                        let at = |c: glam::Vec2, y: f32| {
-                            to_scene(glam::DVec3::new(
-                                f64::from(c.x),
-                                f64::from(y),
-                                f64::from(c.y),
-                            ))
-                        };
-                        let corners = v.corners.map(|c| {
-                            let p = at(c, v.floor);
-                            glam::Vec2::new(p.x, p.z)
-                        });
-                        let floor = at(v.corners[0], v.floor).y;
-                        let ceiling = at(v.corners[0], v.ceiling).y;
-                        CubeVolume::of_room(corners, floor, ceiling)
+                        let (corners, floor, ceiling) = prism(v);
+                        (v.region, CubeVolume::of_room(corners, floor, ceiling))
                     })
+                    .collect();
+                // The openings each room is lit through (#417): its windows' recesses and its
+                // doorways, each given to the volume of its room nearest it (an open room may be
+                // several volumes).
+                let mut openings = vec![Vec::new(); rooms.len()];
+                for v in &regions {
+                    let sides = match v.kind {
+                        RegionKind::Recess => [v.region, 0],
+                        RegionKind::Doorway if v.other != v.region => [v.region, v.other],
+                        RegionKind::Doorway => [v.region, 0],
+                        _ => continue,
+                    };
+                    let (corners, floor, ceiling) = prism(v);
+                    let middle = (corners[0] + corners[1] + corners[2] + corners[3]) * 0.25;
+                    let middle = Vec3::new(middle.x, 0.0, middle.y);
+                    for side in sides.into_iter().filter(|side| *side != 0) {
+                        let nearest = rooms
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, (region, _))| *region == side)
+                            .min_by(|a, b| {
+                                let (a, b) =
+                                    (a.1.1.ground_distance(middle), b.1.1.ground_distance(middle));
+                                a.total_cmp(&b)
+                            });
+                        if let Some((k, (_, room))) = nearest
+                            && let Some(portal) = room.portal_of(corners, floor, ceiling)
+                        {
+                            openings[k].push(portal);
+                        }
+                    }
+                }
+                tracing::info!(
+                    rooms = rooms.len(),
+                    openings = openings.iter().map(Vec::len).sum::<usize>(),
+                    "the rooms' cubes and the openings they are lit through"
+                );
+                rooms
+                    .into_iter()
+                    .zip(openings)
+                    .map(|((_, room), openings)| room.lit_through(openings))
                     .collect::<Vec<_>>()
             }));
             volumes

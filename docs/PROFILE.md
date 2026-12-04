@@ -3150,7 +3150,9 @@ the bar's 9.6 ms against about 17 traced. A street cube's bounce rounds are thre
 first, through the rings' chains (`shadow/ring cull`, `shadow/ring draw`). Since #416 (2026-12-04) the third round sums the bounces to
 come (`reflections/cube diffuse`, one workgroup a finished cube, under a microsecond over the frames), and a room is drawn once more
 when a room beside it settles; in the village's living room on the RTX 5060 Laptop at 800 x 450 the GPU's median frame is 7.0 ms
-against 7.4 before (a face no longer draws the furniture). Memory: three half-resolution `RGBA16F` images (the kept
+against 7.4 before (a face no longer draws the furniture). The openings' light (#417, `r.gi.portals`) is in the resolve: there
+`shading/standard` is 2.41 ms against 2.25 with it off in the living room and 2.28 against 2.06 in the hall, a pixel in a room
+taking up to four rectangles' light (the exact polygon near, its middle's far); a pixel outside pays nothing. Memory: three half-resolution `RGBA16F` images (the kept
 light and two of history), 8.6 MB at 1600 x 900, made when the near light is first on.
 
 The no-ray path complete (D-108, step 5). The private district's bar with its smoke and its fog, 2560 x 1440 DLSS Quality, `FORGE_NO_RAY_QUERY=1` against the traced path:

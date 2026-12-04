@@ -197,6 +197,7 @@ static const uint INSTANCE_FADES = 128;        // Instance::flags: dissolves in 
 static const uint INSTANCE_GOES = 256;         // Instance::flags: a stand-in that goes as pieces come (D-106): its shadow rays start clear of them
 static const uint INSTANCE_COARSE = 512;       // Instance::flags: a coarse stand-in, a hollow shell (D-106): the probes' light on it, and on a traced ray meeting its back
 static const float STAND_IN_SHADOW_START = 4.0; // metres, for INSTANCE_GOES; only ever seen from afar
+static const uint INSTANCE_NO_ROOM_LIGHT = 2048; // Instance::flags: left out of a cube's faces where the cube is its room's light (#416: a house's furniture)
 static const uint INSTANCE_HULL = 1024;        // Instance::flags: a hull round other instances (D-106): a shadow ray from one of them meets it from its front alone (`ray_blocked`, `g_shadows_leave_hulls`)
 static const uint INSTANCE_NO_FAR_SHADOW_RAYS = 64; // Instance::flags: not met by the shadow rays from far points (D-075 step 3, `shadow_world`)
 // The TLAS records' mask bits, one a world of rays (#301): an instance a kind of ray does not meet
@@ -2897,13 +2898,15 @@ void cull_main(uint thread : SV_GroupThreadID)
         uint left_out = (f[0].options & OPTION_RING) == 0
             ? INSTANCE_NO_RASTER
             : ((f[0].options & OPTION_RING_FAR) != 0 ? INSTANCE_NO_FAR_SHADOW_RAYS : INSTANCE_NO_SHADOW_RAYS);
-        // A cube's face that is the room's light (no probes): what the probes' rays leave out
-        // (#363, a house's furniture) it leaves out too. A cube sees its room from one point, at
-        // mid height, where a table and its chairs fill a share of the view they have none of in
-        // the room's surface: the room kept two thirds of its light at a bounce in place of four
-        // fifths, and settled at half its light (#416).
+        // A cube's face that is the room's light (no probes) leaves a house's furniture out
+        // (`Visibility::rooms`). A cube sees its room from one point, at mid height, where a
+        // table and its chairs fill a share of the view they have none of in the room's surface:
+        // the room kept two thirds of its light at a bounce in place of four fifths, and settled
+        // at half its light (#416). Not all that the probes' rays leave out: a tree's leaf cards
+        // are out of them too, and without its leaves the cube saw the sky where the tree stands
+        // (#417).
         if ((f[0].options & (OPTION_CUBE_FACE | OPTION_CUBE_AMBIENT)) == (OPTION_CUBE_FACE | OPTION_CUBE_AMBIENT))
-            left_out |= INSTANCE_NO_PROBE_RAYS;
+            left_out |= INSTANCE_NO_ROOM_LIGHT;
         visible = (inst.flags & (INSTANCE_VACANT | left_out)) == 0
             && (!frustum || sphere_in_frustum(f, sphere_center, sphere_radius))
             && ring_layer_holds(f, instance_index);

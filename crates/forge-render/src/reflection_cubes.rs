@@ -35,6 +35,8 @@ const NEIGHBOUR_STOREY: f32 = 0.5;
 pub const CUBE_CAPACITY: usize = (CUBE_TILES * CUBE_TILES) as usize;
 /// The most cubes the shading looks through (`CubeSet` in `meshlet.slang`).
 pub const CUBE_LIST: usize = 32;
+/// The most openings a cube lights its room through (`Cube::portals` in `reflection_cubes.slang`).
+pub const CUBE_PORTALS: usize = 4;
 /// Texels of a face as it is drawn.
 pub const CUBE_FACE_TEXELS: u32 = 256;
 /// How far from a cube's point a face begins, metres.
@@ -74,6 +76,25 @@ const FACES: [(Vec3, Vec3); 6] = [
     (Vec3::NEG_Z, Vec3::Y),
 ];
 
+/// An opening in a room's walls that its cube lights the room through (#417): an upright
+/// rectangle where the light comes in. A window's or an outside door's outer face, a doorway's far
+/// side. A cube sees its room from its middle and gave every wall the share of the daylight it saw
+/// from there; the daylight lands on what stands by the opening, and the wall beside an open
+/// front door was fourteen times darker than a path tracer's.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct CubePortal {
+    /// Its middle, in the scene frame.
+    pub center: Vec3,
+    /// The way in, a unit (x, z) on the ground: the rectangle stands across it.
+    pub inward: Vec2,
+    /// Its half width along the wall and its half height, metres. Zero: no opening.
+    pub half: Vec2,
+    /// How far it stands back from the room, metres: the depth of its recess, or the thickness of
+    /// a doorway's wall. From the side, the hole it leaves in the wall's inner face hides part of
+    /// it.
+    pub depth: f32,
+}
+
 /// A volume a cube stands for: a box standing upright, turned about the vertical with its room.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CubeVolume {
@@ -89,6 +110,8 @@ pub struct CubeVolume {
     /// axes round a room that stands turned reaches out through its walls, and the house's
     /// front and the ground beside it took the room's light.
     pub axis: Vec2,
+    /// The openings its room is lit through ([`CubeVolume::lit_through`]); none by default.
+    pub portals: [CubePortal; CUBE_PORTALS],
 }
 
 impl CubeVolume {
@@ -99,7 +122,60 @@ impl CubeVolume {
             min,
             max,
             axis: Vec2::X,
+            portals: [CubePortal::default(); CUBE_PORTALS],
         }
+    }
+
+    /// The volume with `portals` as the openings its room is lit through: the largest
+    /// [`CUBE_PORTALS`] of them.
+    pub fn lit_through(mut self, mut portals: Vec<CubePortal>) -> Self {
+        portals.retain(|p| p.half.min_element() > 0.0);
+        portals.sort_by(|a, b| (b.half.x * b.half.y).total_cmp(&(a.half.x * a.half.y)));
+        self.portals = [CubePortal::default(); CUBE_PORTALS];
+        for (slot, portal) in self.portals.iter_mut().zip(portals) {
+            *slot = portal;
+        }
+        self
+    }
+
+    /// The opening a prism of the room's walls is (a window's recess, a doorway: its outline
+    /// `corners`, x and z of the scene frame in order round it, from `floor` to `ceiling`): the
+    /// side of the outline furthest from this volume, where the light comes in, looking back at
+    /// the volume. None for an outline with no such side.
+    pub fn portal_of(&self, corners: [Vec2; 4], floor: f32, ceiling: f32) -> Option<CubePortal> {
+        let middle = self.scene((self.min + self.max) * 0.5);
+        let middle = Vec2::new(middle.x, middle.z);
+        let (k, _) = (0..4)
+            .map(|k| {
+                let mid = (corners[k] + corners[(k + 1) % 4]) * 0.5;
+                (k, self.ground_distance(Vec3::new(mid.x, 0.0, mid.y)))
+            })
+            .max_by(|x, y| x.1.total_cmp(&y.1))?;
+        let (a, b) = (corners[k], corners[(k + 1) % 4]);
+        let along = (b - a).try_normalize()?;
+        let mid = (a + b) * 0.5;
+        // The side across from it is the hole in the wall's inner face.
+        let near = (corners[(k + 2) % 4] + corners[(k + 3) % 4]) * 0.5;
+        let across = Vec2::new(-along.y, along.x);
+        let inward = if across.dot(middle - mid) < 0.0 {
+            -across
+        } else {
+            across
+        };
+        let half = Vec2::new((b - a).length() * 0.5, (ceiling - floor) * 0.5);
+        (half.min_element() > 0.0).then_some(CubePortal {
+            center: Vec3::new(mid.x, (floor + ceiling) * 0.5, mid.y),
+            inward,
+            half,
+            depth: (near - mid).dot(inward).max(0.0),
+        })
+    }
+
+    /// How far `point` of the scene frame is from the volume on the ground, its height left out.
+    pub fn ground_distance(&self, point: Vec3) -> f32 {
+        let p = self.turned(point);
+        let out = (self.min - p).max(p - self.max).max(Vec3::ZERO);
+        Vec2::new(out.x, out.z).length()
     }
 
     /// The upright box of a room whose floor is the quad `corners` (x, z of the scene frame, in
@@ -112,6 +188,7 @@ impl CubeVolume {
             min: Vec3::ZERO,
             max: Vec3::ZERO,
             axis,
+            portals: [CubePortal::default(); CUBE_PORTALS],
         };
         let turned = corners.map(|c| v.turned(Vec3::new(c.x, 0.0, c.y)));
         let lo = turned.iter().fold(Vec3::splat(f32::MAX), |a, b| a.min(*b));
@@ -162,9 +239,7 @@ impl CubeVolume {
         let middle = (self.min + self.max) * 0.5;
         [self.min.x, middle.x, self.max.x].iter().any(|&x| {
             [self.min.z, middle.z, self.max.z].iter().any(|&z| {
-                let p = other.turned(self.scene(Vec3::new(x, 0.0, z)));
-                let out = (other.min - p).max(p - other.max).max(Vec3::ZERO);
-                Vec2::new(out.x, out.z).length() <= NEIGHBOUR_REACH
+                other.ground_distance(self.scene(Vec3::new(x, 0.0, z))) <= NEIGHBOUR_REACH
             })
         })
     }
@@ -190,6 +265,9 @@ pub struct GpuCube {
     /// Its tile in the atlas's level 0, in tiles: x, y; 1 if it has been drawn whole; and 1 for a
     /// room's (what stands for a place), 0 for a street cube's, which a room comes before.
     pub tile: [u32; 4],
+    /// Its openings ([`CubePortal`]), two records each: the middle and the half width; the way in
+    /// (x, z), the half height, the depth. A half width of 0: none.
+    pub portals: [[f32; 4]; 2 * CUBE_PORTALS],
 }
 
 /// Mirrors `CubeSet` in `meshlet.slang`.
@@ -198,12 +276,15 @@ pub struct GpuCube {
 pub struct GpuCubeSet {
     /// The atlas's sampled index.
     pub image: u32,
-    /// Cubes that follow.
+    /// Cubes the shading looks through: the nearest, up to [`CUBE_LIST`].
     pub count: u32,
+    /// Cubes that follow in all: those past `count` hold a tile too, further off, and the pass
+    /// that settles a finished cube's light finds its record among them (`cube_diffuse_main`).
+    pub total: u32,
     /// Keeps what follows on 16 bytes.
-    pub pad: [u32; 2],
-    /// The nearest cubes.
-    pub cubes: [GpuCube; CUBE_LIST],
+    pub pad: u32,
+    /// The cubes that hold a tile, the nearest first.
+    pub cubes: [GpuCube; CUBE_CAPACITY],
 }
 
 /// One face to draw this frame.
@@ -542,13 +623,19 @@ impl CubeSet {
         let mut set = GpuCubeSet {
             image,
             count: 0,
-            pad: [0; 2],
-            cubes: [GpuCube::zeroed(); CUBE_LIST],
+            total: 0,
+            pad: 0,
+            cubes: [GpuCube::zeroed(); CUBE_CAPACITY],
         };
         let held = self.near.iter().filter_map(|&i| Some((i, self.slots[i]?)));
-        for (i, slot) in held.take(CUBE_LIST) {
+        for (i, slot) in held.take(CUBE_CAPACITY) {
             let v = &self.volumes[i];
-            set.cubes[set.count as usize] = GpuCube {
+            let mut portals = [[0.0; 4]; 2 * CUBE_PORTALS];
+            for (k, p) in v.portals.iter().enumerate() {
+                portals[2 * k] = p.center.extend(p.half.x).to_array();
+                portals[2 * k + 1] = [p.inward.x, p.inward.y, p.half.y, p.depth];
+            }
+            set.cubes[set.total as usize] = GpuCube {
                 center: v
                     .eye()
                     .extend((slot.shown as f32 / FADE_IN_FRAMES as f32).min(1.0))
@@ -562,9 +649,11 @@ impl CubeSet {
                     u32::from(slot.whole),
                     u32::from(!self.street[i]),
                 ],
+                portals,
             };
-            set.count += 1;
+            set.total += 1;
         }
+        set.count = set.total.min(CUBE_LIST as u32);
         set
     }
 }
@@ -879,6 +968,79 @@ mod tests {
             c.plan(Vec3::ZERO, Vec3::Y, &[], 1, false);
         }
         assert!(c.slots[1].unwrap().whole && !c.slots[0].unwrap().again);
+    }
+
+    #[test]
+    fn a_rooms_openings_are_the_far_sides_of_its_recesses_and_doorways() {
+        // A room 6 m square round the origin, from 0 to 3 m.
+        let v = room(0.0);
+        // A window's recess in its +x wall, 0.4 m thick, 1.2 m wide, from 0.9 to 2.3 m: the light
+        // comes in at its outer face, and the way in is towards the room.
+        let recess = [
+            Vec2::new(3.0, -0.6),
+            Vec2::new(3.4, -0.6),
+            Vec2::new(3.4, 0.6),
+            Vec2::new(3.0, 0.6),
+        ];
+        let window = v.portal_of(recess, 0.9, 2.3).unwrap();
+        assert!((window.center - Vec3::new(3.4, 1.6, 0.0)).length() < 1e-5);
+        assert!((window.inward - Vec2::new(-1.0, 0.0)).length() < 1e-5);
+        assert!((window.half - Vec2::new(0.6, 0.7)).length() < 1e-5);
+        assert!((window.depth - 0.4).abs() < 1e-5, "its recess's depth");
+        // The same outline the other way round gives the same opening.
+        let mut back = recess;
+        back.reverse();
+        assert_eq!(
+            v.portal_of(back, 0.9, 2.3).map(|p| p.inward),
+            Some(window.inward)
+        );
+        // A doorway in its -z wall, to the room beyond: its far side.
+        let doorway = [
+            Vec2::new(-0.5, -3.0),
+            Vec2::new(0.5, -3.0),
+            Vec2::new(0.5, -3.2),
+            Vec2::new(-0.5, -3.2),
+        ];
+        let door = v.portal_of(doorway, 0.0, 2.1).unwrap();
+        assert!((door.center - Vec3::new(0.0, 1.05, -3.2)).length() < 1e-5);
+        assert!((door.inward - Vec2::new(0.0, 1.0)).length() < 1e-5);
+        assert!((door.depth - 0.2).abs() < 1e-5, "its wall's thickness");
+        // An outline with no width is no opening.
+        assert!(v.portal_of([Vec2::ZERO; 4], 0.0, 2.0).is_none());
+        // The largest are kept, and the table carries them.
+        let slit = CubePortal {
+            half: Vec2::new(0.1, 0.1),
+            ..window
+        };
+        let lit = v.lit_through(vec![slit, door, slit, window, slit, slit]);
+        assert_eq!(lit.portals[0], door);
+        assert_eq!(lit.portals[1], window);
+        assert_eq!(lit.portals[CUBE_PORTALS - 1], slit);
+        let mut c = CubeSet::new();
+        c.set_volumes(vec![lit]);
+        c.plan(Vec3::ZERO, Vec3::Y, &[], 6, false);
+        let record = c.table(0).cubes[0];
+        assert_eq!(record.portals[0], [0.0, 1.05, -3.2, 0.5]);
+        assert_eq!(record.portals[1], [0.0, 1.0, 1.05, door.depth]);
+        assert_eq!(
+            record.portals[2],
+            window.center.extend(window.half.x).to_array()
+        );
+    }
+
+    #[test]
+    fn the_table_lists_the_cubes_past_the_shadings_too() {
+        let mut c = CubeSet::new();
+        c.set_volumes((0..CUBE_LIST + 5).map(|i| room(i as f32 * 2.0)).collect());
+        c.plan(Vec3::ZERO, Vec3::Y, &[], 6, false);
+        let set = c.table(0);
+        assert_eq!(
+            set.count as usize, CUBE_LIST,
+            "what the shading looks through"
+        );
+        assert_eq!(set.total as usize, CUBE_LIST + 5, "every cube with a tile");
+        let last = c.slots[CUBE_LIST + 4].unwrap().tile;
+        assert_eq!(set.cubes[CUBE_LIST + 4].tile[..2], last);
     }
 
     #[test]

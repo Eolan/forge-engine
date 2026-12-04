@@ -13097,6 +13097,34 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 
 *Its check.* 0 pixels with rays against `main`; validation and sync validation without ray queries on both paths; the bar with its smoke and its fog against the rays' at one exposure; the cost of each part.
 
+**Amended 2026-12-04: a room's daylight through its openings, and #416 put right (#417).** Built on the owner's word of that evening (to go on alone and follow the recommendations); `r.gi.portals 0` gives the frame without it.
+
+- **A fault in #416, first.** #416 had a cube's face leave out what the probes' rays leave out, to be rid of the furniture. A tree's leaf cards are out of the probes' rays too (an opaque proxy stands in for each crown, #297), so the cubes lost the trees' leaves and saw the open sky where a tree stands: 7 970 cd/m² through the living room's third window where the screen shows 1 230. The rooms came out brighter for it, and #416's "Now" column below was taken so. The furniture has its own bit now (`Visibility::rooms`, `INSTANCE_NO_ROOM_LIGHT`), the leaves are back in the cubes, and the figures to read are this entry's.
+- **What was still wrong.** A cube sees its room from its middle and gave every surface the share of the daylight it saw from there. The daylight lands on what stands by the opening: the reveal, the floor under a window, the walls by a door.
+- **What changed.**
+  - **A room's cube has its openings** (`CubePortal`, up to four, the largest): its windows' recesses and its doorways, from the probes' regions, each an upright rectangle where the light comes in (a recess's outer side, a doorway's far side) and how far it stands back in its wall. 475 rooms and 1 524 openings in the 600 m village.
+  - **A surface takes each opening's light from the opening** (`cube_portal_light`): the mean of what the cube sees through it from its own point (256 points of the rectangle, read when a round ends and kept with the cube's diffuse level, so a window's frame and bars count for what they are of it), times how much of the surface's half-space the rectangle fills, by Lambert's formula for a polygon clipped at the horizon, as a flat lamp's (#369); from further than three of its half diagonals, its area by the two cosines over the distance squared. From in front of the wall, what shows of an opening is what the hole in the wall's inner face leaves. Nothing else shades it: the furniture casts no shadow in it.
+  - **The cube's own diffuse light leaves those directions out** (`cube_through_portal`), or the daylight would count twice. With the opening's light off and the mask on, the room's wall reads 44 cd/m².
+  - A point in the air (the fog, the particles) takes the cube's light as before.
+- **Results.** The village's living room and its hall, 800 x 450, one exposure, cd/m² of a wall and of the floor (`--time-of-day 0.75`, the sun 48° up, unless said):
+
+| | Before #416 | #416 alone | Now | The path | The probes |
+|---|---|---|---|---|---|
+| Towards the windows | 113, 100 | 203, 152 | 264, 357 | 437, 553 | 751, 710 |
+| Towards the hall | 170, 87 | 257, 138 | 265, 243 | 508, 349 | 695, 524 |
+| Noon, towards the windows | 101, 88 | 209, 146 | 268, 293 | 437, 540 | 707, 687 |
+| Noon, towards the hall | 169, 83 | | 315, 250 | 484, 335 | |
+| Midnight, its lamp on | 27, 43 | | 23, 22 | 20, 12 | 27, 16 |
+| The hall, the whole frame | 80 | 154 | 199 | 434 | |
+| The front door from the hall, the whole frame | 118 | | 226 | 514 | |
+
+  By day the room's walls are 0.7 to 0.9 stop under the path, its floors 0.4 to 0.9, from 1.5 to 2.6. The openings' direct light alone is the path's first bounce to within a third (the floor by the window 122 against 90, the far wall 67 against 82). The window's reveals are lit, as in the path. With rays the frame is the base's (0 pixels).
+- **Cost.** `shading/standard` at 800 x 450 on the RTX 5060 Laptop: 2.41 ms against 2.25 with the openings off in the room, 2.28 against 2.06 in the hall. Only a pixel in a room pays.
+- **Limits, and what the hall still lacks.**
+  - **The sun's patch.** Where the sun comes in through a door or a window, its patch on the floor sends back several times the daylight the opening lets in, onto the walls beside it: the path's warm glow round the hall's front door. A cube sees the patch from the room's middle, small, and spreads it. The hall is 1.1 stops under the path still: #417 stays open for it.
+  - **What is outside** is the tier's own: its trees' shaded sides are bluer and, through some windows, 1.5 times a path's (#418). A room takes its colour from it.
+  - A room with more than four openings gives the smallest to its cube's even light, as before.
+
 **Amended 2026-12-04: a room's light without rays, measured against a path (#416).** Inside the village's houses by day, the tier without rays was 1.5 to 2.5 stops under a path tracer's light, and a lamp-lit room's floor by night nearly 2 stops over it. Measured in linear light (`--capture-linear`, `--fixed-exposure`) against `r.gi.reference 4` (D-088's path without the probes, 32 rays a pixel), which this tier had not been held to: step 4's figure was a lamp-lit bar against the probes.
 
 - **What was wrong, in four parts.** A cube sees its room from one point, its middle at mid height, and takes what fills its view for what fills the room.
@@ -13105,11 +13133,11 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
   - **The room next door.** The nearest cubes are drawn first, so the camera's room drew the hall beside it dark, for good.
   - **Lamps.** A ceiling's lamp hangs over a room's middle, 1.3 m over the cube's point: its globe's own glow and the bright patch of ceiling round it filled the cube's view as they fill no wall's or floor's.
 - **What changed.**
-  - **A cube's face that is its room's light leaves out what the probes' rays leave out** (`INSTANCE_NO_PROBE_RAYS`: a house's furniture, #363), and takes none of a lamp's own glow, as the probes' rays take none (`MATERIAL_FLAG_LAMP`, D-065). Where the probes light the faces (the cubes are reflections alone), a face is as before.
+  - **A cube's face that is its room's light leaves out what the probes' rays leave out** (`INSTANCE_NO_PROBE_RAYS`: a house's furniture, #363), and takes none of a lamp's own glow, as the probes' rays take none (`MATERIAL_FLAG_LAMP`, D-065). Where the probes light the faces (the cubes are reflections alone), a face is as before. *Put right the same day (#417, above): that bit also took the trees' leaves out of the cubes; the furniture has its own now.*
   - **A face takes a lamp's light from no nearer than 1 m** (`CUBE_LAMP_NEAR`; the probes' `PROBE_LAMP_NEAR`, further, since one point stands for the room).
   - **The bounces are summed** (`cube_diffuse_main`, `CubeRound`). A new cube's first round is the light that comes in. Its second and third add a bounce each, and the third reads the room's gain, what the second bounce is of the first, per channel over the cube's diffuse level, and adds the bounces to come as the series' sum. The fourth round is drawn under that sum, so the cube's faces hold the light the room settles at. Four rounds, as before. A later round (the sun has turned, a neighbour has its light) carries its mean change forward through the gain kept, at most twice over (`CUBE_MOST_CARRIED`); the gain is held under 0.85. The gain rides in the alpha of the diffuse level's first texels.
   - **A room whose light has just settled has the rooms beside it on its storey drawn once more** (`CubeVolume::beside`: within a metre on the ground), those that settled before it and drew it dark.
-- **Results.** The village's living room, 800 x 450, one exposure, cd/m² of a wall and of the floor; "0.75" is `--time-of-day 0.75`, the sun 48° up:
+- **Results.** The village's living room, 800 x 450, one exposure, cd/m² of a wall and of the floor; "0.75" is `--time-of-day 0.75`, the sun 48° up. *The "Now" column was taken with the trees' leaves out of the cubes (#417, above) and reads too bright by day: the figures to read are that entry's "#416 alone".*
 
 | | Before | Now | The path | The probes |
 |---|---|---|---|---|

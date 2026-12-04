@@ -81,6 +81,7 @@ pub(crate) struct RenderVars {
     cube_budget: Var<i64>,
     /// Whether, with no probes, a room's ambient comes from its cube.
     cube_ambient: Var<bool>,
+    cube_portals: Var<bool>,
     /// The near light from the screen.
     screen_gi: Var<bool>,
     /// How far a surface lights another by it, metres.
@@ -434,6 +435,13 @@ impl Gallery {
                 self.renderer.cube_ambient,
                 "With no probes, a room's ambient light from its reflection cube, else the sky's.",
             )),
+            cube_portals: s.add(Spec::bool(
+                "r.gi.portals",
+                self.renderer.cube_portals,
+                "With no probes, a room's daylight through its openings: what a window, a door or \
+                 a doorway lets in lands on what stands by it, from the opening's rectangle, in \
+                 place of the even light its cube sees from the room's middle (#417).",
+            )),
             height_light: s.add(Spec::bool(
                 "r.gi.heights",
                 self.scene.rays().is_none(),
@@ -621,6 +629,7 @@ impl Gallery {
         self.renderer.cubes_on = s.get(v.reflection_cubes);
         self.renderer.cube_budget = s.get(v.cube_budget) as usize;
         self.renderer.cube_ambient = s.get(v.cube_ambient);
+        self.renderer.set_cube_portals(s.get(v.cube_portals));
         self.screen_gi_on = s.get(v.screen_gi);
         self.renderer.screen_gi_on = self.screen_gi_on && self.scene.rays().is_none();
         self.screen_gi_settings.radius = s.get(v.screen_gi_radius) as f32;

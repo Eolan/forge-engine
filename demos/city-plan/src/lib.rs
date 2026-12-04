@@ -8042,13 +8042,15 @@ impl Scenario for PlanScenario {
             // The rooms' furniture out of the probes' rays (#363): a bed or a wardrobe in a room
             // grid's way cut its probe's view of the floor, which took its light in sharp curved
             // patches (the visibility test), and the bed's orange went round the walls. Drawn,
-            // shadowed and mirrored as before.
+            // shadowed and mirrored as before. Out of the rooms' cubes too, where they are the
+            // rooms' light (#416): a cube sees its room from beside its table.
             if !self.furniture_in_probes && self.home_kit.contains(&module) {
                 let at = builder.instance_count() - 1;
                 builder.set_instance_visibility(
                     at,
                     forge_render::Visibility {
                         probes: false,
+                        rooms: false,
                         ..forge_render::Visibility::ALL
                     },
                 );

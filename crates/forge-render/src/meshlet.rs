@@ -182,6 +182,12 @@ pub struct Visibility {
     /// that starts inside it passes out. For a shell that encloses a volume with its triangles
     /// wound to face out; a sheet marked so would cast from one side only.
     pub hull: bool,
+    /// Drawn in a reflection cube's faces where the cube is its room's light (D-108 without
+    /// probes, #416): a house's furniture is not. A cube sees its room from one point, and a table
+    /// beside that point fills a share of its view it has none of in the room's surface. Its own
+    /// bit, not the probes': a tree's leaf cards are out of the probes' rays too (a proxy stands
+    /// in for them there), and a cube without them saw the open sky where the tree stands (#417).
+    pub rooms: bool,
 }
 
 impl Visibility {
@@ -194,6 +200,7 @@ impl Visibility {
         mirrors: true,
         coarse: false,
         hull: false,
+        rooms: true,
     };
 
     /// Nothing sees it: hidden (#323, [`MeshletScene::set_static_visibility`]).
@@ -205,6 +212,7 @@ impl Visibility {
         mirrors: false,
         coarse: false,
         hull: false,
+        rooms: true,
     };
 
     /// Only the probes' rays meet it: a stand-in for their light (#297's crown proxies).
@@ -216,6 +224,7 @@ impl Visibility {
         mirrors: false,
         coarse: false,
         hull: false,
+        rooms: true,
     };
 
     /// Only the shadow rays from far points meet it (D-075 step 3): a tree's opaque proxy, its
@@ -228,6 +237,7 @@ impl Visibility {
         mirrors: false,
         coarse: false,
         hull: false,
+        rooms: true,
     };
 
     /// Its `Instance::flags` bits (`INSTANCE_NO_*` in the shader).
@@ -255,6 +265,11 @@ impl Visibility {
             })
             | (if self.coarse { INSTANCE_COARSE } else { 0 })
             | (if self.hull { INSTANCE_HULL } else { 0 })
+            | (if self.rooms {
+                0
+            } else {
+                INSTANCE_NO_ROOM_LIGHT
+            })
     }
 }
 
@@ -274,6 +289,8 @@ const INSTANCE_NO_PROBE_RAYS: u32 = 16;
 const INSTANCE_NO_MIRROR_RAYS: u32 = 32;
 /// `Instance::flags`: not met by the shadow rays from far points (D-075 step 3).
 const INSTANCE_NO_FAR_SHADOW_RAYS: u32 = 64;
+/// `Instance::flags`: left out of a cube's faces where the cube is its room's light (#416).
+const INSTANCE_NO_ROOM_LIGHT: u32 = 2048;
 /// The worlds of rays (`RAY_*` in the shader: the shadow rays, the probes', the mirrors', the far
 /// shadow rays) an instance of `flags` is met by: the bits its top-level record's mask keeps
 /// (`tlas_instances_main`).
@@ -296,7 +313,8 @@ const INSTANCE_VISIBILITY: u32 = INSTANCE_NO_RASTER
     | INSTANCE_NO_SHADOW_RAYS
     | INSTANCE_NO_FAR_SHADOW_RAYS
     | INSTANCE_NO_PROBE_RAYS
-    | INSTANCE_NO_MIRROR_RAYS;
+    | INSTANCE_NO_MIRROR_RAYS
+    | INSTANCE_NO_ROOM_LIGHT;
 
 /// The visibility bits of a static instance a pool's mover shows (#338), from its own: the
 /// probes' rays alone see it, where it stood, as before; nothing else does (the mover is drawn
@@ -1110,6 +1128,8 @@ struct CubePrefilterPush {
     /// The diffuse level's: a [`crate::reflection_cubes::CubeRound`].
     round: u32,
     pad: u32,
+    /// The diffuse level's: this frame's `CubeSet`, where the tile's cube and its openings are.
+    cubes: u64,
 }
 
 /// What the reflection cubes add (D-108, step 3).
@@ -5392,6 +5412,10 @@ pub struct MeshletRenderer {
     pub cube_budget: usize,
     /// Whether, with no probes, a room's ambient light comes from its cube (`r.gi.cube_ambient`).
     pub cube_ambient: bool,
+    /// Whether a room's cube lights the room through its openings (`r.gi.portals`, #417): the
+    /// daylight a window or a door lets in lands on what stands by it. Off: the cube spreads it
+    /// evenly, as it sees it from the room's middle. A change redraws the cubes.
+    pub cube_portals: bool,
     /// Whether this frame's ambient light has the near light from the screen over it.
     pub screen_gi_on: bool,
     /// Whether, nothing else lighting them, the streets get cubes where the camera has been.
@@ -6103,6 +6127,7 @@ impl MeshletRenderer {
             cubes_on: true,
             cube_budget: 1,
             cube_ambient: true,
+            cube_portals: true,
             cube_streets: false,
             screen_gi_on: false,
             cube_atlas: Cell::new(None),
@@ -7739,6 +7764,15 @@ impl MeshletRenderer {
         Ok(())
     }
 
+    /// Sets [`Self::cube_portals`]; on a change every cube is drawn again, its light with or
+    /// without what its openings let in.
+    pub fn set_cube_portals(&mut self, on: bool) {
+        if self.cube_portals != on {
+            self.cube_portals = on;
+            self.cube_set.borrow_mut().invalidate();
+        }
+    }
+
     /// The reflection cubes' atlas this frame (D-108), once [`Self::capture_reflection_cubes`] has
     /// run: what a pass that reads the frame record's cubes (`cube_ambient`) declares; None
     /// without cubes.
@@ -7812,7 +7846,14 @@ impl MeshletRenderer {
         );
         let atlas = graph.import(&cubes.atlas);
         self.cube_atlas.set(Some(atlas));
-        cubes.sets[slot.index].write(0, &[set.table(cubes.atlas.sampled().0)]);
+        let mut table = set.table(cubes.atlas.sampled().0);
+        if !self.cube_portals {
+            for cube in &mut table.cubes {
+                cube.portals = Zeroable::zeroed();
+            }
+        }
+        cubes.sets[slot.index].write(0, &[table]);
+        let table_address = cubes.sets[slot.index].address();
         drop(set);
 
         let extent = vk::Extent2D {
@@ -8150,6 +8191,7 @@ impl MeshletRenderer {
                                 tile,
                                 round: finished.round as u32,
                                 pad: 0,
+                                cubes: table_address,
                             },
                         );
                         commands.dispatch(side.div_ceil(8), side.div_ceil(8), 1);
@@ -11304,6 +11346,22 @@ mod tests {
         );
         // The probes' proxies stay out of both shadow worlds.
         assert_ne!(Visibility::PROBES.flags() & INSTANCE_NO_FAR_SHADOW_RAYS, 0);
+        // What a room's cube leaves out is a bit of its own: a tree's cards, out of the probes'
+        // rays, stay in the cubes.
+        assert_eq!(cards.flags() & INSTANCE_NO_ROOM_LIGHT, 0);
+        let furniture = Visibility {
+            probes: false,
+            rooms: false,
+            ..Visibility::ALL
+        };
+        assert_eq!(
+            furniture.flags(),
+            INSTANCE_NO_PROBE_RAYS | INSTANCE_NO_ROOM_LIGHT
+        );
+        assert_eq!(
+            ray_worlds(furniture.flags()),
+            ray_worlds(INSTANCE_NO_PROBE_RAYS)
+        );
         assert_ne!(Visibility::PROBES.flags() & INSTANCE_NO_SHADOW_RAYS, 0);
         let mut builder = MeshletSceneBuilder::new();
         builder.set_far_shadows(-5.0);
