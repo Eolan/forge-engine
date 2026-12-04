@@ -11,8 +11,8 @@ import probes;
 public struct Cube
 {
     public float4 center; // the point its faces were drawn from, in the scene frame; w: how far it has faded in
-    public float4 lo;     // its lowest corner
-    public float4 hi;     // its highest corner
+    public float4 lo;     // its lowest corner, in its own frame (`cube_turned`); w: its axis's x
+    public float4 hi;     // its highest corner, in its own frame; w: its axis's z
     public uint4 tile;    // its tile, in tiles
 };
 
@@ -33,6 +33,28 @@ public static const float CUBE_PAST_ITS_WALLS = 1.0; // metres a cube is read be
 public static const uint CUBE_PICKED = 3u;        // cubes blended at a point
 public static const float CUBE_STREET_BLEND = 8.0; // metres over which a street cube's weight rises from its walls
 
+// A point or a direction of the scene frame in cube `c`'s own: the scene's turned about the
+// vertical so that x runs along the cube's axis (`CubeVolume::turned`). A room's box stands turned
+// with its room (#415); a record with no axis is along the scene's.
+public float3 cube_turned(Cube c, float3 p)
+{
+    float2 axis = (c.lo.w == 0.0 && c.hi.w == 0.0) ? float2(1.0, 0.0) : float2(c.lo.w, c.hi.w);
+    return float3(p.x * axis.x + p.z * axis.y, p.y, p.z * axis.x - p.x * axis.y);
+}
+
+// `cube_turned` undone: a direction of the cube's frame in the scene's.
+public float3 cube_unturned(Cube c, float3 p)
+{
+    float2 axis = (c.lo.w == 0.0 && c.hi.w == 0.0) ? float2(1.0, 0.0) : float2(c.lo.w, c.hi.w);
+    return float3(p.x * axis.x - p.z * axis.y, p.y, p.z * axis.x + p.x * axis.y);
+}
+
+// Beyond a room's box (`cube_pick_among`): how far its cube reaches a surface that looks sideways
+// to the room (a jamb, a reveal: a wall's thickness), metres, and the cosine past which a surface
+// looks away from the room and takes none of it.
+static const float CUBE_SIDEWAYS_REACH = 0.5;
+static const float CUBE_LOOKS_AWAY = 0.4;
+
 // Where direction `d` falls in a tile, as fractions of the tile, the level's texel and a half kept
 // clear of its edge. `cube_prefilter_main` has the same.
 public float2 cube_in_tile(float3 d, uint level)
@@ -52,14 +74,19 @@ public float2 cube_in_tile(float3 d, uint level)
 // `face`: a face being drawn, which counts cubes not yet whole too (they are dark), all at once.
 // `cover`: how much of the point the cubes cover, from their walls and fades, not the street
 // cubes' wider blend: near a street cube's walls the cube still stands for the place, not the sky.
-public void cube_pick(CubeSet* set, float3 p, bool face, out uint found[CUBE_PICKED], out float weight[CUBE_PICKED], out float cover)
+public void cube_pick(CubeSet* set, float3 p, float3 facing, bool face, out uint found[CUBE_PICKED], out float weight[CUBE_PICKED], out float cover)
 {
-    cube_pick_among(set, p, face, false, found, weight, cover);
+    cube_pick_among(set, p, facing, face, false, found, weight, cover);
 }
 
 // `cube_pick`, with `rooms_only` among the rooms' cubes alone: the street cubes left out, where
 // the open sky's light comes as the heights seen from above leave it (D-108 step 6).
-public void cube_pick_among(CubeSet* set, float3 p, bool face, bool rooms_only, out uint found[CUBE_PICKED], out float weight[CUBE_PICKED], out float cover)
+// `facing`: the way the surface at `p` looks (its normal, or a ray leaving it); zero for a point
+// in the air. Beyond a room's box its cube lights what looks into the room over its whole reach,
+// what looks sideways over a wall's thickness, and nothing that looks away (#415): a wall is
+// thinner than CUBE_PAST_ITS_WALLS, so a house's outer face lay in its rooms' reach and took their
+// light looking outwards, and the village's fronts were black without rays.
+public void cube_pick_among(CubeSet* set, float3 p, float3 facing, bool face, bool rooms_only, out uint found[CUBE_PICKED], out float weight[CUBE_PICKED], out float cover)
 {
     cover = 0.0;
     float rank[CUBE_PICKED];
@@ -76,11 +103,26 @@ public void cube_pick_among(CubeSet* set, float3 p, bool face, bool rooms_only, 
             continue;
         if (rooms_only && c.tile.w == 0u)
             continue;
-        float3 inside = min(p - c.lo.xyz, c.hi.xyz - p) + float3(CUBE_PAST_ITS_WALLS);
+        float3 q = cube_turned(c, p);
+        float3 within = min(q - c.lo.xyz, c.hi.xyz - q);
+        float3 inside = within + float3(CUBE_PAST_ITS_WALLS);
         float edge = min(inside.x, min(inside.y, inside.z));
         bool room = c.tile.w != 0u;
+        float keep = 1.0;
+        if (room && any(within < 0.0) && any(facing != 0.0))
+        {
+            // Outside the room: the way from the box's nearest point to `p`, and how much the
+            // surface looks along it.
+            float3 off = q - clamp(q, c.lo.xyz, c.hi.xyz);
+            float dist = length(off);
+            float away = dot(normalize(cube_turned(c, facing)), off) / max(dist, 1e-4);
+            float reach = lerp(CUBE_PAST_ITS_WALLS, CUBE_SIDEWAYS_REACH, saturate(away / 0.3 + 1.0));
+            keep = saturate((CUBE_LOOKS_AWAY - away) / 0.3) * saturate((reach - dist) / 0.15);
+            if (keep <= 0.0)
+                continue;
+        }
         // A street cube fades to the open sky over its outer metres: no line where it ends.
-        float covers = saturate(edge / 0.5) * (room ? 1.0 : saturate(edge / CUBE_STREET_BLEND)) * (face ? 1.0 : c.center.w);
+        float covers = keep * saturate(edge / 0.5) * (room ? 1.0 : saturate(edge / CUBE_STREET_BLEND)) * (face ? 1.0 : c.center.w);
         cover = max(cover, covers);
         float w = covers;
         if (w <= 0.0)
@@ -124,20 +166,28 @@ public void cube_pick_among(CubeSet* set, float3 p, bool face, bool rooms_only, 
 // (the scene frame) with normal `n`, rgb in the units of the sky's irradiance; a: how much of the point they cover. A
 // cube's own faces, drawn before it has any light, count a cube not yet whole as dark: its first
 // round is the direct light alone, and the others build on it.
+// For a point in the air (a particle, a froxel): `n` is the way the light is asked for, not a
+// surface's, so no cube is left for it.
 public float4 cube_ambient_in(CubeSet* set, float3 p, float3 n, bool face)
 {
-    return cube_ambient_among(set, p, n, face, false);
+    return cube_ambient_facing(set, p, n, float3(0.0), face, false);
 }
 
-// `cube_ambient_in`, with `rooms_only` from the rooms' cubes alone (`cube_pick_among`).
+// `cube_ambient_in` for a surface, with `rooms_only` from the rooms' cubes alone
+// (`cube_pick_among`): its normal is the way it looks.
 public float4 cube_ambient_among(CubeSet* set, float3 p, float3 n, bool face, bool rooms_only)
+{
+    return cube_ambient_facing(set, p, n, n, face, rooms_only);
+}
+
+float4 cube_ambient_facing(CubeSet* set, float3 p, float3 n, float3 facing, bool face, bool rooms_only)
 {
     if (set == nullptr)
         return float4(0.0);
     uint found[CUBE_PICKED];
     float weight[CUBE_PICKED];
     float cover;
-    cube_pick_among(set, p, face, rooms_only, found, weight, cover);
+    cube_pick_among(set, p, facing, face, rooms_only, found, weight, cover);
     float3 sum = float3(0.0);
     float total = 0.0;
     for (uint k = 0u; k < CUBE_PICKED; k++)

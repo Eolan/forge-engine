@@ -2968,6 +2968,28 @@ a turning next flight's steps. The walker still meets them as the solids they we
 On the walking line the turning steps are about 22 cm deep (2h + g ≈ 0.55 m, under Blondel's
 0.60): steep, as an old house's turn is.
 
+## The village without rays (#415, 2026-12-04)
+
+The tier D-111's first launch picks on a GPU of 8 GB or less (`--set r.rays=0`). The houses'
+fronts were nearly black in it, at noon as at 18:00, with a jagged dark band on the paving along
+their walls: each room's reflection cube (D-108, step 4) lit the outer face of its own walls, and
+its box stood along the scene's axes round a room that stands turned. A room's box turns with its
+room now, and past its walls its cube lights only what looks into the room (D-108's amendment of
+2026-12-04).
+
+![A house front at noon without rays: before, now, and the traced tier](images/city-plan-village-no-rays.png)
+
+`city-plan --village 600 --time-of-day 0.5 --view=77.2,1.7,-183.9,146.8,0`, at 800 x 450: before,
+now, and the traced tier. sRGB means of a stretch of the front and of the paving by the wall:
+
+| | The front, before | Now | Traced | The paving, before | Now | Traced |
+|---|---|---|---|---|---|---|
+| 18:00 | 11 / 14 / 6 | 97 / 107 / 125 | 110 / 118 / 108 | 80 / 94 / 120 | 67 / 82 / 109 | 70 / 82 / 96 |
+| Noon | 11 / 13 / 5 | 74 / 82 / 98 | 89 / 92 / 81 | 114 / 116 / 122 | 92 / 95 / 101 | 92 / 92 / 87 |
+
+The traced frame did not move (0 pixels). Inside, the rooms by day are still far darker than the
+traced tier's (#416).
+
 ## Next (#245–#247)
 
 - Squares at the radial districts' centres; the landmarks' sightlines.

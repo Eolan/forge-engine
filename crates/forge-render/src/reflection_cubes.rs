@@ -9,7 +9,7 @@
 //! [`crate::MeshletRenderer`] records the passes.
 
 use bytemuck::{Pod, Zeroable};
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec2, Vec3};
 
 /// Texels along a side of a tile, at the atlas's level 0.
 pub const CUBE_TILE_TEXELS: u32 = 256;
@@ -64,18 +64,65 @@ const FACES: [(Vec3, Vec3); 6] = [
     (Vec3::NEG_Z, Vec3::Y),
 ];
 
-/// A volume a cube stands for, in the scene frame.
+/// A volume a cube stands for: a box standing upright, turned about the vertical with its room.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CubeVolume {
-    /// The point its faces are drawn from.
+    /// The point its faces are drawn from, in the scene frame.
     pub center: Vec3,
-    /// Its lowest corner: the walls a reflected ray is taken to.
+    /// Its lowest corner, in its own frame ([`CubeVolume::turned`]): the walls a reflected ray is
+    /// taken to.
     pub min: Vec3,
-    /// Its highest corner.
+    /// Its highest corner, in its own frame.
     pub max: Vec3,
+    /// Its x axis on the ground, a unit (x, z) of the scene frame: `Vec2::X` for a box along
+    /// the scene's axes. A room's box takes its room's (#415): an upright box along the scene's
+    /// axes round a room that stands turned reaches out through its walls, and the house's
+    /// front and the ground beside it took the room's light.
+    pub axis: Vec2,
 }
 
 impl CubeVolume {
+    /// A box along the scene's axes, from `min` to `max`, its faces drawn from `center`.
+    pub fn aligned(center: Vec3, min: Vec3, max: Vec3) -> Self {
+        Self {
+            center,
+            min,
+            max,
+            axis: Vec2::X,
+        }
+    }
+
+    /// The upright box of a room whose floor is the quad `corners` (x, z of the scene frame, in
+    /// order round it), from `floor` to `ceiling`: turned along the quad's first edge, as wide and
+    /// as deep as the quad reaches in that frame, its faces drawn from its middle.
+    pub fn of_room(corners: [Vec2; 4], floor: f32, ceiling: f32) -> Self {
+        let axis = (corners[1] - corners[0]).try_normalize().unwrap_or(Vec2::X);
+        let mut v = Self {
+            center: Vec3::ZERO,
+            min: Vec3::ZERO,
+            max: Vec3::ZERO,
+            axis,
+        };
+        let turned = corners.map(|c| v.turned(Vec3::new(c.x, 0.0, c.y)));
+        let lo = turned.iter().fold(Vec3::splat(f32::MAX), |a, b| a.min(*b));
+        let hi = turned.iter().fold(Vec3::splat(f32::MIN), |a, b| a.max(*b));
+        v.min = Vec3::new(lo.x, floor, lo.z);
+        v.max = Vec3::new(hi.x, ceiling, hi.z);
+        let middle = corners.iter().fold(Vec2::ZERO, |a, b| a + *b) * 0.25;
+        v.center = Vec3::new(middle.x, (floor + ceiling) * 0.5, middle.y);
+        v
+    }
+
+    /// `point` of the scene frame in the volume's own: the scene's turned about the vertical so
+    /// that x runs along [`CubeVolume::axis`]. `cube_turned` in the shaders.
+    pub fn turned(&self, point: Vec3) -> Vec3 {
+        Vec3::new(
+            point.x * self.axis.x + point.z * self.axis.y,
+            point.y,
+            point.z * self.axis.x - point.x * self.axis.y,
+        )
+    }
+
     /// The point its faces are drawn from, and the shading reads them from: its centre, off the
     /// grid ([`EYE_OFF_THE_GRID`]).
     fn eye(&self) -> Vec3 {
@@ -84,6 +131,7 @@ impl CubeVolume {
 
     /// How far `point` lies outside it, 0 inside.
     fn distance(&self, point: Vec3) -> f32 {
+        let point = self.turned(point);
         ((self.min - point).max(point - self.max))
             .max(Vec3::ZERO)
             .length()
@@ -246,11 +294,11 @@ impl CubeSet {
                 self.slots.swap_remove(i);
             }
         }
-        self.volumes.push(CubeVolume {
-            center: camera,
-            min: camera - STREET_HALF,
-            max: camera + STREET_HALF,
-        });
+        self.volumes.push(CubeVolume::aligned(
+            camera,
+            camera - STREET_HALF,
+            camera + STREET_HALF,
+        ));
         self.street.push(true);
         self.slots.push(None);
     }
@@ -401,8 +449,9 @@ impl CubeSet {
                     .eye()
                     .extend((slot.shown as f32 / FADE_IN_FRAMES as f32).min(1.0))
                     .to_array(),
-                min: v.min.extend(0.0).to_array(),
-                max: v.max.extend(0.0).to_array(),
+                // The box's axis rides in the two spare floats (`cube_turned`).
+                min: v.min.extend(v.axis.x).to_array(),
+                max: v.max.extend(v.axis.y).to_array(),
                 tile: [
                     slot.tile[0],
                     slot.tile[1],
@@ -421,11 +470,77 @@ mod tests {
     use super::*;
 
     fn room(x: f32) -> CubeVolume {
-        CubeVolume {
-            center: Vec3::new(x, 1.5, 0.0),
-            min: Vec3::new(x - 3.0, 0.0, -3.0),
-            max: Vec3::new(x + 3.0, 3.0, 3.0),
-        }
+        CubeVolume::aligned(
+            Vec3::new(x, 1.5, 0.0),
+            Vec3::new(x - 3.0, 0.0, -3.0),
+            Vec3::new(x + 3.0, 3.0, 3.0),
+        )
+    }
+
+    /// A room 4 m by 2 m standing at 45 degrees round (10, 20), from 0 to 2.5 m: its long side
+    /// runs along (1, 1) on the ground.
+    fn turned_room() -> CubeVolume {
+        let (along, across) = (
+            Vec2::new(1.0, 1.0).normalize(),
+            Vec2::new(-1.0, 1.0).normalize(),
+        );
+        let middle = Vec2::new(10.0, 20.0);
+        let corner = |a: f32, b: f32| middle + along * a + across * b;
+        CubeVolume::of_room(
+            [
+                corner(-2.0, -1.0),
+                corner(2.0, -1.0),
+                corner(2.0, 1.0),
+                corner(-2.0, 1.0),
+            ],
+            0.0,
+            2.5,
+        )
+    }
+
+    #[test]
+    fn a_rooms_box_turns_with_its_room() {
+        let v = turned_room();
+        assert!((v.axis - Vec2::new(1.0, 1.0).normalize()).length() < 1e-5);
+        assert!((v.center - Vec3::new(10.0, 1.25, 20.0)).length() < 1e-4);
+        // As wide and as deep as the room, not as its outline along the scene's axes (4.2 m a side).
+        let size = v.max - v.min;
+        assert!(
+            (size - Vec3::new(4.0, 2.5, 2.0)).length() < 1e-4,
+            "{size:?}"
+        );
+        // Its middle is in it, and its corners are on it.
+        assert!(v.distance(v.center) == 0.0);
+        let s = std::f32::consts::FRAC_1_SQRT_2;
+        let corner = Vec3::new(10.0 + s * 3.0, 1.0, 20.0 + s);
+        assert!(v.distance(corner) < 1e-4);
+        // A point 0.3 m outside its long wall is 0.3 m from it, where the outline along the
+        // scene's axes held it a metre inside.
+        let outside = Vec3::new(10.0 - s * 1.3, 1.0, 20.0 + s * 1.3);
+        assert!(
+            (v.distance(outside) - 0.3).abs() < 1e-4,
+            "{}",
+            v.distance(outside)
+        );
+        // Turning keeps heights, and a box along the scene's axes is left as it was.
+        assert_eq!(v.turned(Vec3::new(0.0, 7.0, 0.0)), Vec3::new(0.0, 7.0, 0.0));
+        let p = Vec3::new(1.0, 2.0, 3.0);
+        assert_eq!(room(0.0).turned(p), p);
+    }
+
+    #[test]
+    fn the_table_carries_a_boxs_axis() {
+        let mut c = CubeSet::new();
+        c.set_volumes(vec![turned_room()]);
+        // From inside the room, with the street's cube made where the camera stands.
+        c.plan(Vec3::new(10.0, 1.0, 20.0), Vec3::Y, &[], 6, true);
+        let set = c.table(0);
+        assert_eq!(set.count, 2, "the room, and the street where it stands");
+        let s = std::f32::consts::FRAC_1_SQRT_2;
+        // The room comes first (both hold the camera), the street's cube along the scene's axes.
+        let (room, street) = (set.cubes[0], set.cubes[1]);
+        assert!((room.min[3] - s).abs() < 1e-5 && (room.max[3] - s).abs() < 1e-5);
+        assert_eq!((street.min[3], street.max[3]), (1.0, 0.0));
     }
 
     /// Frames pass, with nothing drawn: up to the last before a waiting round may begin.
@@ -631,11 +746,11 @@ mod tests {
     #[test]
     fn a_face_sees_past_its_walls() {
         let mut c = CubeSet::new();
-        c.set_volumes(vec![CubeVolume {
-            center: Vec3::ZERO,
-            min: Vec3::splat(-100.0),
-            max: Vec3::splat(100.0),
-        }]);
+        c.set_volumes(vec![CubeVolume::aligned(
+            Vec3::ZERO,
+            Vec3::splat(-100.0),
+            Vec3::splat(100.0),
+        )]);
         let plan = c.plan(Vec3::ZERO, Vec3::Y, &[], 6, false);
         assert!(plan.draws[0].reach > 300.0);
     }

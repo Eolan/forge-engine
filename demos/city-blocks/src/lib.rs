@@ -1717,11 +1717,11 @@ impl Gallery {
                     };
                     let center = glam::DVec3::new(x, y, z);
                     let half = glam::DVec3::new(hx, hy, hz);
-                    Some(CubeVolume {
-                        center: to_scene(center),
-                        min: to_scene(center - half),
-                        max: to_scene(center + half),
-                    })
+                    Some(CubeVolume::aligned(
+                        to_scene(center),
+                        to_scene(center - half),
+                        to_scene(center + half),
+                    ))
                 })
                 .collect();
             let rooms = running.as_ref().filter(|_| !args.no_regions);
@@ -1731,22 +1731,22 @@ impl Gallery {
                     .into_iter()
                     .filter(|v| v.kind == forge_render::RegionKind::Room)
                     .map(|v| {
-                        let (lo, hi) = v.corners.iter().fold(
-                            (glam::Vec2::splat(f32::MAX), glam::Vec2::splat(f32::MIN)),
-                            |(lo, hi), c| (lo.min(*c), hi.max(*c)),
-                        );
-                        let min =
-                            glam::DVec3::new(f64::from(lo.x), f64::from(v.floor), f64::from(lo.y));
-                        let max = glam::DVec3::new(
-                            f64::from(hi.x),
-                            f64::from(v.ceiling),
-                            f64::from(hi.y),
-                        );
-                        CubeVolume {
-                            center: to_scene((min + max) * 0.5),
-                            min: to_scene(min),
-                            max: to_scene(max),
-                        }
+                        // The room's own box, turned with it (#415): its corners and its floor
+                        // and ceiling in the scene frame.
+                        let at = |c: glam::Vec2, y: f32| {
+                            to_scene(glam::DVec3::new(
+                                f64::from(c.x),
+                                f64::from(y),
+                                f64::from(c.y),
+                            ))
+                        };
+                        let corners = v.corners.map(|c| {
+                            let p = at(c, v.floor);
+                            glam::Vec2::new(p.x, p.z)
+                        });
+                        let floor = at(v.corners[0], v.floor).y;
+                        let ceiling = at(v.corners[0], v.ceiling).y;
+                        CubeVolume::of_room(corners, floor, ceiling)
                     })
                     .collect::<Vec<_>>()
             }));

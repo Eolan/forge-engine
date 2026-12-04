@@ -9652,7 +9652,8 @@ float4 cube_light(Frame* f, float3 p, float3 r, float rough)
     uint found[CUBE_PICKED];
     float weight[CUBE_PICKED];
     float cover;
-    cube_pick(set, p, false, found, weight, cover);
+    // The ray leaves the surface: one from a house's outer face leads away from its rooms.
+    cube_pick(set, p, r, false, found, weight, cover);
     float3 sum = float3(0.0);
     float total = 0.0;
     for (uint k = 0u; k < CUBE_PICKED; k++)
@@ -9660,12 +9661,15 @@ float4 cube_light(Frame* f, float3 p, float3 r, float rough)
         if (found[k] >= set[0].count)
             continue;
         Cube c = set[0].cubes[found[k]];
-        float3 from_inside = clamp(p, c.lo.xyz, c.hi.xyz);
-        float3 a = (c.hi.xyz - from_inside) / toward;
-        float3 b = (c.lo.xyz - from_inside) / toward;
+        // In the cube's own frame, where its box stands along the axes (`cube_turned`).
+        float3 along = cube_turned(c, toward);
+        along = float3(abs(along.x) > 1e-6 ? along.x : 1e-6, along.y, abs(along.z) > 1e-6 ? along.z : 1e-6);
+        float3 from_inside = clamp(cube_turned(c, p), c.lo.xyz, c.hi.xyz);
+        float3 a = (c.hi.xyz - from_inside) / along;
+        float3 b = (c.lo.xyz - from_inside) / along;
         float3 far_side = max(a, b);
         float t = min(far_side.x, min(far_side.y, far_side.z));
-        float3 d = normalize(from_inside + r * t - c.center.xyz);
+        float3 d = normalize(cube_unturned(c, from_inside + along * t - cube_turned(c, c.center.xyz)));
         float2 uv = (float2(c.tile.xy) + cube_in_tile(d, below)) / float(CUBE_TILES);
         float w = weight[k];
         sum += w * g_sampled_images[NonUniformResourceIndex(set[0].image)].SampleLevel(g_samplers[SAMPLER_LINEAR_CLAMP], uv, level).rgb;
@@ -9679,6 +9683,13 @@ float4 cube_light(Frame* f, float3 p, float3 r, float rough)
 float4 cube_ambient(Frame* f, float3 p, float3 n, bool rooms_only)
 {
     return cube_ambient_among(f[0].reflection_cubes, p, n, (f[0].options & OPTION_CUBE_FACE) != 0u, rooms_only);
+}
+
+// `cube_ambient` for a point in the air (the fog's froxels), from every cube: `n` is the way the
+// light is asked for, not a surface's, so no cube is left for the way it looks (#415).
+float4 cube_ambient_air(Frame* f, float3 p, float3 n)
+{
+    return cube_ambient_in(f[0].reflection_cubes, p, n, (f[0].options & OPTION_CUBE_FACE) != 0u);
 }
 
 struct CubeFacePush

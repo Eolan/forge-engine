@@ -13097,6 +13097,24 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 
 *Its check.* 0 pixels with rays against `main`; validation and sync validation without ray queries on both paths; the bar with its smoke and its fog against the rays' at one exposure; the cost of each part.
 
+**Amended 2026-12-04: a room's cube stays in its room (#415).** Found on the laptop, where D-111's first launch picks this tier: without rays the village's house fronts were nearly black, at noon as at 18:00, with a jagged dark band on the paving along their walls. `r.gi.cube_ambient 0` gave the fronts back; step 6's heights and the near light changed nothing.
+
+- **The cause, in two parts.**
+  - A cube was read a metre past its box, at full weight half a metre in (step 3's "for what hangs on them"). A house's wall is 0.3 to 0.45 m thick, so its outer face lay inside that margin and took the room's light, looking away from the room.
+  - A room's box was the outline of its floor along the scene's axes. Round a room that stands turned, its corners reached out through the walls and onto the paving.
+- **A box turned with its room.** `CubeVolume` has an axis on the ground (`CubeVolume::of_room` from the room's floor, along its first edge; `CubeVolume::aligned` for the street's cubes and one given by hand). Its corners are in its own frame, and the axis rides in the record's two spare floats (`cube_turned` in `shaders/reflection_cubes.slang`). The pick, and the reflection's march to the cube's walls, work in that frame.
+- **Past its walls, by the way the surface looks** (`cube_pick_among`). Outside its box a room's cube lights what looks into the room over the whole metre, what looks sideways to it (a jamb, a reveal) over half a metre, and nothing that looks away: the cosine between the surface's normal (for a reflection, the reflected ray) and the way out of the box, none of the cube from 0.4 and all of it up to 0.1. A point in the air has no facing and keeps the metre: the particles, and the fog's froxels (`cube_ambient_air`). The street cubes are read as before.
+- **Results.** The 600 m village at 800 x 450, `--view=77.2,1.7,-183.9,146.8,0`, sRGB means of a stretch of the front and of the paving by the wall:
+
+| | The front, before | Now | Traced | The paving, before | Now | Traced |
+|---|---|---|---|---|---|---|
+| 18:00 | 11 / 14 / 6 | 97 / 107 / 125 | 110 / 118 / 108 | 80 / 94 / 120 | 67 / 82 / 109 | 70 / 82 / 96 |
+| Noon | 11 / 13 / 5 | 74 / 82 / 98 | 89 / 92 / 81 | 114 / 116 / 122 | 92 / 95 / 101 | 92 / 92 / 87 |
+
+  With rays the frame is the base's: 0 pixels at that view. Validation is clean on both. The frame costs the same: the GPU's median at 800 x 450 on the RTX 5060 Laptop is 6.75 ms before and after at the front, 7.1 and 7.0 ms in the room.
+- **Inside,** a room's light moved too: its walls, floor and ceiling were within the metre of the rooms beside, above and below, and took half their light from those cubes; they look away from them, and take their own room's alone now. The map check's `room` view rose from a mean of 18.5 / 18.6 / 10.1 to 27.1 / 26.6 / 14.0; its `hall` and `door` views moved by under 3 levels of the mean, and the door's threshold lost a dark wedge on the paving outside.
+- **Limits.** The fronts stay bluer than the traced, at noon most; not looked into here. A floor or a ceiling looks sideways to the room next door, so the strip of it within half a metre of that room's box (some 0.2 to 0.35 m past a partition) still takes a share of its cube; the same reach is what carries one room's light into the next through a doorway. The rooms by day stay far under the traced (97 / 94 / 65 in that `room` view): #416.
+
 **Amended 2026-11-21: the tier as the player's choice (`r.rays`), and both tiers measured on an 8 GB laptop GPU.** The decision made the tier without rays "a choice where it has them"; until now that choice was the variable `FORGE_NO_RAY_QUERY=1` alone.
 
 - **`r.rays`** (1 by default, read at start, kept in a shipped game): 0 makes the device without the GPU's ray queries (`DeviceOptions::no_ray_query`), and the frame is the tier without rays, as on a device that has none. Rays stay the default wherever the device has them, as decided. The variable does the same for one run and wins over the setting.
@@ -13246,7 +13264,7 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 
 - **A face is shaded by the camera's own resolve,** run a second time on the face's visibility, so that every material class comes with no shading of its own (`resolve_view`). The sun is the rings' from where the face stands (`Frame::ring_offset`). It reads the frame's probes where there are any. Its lamps are all those of the place, each through the atlas where it has a slot, none picked by a noise that would stay in the cube. What moves is left out: a cube is kept, and what moved on would stay in it.
 - **Which faces:** the cube's within 96 m of the camera, the nearest first, one face a frame by default (`r.reflections.cube_budget`). A change in a volume, or the sun's turn past 5°, asks for a new round once the one under way is over and 240 frames have gone, so that what changes all the time neither stops a cube from being whole nor keeps it redrawing.
-- **Reading:** a volume counts a metre past its walls, for what hangs on them. The two volumes a point is deepest in are blended by that depth, whatever their order.
+- **Reading:** a volume counts a metre past its walls, for what hangs on them (since 2026-12-04, above: for what looks into it, in a box turned with its room). The two volumes a point is deepest in are blended by that depth, whatever their order.
 - **A miss:** the cube's light, then the sky's table. Clouds are not in a miss.
 - **Results.** Against the mirror rays at one exposure:
 
