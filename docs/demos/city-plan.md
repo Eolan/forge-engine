@@ -2987,8 +2987,26 @@ now, and the traced tier. sRGB means of a stretch of the front and of the paving
 | 18:00 | 11 / 14 / 6 | 97 / 107 / 125 | 110 / 118 / 108 | 80 / 94 / 120 | 67 / 82 / 109 | 70 / 82 / 96 |
 | Noon | 11 / 13 / 5 | 74 / 82 / 98 | 89 / 92 / 81 | 114 / 116 / 122 | 92 / 95 / 101 | 92 / 92 / 87 |
 
-The traced frame did not move (0 pixels). Inside, the rooms by day are still far darker than the
-traced tier's (#416).
+The traced frame did not move (0 pixels).
+
+**The rooms' light (#416, the same day).** Inside the houses the tier was 1.5 to 2.5 stops under
+a path tracer's light by day (`r.gi.reference 4`): a room's cube saw the room from beside its
+table, added three bounces and no more, and drew the hall beside it before the hall had its
+light. A cube that is its room's light leaves the furniture out now, as the probes' rays do;
+sums its bounces; and is drawn once more when a room beside it settles (D-108's amendment). The
+living room of the house above, a wall and the floor in cd/m² at one exposure
+(`--view=70.3,1.4,-174.7,56,0 --fixed-exposure --ev100 11`, `--time-of-day 0.75`):
+
+![The living room without rays: before, now, and the path-traced reference](images/city-plan-village-room-no-rays.png)
+
+| | Before | Now | The path | The probes |
+|---|---|---|---|---|
+| Towards the windows | 113, 100 | 363, 314 | 437, 553 | 751, 710 |
+| Towards the hall | 170, 87 | 424, 268 | 508, 349 | 695, 524 |
+| At noon, towards the windows | 101, 88 | 517, 407 | 437, 540 | 707, 687 |
+| At midnight, its lamp on (`--ev100 5`) | 27, 43 | 24, 22 | 20, 12 | 27, 16 |
+
+The long hall, lit from its front door alone, is still 1.2 stops under the path (#417).
 
 ## Next (#245–#247)
 

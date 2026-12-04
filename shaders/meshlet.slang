@@ -2897,6 +2897,13 @@ void cull_main(uint thread : SV_GroupThreadID)
         uint left_out = (f[0].options & OPTION_RING) == 0
             ? INSTANCE_NO_RASTER
             : ((f[0].options & OPTION_RING_FAR) != 0 ? INSTANCE_NO_FAR_SHADOW_RAYS : INSTANCE_NO_SHADOW_RAYS);
+        // A cube's face that is the room's light (no probes): what the probes' rays leave out
+        // (#363, a house's furniture) it leaves out too. A cube sees its room from one point, at
+        // mid height, where a table and its chairs fill a share of the view they have none of in
+        // the room's surface: the room kept two thirds of its light at a bounce in place of four
+        // fifths, and settled at half its light (#416).
+        if ((f[0].options & (OPTION_CUBE_FACE | OPTION_CUBE_AMBIENT)) == (OPTION_CUBE_FACE | OPTION_CUBE_AMBIENT))
+            left_out |= INSTANCE_NO_PROBE_RAYS;
         visible = (inst.flags & (INSTANCE_VACANT | left_out)) == 0
             && (!frustum || sphere_in_frustum(f, sphere_center, sphere_radius))
             && ring_layer_holds(f, instance_index);
@@ -4563,7 +4570,7 @@ void lamps_at<let SHADOWS : int>(Frame* f, ProbeField* probes, float3 world, uin
                     uint i = lamp_at(f, place.runs, e);
                     if (!lamp_counted(f, place.runs, r, i) || lamp_weight_in(f[0].lamps[i], world, n, place.region, place.other, place.channels) <= 0.0)
                         continue;
-                    float seen = atlas_seen(f, f[0].lamps[i], i, world, n, bias, float2(0.0));
+                    float seen = atlas_seen(f, f[0].lamps[i], i, world, n, bias, float2(0.0)) * cube_lamp_share(f, f[0].lamps[i], world);
                     if (seen > 0.0)
                         lamp_add<0>(f, f[0].lamps[i], i, seen, world, n, shading_n, view, specular_power, specular_weight, f0, bias, float2(0.0));
                 }
@@ -4671,6 +4678,24 @@ float3 restir_specular_albedo(Frame* f, float3 f0, float specular_power, float3 
 {
     float roughness = sqrt(sqrt(2.0 / (specular_power + 2.0))); // RenderLayer::roughness_for_power, inverted
     return max(environment_specular(f0, roughness, saturate(dot(n, view)), (f[0].flags & FLAG_SINGLE_SCATTER) == 0u), float3(0.02));
+}
+
+// The least distance a cube's face that is its room's light takes a lamp's light from, metres
+// (#416; the probes' PROBE_LAMP_NEAR, further: one point stands for the room). A cube sees its
+// room from its middle, and a ceiling's lamp hangs over a room's middle: the bright patch of
+// ceiling round the lamp filled the cube's view as it fills no wall's or floor's, and the room's
+// light by night was two to five times a path tracer's.
+static const float CUBE_LAMP_NEAR = 1.0;
+
+// What a cube's face keeps of `lamp`'s light at `world`: all of it past CUBE_LAMP_NEAR, the light at
+// that distance nearer; all of it where the cubes are not the rooms' light (their reflections show
+// the room as it is).
+float cube_lamp_share(Frame* f, Lamp lamp, float3 world)
+{
+    if ((f[0].options & OPTION_CUBE_AMBIENT) == 0u)
+        return 1.0;
+    float3 d = lamp.position_radius.xyz - world;
+    return min(dot(d, d) / (CUBE_LAMP_NEAR * CUBE_LAMP_NEAR), 1.0);
 }
 
 // Adds lamp `lamp` (the frame's `i`-th) to `g_lamp_diffuse` and `g_lamp_specular`, times `scale`
@@ -6616,7 +6641,12 @@ float3 standard_light(Frame* f, Material mat, Surface s, StandardInputs si)
     if (g_relief_on && any(sunlit > 0.0))
         sunlit *= relief_share(f, towards_sun, f[0].sun_angular_radius);
     sunlit *= surface_micro_shadow(f, s.n, li.n, towards_sun, micro_occlusion(f, li.material_ao));
-    float3 lit = sun_light(f, li.albedo, li.n, s.n, li.power, li.specular, sunlit, s.sky, li.ao, s.view, li.reflectance, s.world, s.probes, s.traced, ndl) + li.emissive;
+    // A cube's face that is the room's light takes none of a lamp's own glow, as the probes' rays
+    // take none (MATERIAL_FLAG_LAMP, D-065): its light reaches the room as a lamp, and a cube that
+    // stands a metre under a ceiling's globe counted it again for the whole room (#416).
+    float3 glow = (f[0].options & (OPTION_CUBE_FACE | OPTION_CUBE_AMBIENT)) == (OPTION_CUBE_FACE | OPTION_CUBE_AMBIENT)
+        && (mat.flags & MATERIAL_FLAG_LAMP) != 0 ? float3(0.0) : li.emissive;
+    float3 lit = sun_light(f, li.albedo, li.n, s.n, li.power, li.specular, sunlit, s.sky, li.ao, s.view, li.reflectance, s.world, s.probes, s.traced, ndl) + glow;
     if (si.uv && takes_sun_through(mat))
         lit += leaf_transmission(f, li.albedo, mat.scatter, s);
     // A reflection cube's face takes the pane alone: the room behind is lit by the daylight times

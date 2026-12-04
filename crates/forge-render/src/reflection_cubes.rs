@@ -19,8 +19,18 @@ pub const CUBE_TILES: u32 = 8;
 pub const CUBE_ATLAS_TEXELS: u32 = CUBE_TILES * CUBE_TILE_TEXELS;
 /// The atlas's levels: level 0 a mirror, to the roughest that reads it, and last the diffuse light.
 pub const CUBE_LEVELS: u32 = 6;
-/// Rounds a new cube is drawn after its first, each lit by the ambient of the one before.
+/// Rounds a new cube is drawn after its first, each lit by the ambient of the one before. The
+/// second and the third add a bounce each, and the third measures what a bounce keeps of the one
+/// before and sums the bounces to come ([`CubeRound::Summed`]); the fourth is drawn under that
+/// sum, so its faces hold the light the room settles at (#416: the rounds added one bounce each
+/// and no more, and a pale room keeps four fifths of its light at each, so it stood at half its
+/// light).
 const BOUNCE_ROUNDS: u8 = 3;
+/// How near each other on the ground two rooms on one storey light each other, metres: through
+/// the doorway between them, or as two parts of one open room.
+const NEIGHBOUR_REACH: f32 = 1.0;
+/// How much of their heights two volumes share to stand on one storey, metres.
+const NEIGHBOUR_STOREY: f32 = 0.5;
 /// The most cubes the atlas holds.
 pub const CUBE_CAPACITY: usize = (CUBE_TILES * CUBE_TILES) as usize;
 /// The most cubes the shading looks through (`CubeSet` in `meshlet.slang`).
@@ -130,6 +140,35 @@ impl CubeVolume {
     }
 
     /// How far `point` lies outside it, 0 inside.
+    /// [`CubeVolume::turned`] undone: a point of the volume's own frame in the scene's.
+    fn scene(&self, point: Vec3) -> Vec3 {
+        Vec3::new(
+            point.x * self.axis.x - point.z * self.axis.y,
+            point.y,
+            point.z * self.axis.x + point.x * self.axis.y,
+        )
+    }
+
+    /// Whether `other` stands beside this volume on its storey: near enough on the ground for
+    /// light to pass from one to the other, and sharing enough of their heights.
+    fn beside(&self, other: &CubeVolume) -> bool {
+        let shared = self.max.y.min(other.max.y) - self.min.y.max(other.min.y);
+        shared >= NEIGHBOUR_STOREY && (self.reaches(other) || other.reaches(self))
+    }
+
+    /// Whether a corner of this volume's floor, the middle of a side or its middle lies within
+    /// [`NEIGHBOUR_REACH`] of `other` on the ground.
+    fn reaches(&self, other: &CubeVolume) -> bool {
+        let middle = (self.min + self.max) * 0.5;
+        [self.min.x, middle.x, self.max.x].iter().any(|&x| {
+            [self.min.z, middle.z, self.max.z].iter().any(|&z| {
+                let p = other.turned(self.scene(Vec3::new(x, 0.0, z)));
+                let out = (other.min - p).max(p - other.max).max(Vec3::ZERO);
+                Vec2::new(out.x, out.z).length() <= NEIGHBOUR_REACH
+            })
+        })
+    }
+
     fn distance(&self, point: Vec3) -> f32 {
         let point = self.turned(point);
         ((self.min - point).max(point - self.max))
@@ -192,13 +231,40 @@ pub struct CubeDraw {
     pub reach: f32,
 }
 
+/// How a finished round's diffuse light is settled (`cube_diffuse_main`). The round's faces were
+/// lit by the diffuse light the round before left.
+#[repr(u32)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CubeRound {
+    /// As its faces give it: a cube's first round, which nothing of its own lights, and every
+    /// round of a cube something else lights (the probes).
+    Plain = 0,
+    /// Lit by its first round's light alone: what the round adds over it is the first bounce,
+    /// kept as it is, its size noted.
+    Bounce = 1,
+    /// Lit by that: what the round adds is the second bounce. What it is of the first is the
+    /// room's gain, and the bounces to come are summed from it.
+    Summed = 2,
+    /// Lit by a light already settled: what changed since is summed through the gain kept.
+    Later = 3,
+}
+
+/// A tile whose six faces are new.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CubeFinished {
+    /// The tile, in tiles.
+    pub tile: [u32; 2],
+    /// How its diffuse light is to be settled.
+    pub round: CubeRound,
+}
+
 /// A frame's work on the cubes.
 #[derive(Clone, Debug, Default)]
 pub struct CubePlan {
     /// The faces to draw.
     pub draws: Vec<CubeDraw>,
     /// Tiles whose six faces are new: their mips are to be made after the draws.
-    pub finished: Vec<[u32; 2]>,
+    pub finished: Vec<CubeFinished>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -218,6 +284,10 @@ struct Slot {
     since_round: u32,
     /// Rounds still to be drawn at once, for the light to build up.
     bounces: u8,
+    /// Rounds drawn to the end, up to 255: which a round is ([`CubeRound`]).
+    rounds: u8,
+    /// Whether its first rounds are over: its light has settled.
+    settled: bool,
     /// Frames it has been whole: its weight in the shading rises with them to 1 over
     /// [`FADE_IN_FRAMES`].
     shown: u32,
@@ -350,6 +420,8 @@ impl CubeSet {
                     again: false,
                     since_round: 0,
                     bounces: if bounced { BOUNCE_ROUNDS } else { 0 },
+                    rounds: 0,
+                    settled: false,
                     shown: 0,
                 });
             }
@@ -380,6 +452,7 @@ impl CubeSet {
         }
         self.near = order;
         let mut plan = CubePlan::default();
+        let mut settled = Vec::new();
         let mut left = budget;
         for &i in &self.near {
             let volume = self.volumes[i];
@@ -424,10 +497,41 @@ impl CubeSet {
             if slot.fresh == 0x3F {
                 slot.fresh = 0;
                 slot.whole = true;
-                plan.finished.push(slot.tile);
+                let round = match (bounced, slot.rounds) {
+                    (false, _) | (true, 0) => CubeRound::Plain,
+                    (true, 1) => CubeRound::Bounce,
+                    (true, 2) => CubeRound::Summed,
+                    (true, _) => CubeRound::Later,
+                };
+                slot.rounds = slot.rounds.saturating_add(1);
+                plan.finished.push(CubeFinished {
+                    tile: slot.tile,
+                    round,
+                });
+                if bounced && !slot.settled && slot.bounces == 0 {
+                    slot.settled = true;
+                    settled.push(i);
+                }
             }
             if left == 0 {
                 break;
+            }
+        }
+        // A room whose light has just settled: the rooms beside it that settled before it drew
+        // it dark, or half lit, through the doorway between them (the nearest are drawn first, so
+        // a hall off the camera's room was dark in that room's cube for good). Each is drawn once
+        // more, when its turn comes.
+        for i in settled {
+            if self.street[i] {
+                continue;
+            }
+            for j in 0..self.volumes.len() {
+                if j == i || self.street[j] || !self.volumes[i].beside(&self.volumes[j]) {
+                    continue;
+                }
+                if let Some(other) = self.slots[j].as_mut().filter(|other| other.settled) {
+                    other.again = true;
+                }
             }
         }
         plan
@@ -676,6 +780,105 @@ mod tests {
             2 * (1 + BOUNCE_ROUNDS as usize),
             "the room, and the street where it stands"
         );
+    }
+
+    #[test]
+    fn a_new_cubes_third_round_sums_its_bounces() {
+        let rounds = |bounced: bool| {
+            let mut c = CubeSet::new();
+            c.set_volumes(vec![room(0.0)]);
+            let mut seen = Vec::new();
+            for _ in 0..12 {
+                let plan = c.plan(Vec3::ZERO, Vec3::Y, &[], 6, bounced);
+                let tile = c.slots[0].unwrap().tile;
+                seen.extend(
+                    plan.finished
+                        .iter()
+                        .filter(|f| f.tile == tile)
+                        .map(|f| f.round),
+                );
+            }
+            seen
+        };
+        assert_eq!(
+            rounds(true),
+            [
+                CubeRound::Plain,
+                CubeRound::Bounce,
+                CubeRound::Summed,
+                CubeRound::Later
+            ],
+            "lit by nothing, by its first round, by one bounce more, then by the sum"
+        );
+        assert_eq!(
+            rounds(false),
+            [CubeRound::Plain],
+            "something else lights it"
+        );
+        // A round asked for later is lit by a settled light.
+        let mut c = CubeSet::new();
+        c.set_volumes(vec![room(0.0)]);
+        for _ in 0..12 {
+            c.plan(Vec3::ZERO, Vec3::Y, &[], 6, true);
+        }
+        c.invalidate();
+        let plan = c.plan(Vec3::ZERO, Vec3::Y, &[], 6, true);
+        assert_eq!(plan.finished[0].round, CubeRound::Later);
+    }
+
+    #[test]
+    fn a_room_that_settles_has_the_rooms_beside_it_drawn_once_more() {
+        let mut c = CubeSet::new();
+        // The camera's room, the room through its wall (0.2 m of wall between them), a room down
+        // the street, and the room over the camera's.
+        let over = CubeVolume::aligned(
+            Vec3::new(0.0, 4.8, 0.0),
+            Vec3::new(-3.0, 3.3, -3.0),
+            Vec3::new(3.0, 6.3, 3.0),
+        );
+        c.set_volumes(vec![room(0.0), room(6.2), room(60.0), over]);
+        assert!(c.volumes[0].beside(&c.volumes[1]) && c.volumes[1].beside(&c.volumes[0]));
+        assert!(!c.volumes[0].beside(&c.volumes[2]), "too far");
+        assert!(!c.volumes[0].beside(&c.volumes[3]), "another storey");
+        // A turned room beside the camera's, corner to wall.
+        let s = std::f32::consts::FRAC_1_SQRT_2;
+        let turned = CubeVolume::of_room(
+            [
+                Vec2::new(3.3, 0.0),
+                Vec2::new(3.3 + 2.0 * s, 2.0 * s),
+                Vec2::new(3.3 + 4.0 * s, 0.0),
+                Vec2::new(3.3 + 2.0 * s, -2.0 * s),
+            ],
+            0.0,
+            3.0,
+        );
+        assert!(c.volumes[0].beside(&turned) && turned.beside(&c.volumes[0]));
+        // Frame by frame, a face each: the camera's room settles first, and nothing asks for more.
+        let frames = 6 * (1 + BOUNCE_ROUNDS as usize);
+        for _ in 0..frames {
+            c.plan(Vec3::ZERO, Vec3::Y, &[], 1, true);
+        }
+        assert!(c.slots[0].unwrap().settled && !c.slots[0].unwrap().again);
+        assert!(!c.slots[1].unwrap().settled);
+        // The street's cube where the camera stands comes next, then the room beside, then the
+        // room over the camera's: when the room beside settles, the camera's room, which drew it
+        // dark, is asked for one more round; the others are not.
+        for _ in 0..3 * frames {
+            c.plan(Vec3::ZERO, Vec3::Y, &[], 1, true);
+        }
+        assert!(c.slots[1].unwrap().settled);
+        assert!(
+            c.slots[0].unwrap().again,
+            "the room beside has its light now"
+        );
+        assert!(!c.slots[3].unwrap().again && !c.slots[1].unwrap().again);
+        // Without the cubes' own light (the probes light the faces), none is asked for.
+        let mut c = CubeSet::new();
+        c.set_volumes(vec![room(0.0), room(6.2)]);
+        for _ in 0..4 * frames {
+            c.plan(Vec3::ZERO, Vec3::Y, &[], 1, false);
+        }
+        assert!(c.slots[1].unwrap().whole && !c.slots[0].unwrap().again);
     }
 
     #[test]

@@ -13097,6 +13097,39 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 
 *Its check.* 0 pixels with rays against `main`; validation and sync validation without ray queries on both paths; the bar with its smoke and its fog against the rays' at one exposure; the cost of each part.
 
+**Amended 2026-12-04: a room's light without rays, measured against a path (#416).** Inside the village's houses by day, the tier without rays was 1.5 to 2.5 stops under a path tracer's light, and a lamp-lit room's floor by night nearly 2 stops over it. Measured in linear light (`--capture-linear`, `--fixed-exposure`) against `r.gi.reference 4` (D-088's path without the probes, 32 rays a pixel), which this tier had not been held to: step 4's figure was a lamp-lit bar against the probes.
+
+- **What was wrong, in four parts.** A cube sees its room from one point, its middle at mid height, and takes what fills its view for what fills the room.
+  - **Furniture.** A table and its chairs beside the cube's point filled a share of its view they have none of in the room's surface. The room kept 0.67 of its light at a bounce where the path keeps 0.84 (read from the path stopped after 1, 2 and 4 bounces, `r.gi.reference` 5, 6 and 8, and from the cube's own rounds).
+  - **Bounces.** A new cube was drawn four times, each round lit by the one before: three bounces. At 0.84 a bounce, four bounces are half the light.
+  - **The room next door.** The nearest cubes are drawn first, so the camera's room drew the hall beside it dark, for good.
+  - **Lamps.** A ceiling's lamp hangs over a room's middle, 1.3 m over the cube's point: its globe's own glow and the bright patch of ceiling round it filled the cube's view as they fill no wall's or floor's.
+- **What changed.**
+  - **A cube's face that is its room's light leaves out what the probes' rays leave out** (`INSTANCE_NO_PROBE_RAYS`: a house's furniture, #363), and takes none of a lamp's own glow, as the probes' rays take none (`MATERIAL_FLAG_LAMP`, D-065). Where the probes light the faces (the cubes are reflections alone), a face is as before.
+  - **A face takes a lamp's light from no nearer than 1 m** (`CUBE_LAMP_NEAR`; the probes' `PROBE_LAMP_NEAR`, further, since one point stands for the room).
+  - **The bounces are summed** (`cube_diffuse_main`, `CubeRound`). A new cube's first round is the light that comes in. Its second and third add a bounce each, and the third reads the room's gain, what the second bounce is of the first, per channel over the cube's diffuse level, and adds the bounces to come as the series' sum. The fourth round is drawn under that sum, so the cube's faces hold the light the room settles at. Four rounds, as before. A later round (the sun has turned, a neighbour has its light) carries its mean change forward through the gain kept, at most twice over (`CUBE_MOST_CARRIED`); the gain is held under 0.85. The gain rides in the alpha of the diffuse level's first texels.
+  - **A room whose light has just settled has the rooms beside it on its storey drawn once more** (`CubeVolume::beside`: within a metre on the ground), those that settled before it and drew it dark.
+- **Results.** The village's living room, 800 x 450, one exposure, cd/m² of a wall and of the floor; "0.75" is `--time-of-day 0.75`, the sun 48° up:
+
+| | Before | Now | The path | The probes |
+|---|---|---|---|---|
+| 0.75, towards the windows | 113, 100 | 363, 314 | 437, 553 | 751, 710 |
+| 0.75, towards the hall | 170, 87 | 424, 268 | 508, 349 | 695, 524 |
+| Noon, towards the windows | 101, 88 | 517, 407 | 437, 540 | 707, 687 |
+| Noon, towards the hall | 169, 83 | 572, 351 | 484, 335 | |
+| Midnight, its lamp on | 27, 43 | 24, 22 | 20, 12 | 27, 16 |
+| The hall, the whole frame, 0.75 | 80 | 186 | 434 | |
+| The front door from the hall, the whole frame, 0.75 | 118 | 223 | 514 | |
+
+  By day the room's walls went from 1.5 to 2.1 stops under the path to within 0.3 of it either way. The frame at frame 600 is the frame at frame 1500 (380.2 against 380.2 cd/m² on the wall). Outside nothing moved (the house's front and the paving by it within 0.2 of a level). The probes' frame on this GPU, with no NRD bounce, is 0.4 to 0.8 stop over the path: their rays leave the furniture out.
+- **Cost.** None to see: the GPU's median frame in the room is 7.0 ms against 7.4 before (a face draws less), `reflections/cube diffuse` under a microsecond over the frames. A room beside a later one draws six faces more, once.
+- **Limits.**
+  - **A long hall lit from its end** stays 1.2 stops under the path. A cube sees the front door from the hall's middle, small, and gives every wall that share: #417.
+  - **The floor by a window** stays 0.4 to 0.8 stop under, and by night 0.9 over: a cube gives a floor one light, the room's middle's.
+  - **The light is cooler than the path's** by day (the wall's red over its blue 1.0 against 1.6): #418.
+  - **The cubes' reflections hold no furniture** in this tier. The screen's reflections show what the screen shows.
+  - A private district's bar (step 4's figures) is not on the machine this was measured on, and was not measured again.
+
 **Amended 2026-12-04: a room's cube stays in its room (#415).** Found on the laptop, where D-111's first launch picks this tier: without rays the village's house fronts were nearly black, at noon as at 18:00, with a jagged dark band on the paving along their walls. `r.gi.cube_ambient 0` gave the fronts back; step 6's heights and the near light changed nothing.
 
 - **The cause, in two parts.**
@@ -13113,7 +13146,7 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 
   With rays the frame is the base's: 0 pixels at that view. Validation is clean on both. The frame costs the same: the GPU's median at 800 x 450 on the RTX 5060 Laptop is 6.75 ms before and after at the front, 7.1 and 7.0 ms in the room.
 - **Inside,** a room's light moved too: its walls, floor and ceiling were within the metre of the rooms beside, above and below, and took half their light from those cubes; they look away from them, and take their own room's alone now. The map check's `room` view rose from a mean of 18.5 / 18.6 / 10.1 to 27.1 / 26.6 / 14.0; its `hall` and `door` views moved by under 3 levels of the mean, and the door's threshold lost a dark wedge on the paving outside.
-- **Limits.** The fronts stay bluer than the traced, at noon most; not looked into here. A floor or a ceiling looks sideways to the room next door, so the strip of it within half a metre of that room's box (some 0.2 to 0.35 m past a partition) still takes a share of its cube; the same reach is what carries one room's light into the next through a doorway. The rooms by day stay far under the traced (97 / 94 / 65 in that `room` view): #416.
+- **Limits.** The fronts stay bluer than the traced, at noon most; not looked into here. The rooms' light by day was the next step (#416, above). A floor or a ceiling looks sideways to the room next door, so the strip of it within half a metre of that room's box (some 0.2 to 0.35 m past a partition) still takes a share of its cube; the same reach is what carries one room's light into the next through a doorway.
 
 **Amended 2026-11-21: the tier as the player's choice (`r.rays`), and both tiers measured on an 8 GB laptop GPU.** The decision made the tier without rays "a choice where it has them"; until now that choice was the variable `FORGE_NO_RAY_QUERY=1` alone.
 

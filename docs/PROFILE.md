@@ -3147,7 +3147,10 @@ The indirect light without rays (D-108, step 4). RTX 5070 Ti, milliseconds of GP
 
 The near light costs 0.14 to 0.17 ms in all. The street's frame is 2.79 ms with it and 2.64 without, against 5.94 with rays and probes;
 the bar's 9.6 ms against about 17 traced. A street cube's bounce rounds are three more rounds of its six faces in the frames after its
-first, through the rings' chains (`shadow/ring cull`, `shadow/ring draw`). Memory: three half-resolution `RGBA16F` images (the kept
+first, through the rings' chains (`shadow/ring cull`, `shadow/ring draw`). Since #416 (2026-12-04) the third round sums the bounces to
+come (`reflections/cube diffuse`, one workgroup a finished cube, under a microsecond over the frames), and a room is drawn once more
+when a room beside it settles; in the village's living room on the RTX 5060 Laptop at 800 x 450 the GPU's median frame is 7.0 ms
+against 7.4 before (a face no longer draws the furniture). Memory: three half-resolution `RGBA16F` images (the kept
 light and two of history), 8.6 MB at 1600 x 900, made when the near light is first on.
 
 The no-ray path complete (D-108, step 5). The private district's bar with its smoke and its fog, 2560 x 1440 DLSS Quality, `FORGE_NO_RAY_QUERY=1` against the traced path:

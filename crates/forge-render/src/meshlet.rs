@@ -1097,7 +1097,8 @@ struct CubeFacePush {
     pad: [u32; 2],
 }
 
-/// Mirrors `Push` of `cube_prefilter_main` in `reflection_pyramid.slang`.
+/// Mirrors `CubePush` of `cube_prefilter_main` and `cube_diffuse_main` in
+/// `reflection_pyramid.slang`.
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct CubePrefilterPush {
@@ -1106,7 +1107,9 @@ struct CubePrefilterPush {
     level: u32,
     side: u32,
     tile: [u32; 2],
-    pad: [u32; 2],
+    /// The diffuse level's: a [`crate::reflection_cubes::CubeRound`].
+    round: u32,
+    pad: u32,
 }
 
 /// What the reflection cubes add (D-108, step 3).
@@ -1119,8 +1122,10 @@ struct ReflectionCubes {
     tiles: [GraphBuffer; 2],
     /// A face's light into its part of a tile.
     face: Pipeline,
-    /// A tile's mips.
+    /// A tile's mips, but the last.
     prefilter: Pipeline,
+    /// A tile's last mip, its diffuse light, settled as its round asks.
+    diffuse: Pipeline,
 }
 
 /// What the screen's reflections add to the renderer (D-108, step 3).
@@ -7724,6 +7729,12 @@ impl MeshletRenderer {
                 std::mem::size_of::<CubePrefilterPush>(),
                 "reflection cube prefilter",
             )?,
+            diffuse: make(
+                "reflection_pyramid.slang",
+                "cube_diffuse_main",
+                std::mem::size_of::<CubePrefilterPush>(),
+                "reflection cube diffuse",
+            )?,
         });
         Ok(())
     }
@@ -8107,25 +8118,38 @@ impl MeshletRenderer {
                 });
         }
         bracket(graph, BufferAccess::TransferSrc);
-        let prefilter = &cubes.prefilter;
-        for tile in plan.finished {
+        for finished in plan.finished {
+            let tile = finished.tile;
             for level in 1..CUBE_LEVELS {
                 let side = CUBE_TILE_TEXELS >> level;
+                // The last level is the diffuse light: one workgroup holds its tile, which reads
+                // what the level held (the light the round's faces were drawn under) to settle it.
+                let last = level + 1 == CUBE_LEVELS;
+                let (pipeline, write) = if last {
+                    (&cubes.diffuse, ImageAccess::StorageReadWrite(compute))
+                } else {
+                    (&cubes.prefilter, ImageAccess::StorageWrite(compute))
+                };
                 graph
-                    .pass("reflections/cube prefilter")
+                    .pass(if last {
+                        "reflections/cube diffuse"
+                    } else {
+                        "reflections/cube prefilter"
+                    })
                     .image_mip(atlas, 0, ImageAccess::Sampled(compute))
-                    .image_mip(atlas, level, ImageAccess::StorageWrite(compute))
+                    .image_mip(atlas, level, write)
                     .run(move |resources, commands| {
-                        commands.bind_pipeline(prefilter);
+                        commands.bind_pipeline(pipeline);
                         commands.push_constants(
-                            prefilter,
+                            pipeline,
                             &CubePrefilterPush {
                                 src_image: resources.sampled(atlas).0,
                                 dst_image: resources.storage(atlas, level).0,
                                 level,
                                 side,
                                 tile,
-                                pad: [0; 2],
+                                round: finished.round as u32,
+                                pad: 0,
                             },
                         );
                         commands.dispatch(side.div_ceil(8), side.div_ceil(8), 1);

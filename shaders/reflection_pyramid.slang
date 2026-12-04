@@ -101,7 +101,8 @@ struct CubePush
     uint level;
     uint side;  // texels of the tile at this level
     uint2 tile;
-    uint2 pad;
+    uint round; // the diffuse level's: how its light is settled (CUBE_ROUND_*, `CubeRound`)
+    uint pad;
 };
 
 [[vk::push_constant]]
@@ -112,6 +113,22 @@ static const uint CUBE_TILE_TEXELS = 256u;
 static const float CUBE_ROUGHEST = 0.42;
 static const float CUBE_LAST_LEVEL = 4.0;
 static const uint CUBE_DIFFUSE_LEVEL = 5u;
+// Texels along a side of a tile's diffuse level: one workgroup of `cube_diffuse_main`.
+static const uint CUBE_DIFFUSE_SIDE = 8u;
+// How a round's diffuse light is settled (`cube_diffuse_main`, `CubeRound`).
+static const uint CUBE_ROUND_PLAIN = 0u;
+static const uint CUBE_ROUND_BOUNCE = 1u;
+static const uint CUBE_ROUND_SUMMED = 2u;
+static const uint CUBE_ROUND_LATER = 3u;
+// The most of its light a room is taken to keep at a bounce: past it the bounces' sum grows without
+// end, and a measure a little high would flood the room.
+static const float CUBE_MOST_GAIN = 0.85;
+// The least a first bounce is of the light it was drawn under for a gain to be read from it: under
+// it the two bounces are the half floats' rounding, and their ratio means nothing.
+static const float CUBE_LEAST_BOUNCE = 1e-3;
+// The most a later round's change is carried forward, times itself: a gain read too high would
+// otherwise turn each round's correction into a larger one the other way.
+static const float CUBE_MOST_CARRIED = 2.0;
 
 float not_zero(float v)
 {
@@ -143,17 +160,12 @@ float radical_inverse(uint bits)
     return float(bits) * 2.3283064365386963e-10;
 }
 
-// A level of a cube's tile from its level 0: the mirror direction's GGX lobe, its whole, at the
-// level's roughness, the viewer along the normal.
-[shader("compute")]
-[numthreads(8, 8, 1)]
-void cube_prefilter_main(uint3 id : SV_DispatchThreadID)
+// Texel `id` of a level of a cube's tile from its level 0: the mirror direction's GGX lobe, its
+// whole, at the level's roughness, the viewer along the normal; at the last level the diffuse light.
+float3 cube_filtered(CubePush p, uint2 id)
 {
-    CubePush p = cube_push;
-    if (id.x >= p.side || id.y >= p.side)
-        return;
     float inset = 1.0 / float(p.side);
-    float2 in_tile = (float2(id.xy) + float2(0.5)) / float(p.side);
+    float2 in_tile = (float2(id) + float2(0.5)) / float(p.side);
     float2 o = saturate((in_tile - float2(inset)) / (1.0 - 2.0 * inset));
     float3 n = tile_direction(o * 2.0 - float2(1.0));
     float3 up = abs(n.y) < 0.99 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0);
@@ -197,6 +209,88 @@ void cube_prefilter_main(uint3 id : SV_DispatchThreadID)
         sum += source.SampleLevel(g_samplers[SAMPLER_LINEAR_CLAMP], uv, 0.0).rgb * nl;
         weight += nl;
     }
+    return sum / max(weight, 1e-4);
+}
+
+// A level of a cube's tile but the last.
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void cube_prefilter_main(uint3 id : SV_DispatchThreadID)
+{
+    CubePush p = cube_push;
+    if (id.x >= p.side || id.y >= p.side)
+        return;
     uint2 texel = p.tile * p.side + id.xy;
-    g_storage_images_rgba16f[NonUniformResourceIndex(p.dst_image)][texel] = float4(sum / max(weight, 1e-4), 1.0);
+    g_storage_images_rgba16f[NonUniformResourceIndex(p.dst_image)][texel] = float4(cube_filtered(p, id.xy), 1.0);
+}
+
+static const uint CUBE_DIFFUSE_TEXELS = CUBE_DIFFUSE_SIDE * CUBE_DIFFUSE_SIDE;
+groupshared float3 s_round[CUBE_DIFFUSE_TEXELS]; // the round's diffuse light as its faces give it
+groupshared float4 s_under[CUBE_DIFFUSE_TEXELS]; // the light its faces were drawn under; a: a gain
+
+// A cube's last level, its diffuse light, one workgroup a tile (#416). With nothing else to light
+// its room, a cube's round is drawn under the diffuse light of the round before, a bounce a round:
+// three rounds left a pale room, which keeps four fifths of its light at each bounce, at half
+// its light. The rounds are a series, and it is summed here.
+// - CUBE_ROUND_PLAIN: the light as the faces give it. A cube's first round, drawn under nothing of
+//   its own: the light that comes in (the windows, the sun, the lamps). And every round of a cube
+//   the probes light.
+// - CUBE_ROUND_BOUNCE: drawn under the first round's light W, the faces give W + T(W), one bounce
+//   more: kept as it is, the bounce's mean over the tile noted in the alpha of the tile's fourth
+//   to sixth texels (the shading reads the colour alone).
+// - CUBE_ROUND_SUMMED: drawn under that, the faces give a second bounce more. The room's gain k is
+//   what the second bounce is of the first, per channel over the tile (the first bounce over the
+//   light that came in reads low: that light comes from a few directions and the bounces' from
+//   all), and the bounces to come are the series' sum: the second bounce times k / (1 - k) more.
+//   The gain is kept in the alpha of the tile's first three texels.
+// - CUBE_ROUND_LATER: drawn under a light that had settled, the faces give what has changed since
+//   (the sun has turned, the room next door has its light) and one bounce of it: the tile's mean
+//   change, summed through the gain kept (up to CUBE_MOST_CARRIED of it), goes on every texel. No
+//   texel's own change is scaled up, so nothing grows from round to round.
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void cube_diffuse_main(uint3 id : SV_GroupThreadID)
+{
+    CubePush p = cube_push;
+    uint2 texel = p.tile * CUBE_DIFFUSE_SIDE + id.xy;
+    uint k = id.y * CUBE_DIFFUSE_SIDE + id.x;
+    RWTexture2D<float4> level = g_storage_images_rgba16f[NonUniformResourceIndex(p.dst_image)];
+    float3 round = cube_filtered(p, id.xy);
+    float4 under = level[texel];
+    if (any(isnan(under)) || any(isinf(under)))
+        under = float4(0.0);
+    s_round[k] = round;
+    s_under[k] = under;
+    GroupMemoryBarrierWithGroupSync();
+    float3 sum_round = float3(0.0);
+    float3 sum_under = float3(0.0);
+    for (uint i = 0u; i < CUBE_DIFFUSE_TEXELS; i++)
+    {
+        sum_round += s_round[i];
+        sum_under += s_under[i].rgb;
+    }
+    float3 gain = float3(0.0);
+    float3 noted = float3(0.0);
+    float3 settled = round;
+    float3 change = (sum_round - sum_under) / float(CUBE_DIFFUSE_TEXELS);
+    if (p.round == CUBE_ROUND_BOUNCE)
+    {
+        noted = max(change, float3(0.0));
+    }
+    else if (p.round == CUBE_ROUND_SUMMED)
+    {
+        float3 first = float3(s_under[3].a, s_under[4].a, s_under[5].a);
+        float3 least = CUBE_LEAST_BOUNCE * sum_under / float(CUBE_DIFFUSE_TEXELS);
+        gain = clamp(change / max(first, float3(1e-6)), float3(0.0), float3(CUBE_MOST_GAIN));
+        gain = float3(first.x > least.x ? gain.x : 0.0, first.y > least.y ? gain.y : 0.0, first.z > least.z ? gain.z : 0.0);
+        settled = round + (round - under.rgb) * gain / (1.0 - gain);
+    }
+    else if (p.round == CUBE_ROUND_LATER)
+    {
+        gain = clamp(float3(s_under[0].a, s_under[1].a, s_under[2].a), float3(0.0), float3(CUBE_MOST_GAIN));
+        settled = round + change * min(gain / (1.0 - gain), float3(CUBE_MOST_CARRIED));
+    }
+    // Between none and all the bounces the round's own light could ever have.
+    settled = clamp(settled, float3(0.0), round / (1.0 - gain));
+    level[texel] = float4(settled, k < 3u ? gain[k] : k < 6u ? noted[k - 3u] : 0.0);
 }
