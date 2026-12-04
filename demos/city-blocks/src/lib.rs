@@ -1784,7 +1784,12 @@ impl Gallery {
                         if let Some((k, (_, room))) = nearest
                             && let Some(portal) = room.portal_of(corners, floor, ceiling)
                         {
-                            openings[k].push(portal);
+                            // A window, or a door whose other side is no room: the sun may come
+                            // in through it.
+                            openings[k].push(forge_render::reflection_cubes::CubePortal {
+                                outside: v.kind == RegionKind::Recess || sides.contains(&0),
+                                ..portal
+                            });
                         }
                     }
                 }

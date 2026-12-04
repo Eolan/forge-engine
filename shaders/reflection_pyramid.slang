@@ -124,6 +124,11 @@ static const float CUBE_LEAST_BOUNCE = 1e-3;
 // The most a later round's change is carried forward, times itself: a gain read too high would
 // otherwise turn each round's correction into a larger one the other way.
 static const float CUBE_MOST_CARRIED = 2.0;
+// What the floor inside an opening must be of what comes in through the opening, as the cube sees
+// both, for the sun's patch there to stand: a floor the sun reaches is as bright as what is
+// outside or brighter, one it does not a tenth of it. A patch that does not stand is the room's
+// floor as any other, in the cube's own light.
+static const float CUBE_SUNLIT = 0.75;
 
 float not_zero(float v)
 {
@@ -157,7 +162,7 @@ float radical_inverse(uint bits)
 
 // Texel `id` of a level of a cube's tile from its level 0: the mirror direction's GGX lobe, its
 // whole, at the level's roughness, the viewer along the normal; at the last level the diffuse light.
-float3 cube_filtered(CubePush p, uint2 id)
+float3 cube_filtered(CubePush p, uint2 id, uint own, float3 eye, uint stands)
 {
     float inset = 1.0 / float(p.side);
     float2 in_tile = (float2(id) + float2(0.5)) / float(p.side);
@@ -171,18 +176,10 @@ float3 cube_filtered(CubePush p, uint2 id)
     float a2 = a * a;
     Texture2D<float4> source = g_sampled_images[NonUniformResourceIndex(p.src_image)];
     float source_inset = 1.0 / float(CUBE_TILE_TEXELS);
-    // The diffuse light leaves out what comes in through the cube's openings (#417): each surface
-    // takes that from the opening itself (`cube_portal_light`), and here it would count twice.
-    Cube own;
-    bool lit_through = false;
-    if (p.level == CUBE_DIFFUSE_LEVEL && p.cubes != nullptr)
-    {
-        for (uint i = 0u; i < p.cubes[0].total && !lit_through; i++)
-        {
-            own = p.cubes[0].cubes[i];
-            lit_through = all(own.tile.xy == p.tile) && own.portals[0].w > 0.0;
-        }
-    }
+    // The diffuse light leaves out what the cube's standing patches hold (`stands`, #417: what
+    // comes in through its openings, the sunlit floor inside them): each surface takes that from
+    // the patch itself (`cube_portal_light`), and here it would count twice.
+    bool lit_through = p.level == CUBE_DIFFUSE_LEVEL && stands != 0u;
     float3 sum = float3(0.0);
     float weight = 0.0;
     const uint samples = 96u;
@@ -199,7 +196,7 @@ float3 cube_filtered(CubePush p, uint2 id)
             float r = sqrt(v);
             l = t * (cos(phi) * r) + b * (sin(phi) * r) + n * sqrt(max(1.0 - v, 0.0));
             nl = 1.0;
-            if (lit_through && cube_through_portal(own, l))
+            if (lit_through && cube_through_portal(p.cubes, own, eye, l, stands))
             {
                 weight += nl;
                 continue;
@@ -233,35 +230,42 @@ void cube_prefilter_main(uint3 id : SV_DispatchThreadID)
     if (id.x >= p.side || id.y >= p.side)
         return;
     uint2 texel = p.tile * p.side + id.xy;
-    g_storage_images_rgba16f[NonUniformResourceIndex(p.dst_image)][texel] = float4(cube_filtered(p, id.xy), 1.0);
+    g_storage_images_rgba16f[NonUniformResourceIndex(p.dst_image)][texel] = float4(cube_filtered(p, id.xy, 0u, float3(0.0), 0u), 1.0);
 }
 
 static const uint CUBE_DIFFUSE_TEXELS = CUBE_DIFFUSE_SIDE * CUBE_DIFFUSE_SIDE;
 groupshared float3 s_round[CUBE_DIFFUSE_TEXELS]; // the round's diffuse light as its faces give it
 groupshared float4 s_under[CUBE_DIFFUSE_TEXELS]; // the light its faces were drawn under; a: a gain
-groupshared float3 s_comes_in[CUBE_DIFFUSE_TEXELS]; // a sixteenth of an opening's light, by thread
+groupshared float3 s_comes_in[CUBE_DIFFUSE_TEXELS]; // an eighth of a patch's light, by thread
 
-// What cube `c` sees through a sixteenth of its opening `k` from its own point (#417): thread
-// `thread`'s cell of a 4 x 4 grid over the rectangle, sixteen points of it, from the tile's level 0.
-// The sixteen threads of an opening make its mean over 256 points: the frame and the bars of a
-// window are in it, as much as they are of the opening.
-float3 cube_comes_in(CubePush p, Cube c, uint k, uint cell)
+// What cube `cube` sees at an eighth of its patch `k` from its own point `eye` (#417): cell `cell`
+// of a grid over the patch, sixteen points of it, from the tile's level 0. The eight threads of a
+// patch make its mean over 128 points: the frame and the bars of a window are in it, as much as
+// they are of the opening, and the part of the sun's patch the sun does not reach. The grid is 8
+// points by 16, the 16 along the patch's longer side: 16 by 8 over a tall window stood four
+// texels apart up it and missed whole bands of what is outside (a room's light at noon came out a
+// fifth low), and a blurred level let the wall round a small opening into its mean.
+float3 cube_comes_in(CubePush p, uint cube, float3 eye, uint k, uint cell)
 {
     float3 middle;
-    float3 inward;
     float3 along;
+    float3 up;
     float2 half;
+    float3 lights;
     float depth;
-    if (!cube_portal(c, k, middle, inward, along, half, depth))
+    if (!cube_patch(p.cubes, cube, k, middle, along, up, half, lights, depth))
         return float3(0.0);
     Texture2D<float4> source = g_sampled_images[NonUniformResourceIndex(p.src_image)];
     float inset = 1.0 / float(CUBE_TILE_TEXELS);
     float3 sum = float3(0.0);
     for (uint s = 0u; s < 16u; s++)
     {
-        // The point's place across the rectangle, -1 to 1 each way.
-        float2 at = (float2(cell % 4u, cell / 4u) + (float2(s % 4u, s / 4u) + float2(0.5)) * 0.25) * 0.5 - float2(1.0);
-        float3 d = normalize(middle + along * (at.x * half.x) + float3(0.0, at.y * half.y, 0.0) - c.center.xyz);
+        // The point's place across the patch, -1 to 1 along each half side: two cells by four,
+        // four points by four in each, the four cells along the longer side.
+        float2 at = float2(cell % 2u, cell / 2u) * float2(1.0, 0.5) + (float2(s % 4u, s / 4u) + float2(0.5)) * float2(0.25, 0.125) - float2(1.0);
+        if (half.x > half.y)
+            at = at.yx;
+        float3 d = normalize(middle + along * (at.x * half.x) + up * (at.y * half.y) - eye);
         float2 place = float2(inset) + tile_place(d) * (1.0 - 2.0 * inset);
         sum += source.SampleLevel(g_samplers[SAMPLER_LINEAR_CLAMP], (float2(p.tile) + place) / float(CUBE_TILES), 0.0).rgb;
     }
@@ -295,25 +299,52 @@ void cube_diffuse_main(uint3 id : SV_GroupThreadID)
     uint2 texel = p.tile * CUBE_DIFFUSE_SIDE + id.xy;
     uint k = id.y * CUBE_DIFFUSE_SIDE + id.x;
     RWTexture2D<float4> level = g_storage_images_rgba16f[NonUniformResourceIndex(p.dst_image)];
-    float3 round = cube_filtered(p, id.xy);
     float4 under = level[texel];
     if (any(isnan(under)) || any(isinf(under)))
         under = float4(0.0);
-    s_round[k] = round;
     s_under[k] = under;
-    // The light that comes in through the cube's openings: opening `k % CUBE_PORTALS`'s, a
-    // sixteenth of it by thread.
-    Cube own;
+    // The light at the cube's patches (its openings, the sun's patches): patch `k % CUBE_PATCHES`'s,
+    // an eighth of it by thread.
+    uint own = 0u;
+    float3 eye = float3(0.0);
     bool listed = false;
     if (p.cubes != nullptr)
     {
         for (uint i = 0u; i < p.cubes[0].total && !listed; i++)
         {
-            own = p.cubes[0].cubes[i];
-            listed = all(own.tile.xy == p.tile);
+            Cube c = p.cubes[0].cubes[i];
+            if (all(c.tile.xy == p.tile))
+            {
+                own = i;
+                eye = c.center.xyz;
+                listed = true;
+            }
         }
     }
-    s_comes_in[k] = listed ? cube_comes_in(p, own, k % CUBE_PORTALS, k / CUBE_PORTALS) : float3(0.0);
+    s_comes_in[k] = listed ? cube_comes_in(p, own, eye, k % CUBE_PATCHES, k / CUBE_PATCHES) : float3(0.0);
+    GroupMemoryBarrierWithGroupSync();
+    // Each patch's light, and which of them stand: an opening always; the sun's patch where the
+    // floor there is lit by the sun, as bright as what comes in through its opening.
+    float3 comes_in[CUBE_PATCHES];
+    uint stands = 0u;
+    for (uint j = 0u; j < CUBE_PATCHES; j++)
+    {
+        comes_in[j] = float3(0.0);
+        for (uint i = j; i < CUBE_DIFFUSE_TEXELS; i += CUBE_PATCHES)
+            comes_in[j] += s_comes_in[i];
+        comes_in[j] /= 128.0;
+        float what = listed ? p.cubes[0].patches[(own * CUBE_PATCHES + j) * 4u].w : 0.0;
+        bool on = what == CUBE_PATCH_OPENING;
+        if (what >= CUBE_PATCH_SUN)
+        {
+            uint opening = min(uint(what - CUBE_PATCH_SUN + 0.5), CUBE_PATCHES - 1u);
+            on = dot(comes_in[j], float3(0.2126, 0.7152, 0.0722)) > CUBE_SUNLIT * dot(comes_in[opening], float3(0.2126, 0.7152, 0.0722));
+        }
+        if (on)
+            stands |= 1u << j;
+    }
+    float3 round = cube_filtered(p, id.xy, own, eye, stands);
+    s_round[k] = round;
     GroupMemoryBarrierWithGroupSync();
     float3 sum_round = float3(0.0);
     float3 sum_under = float3(0.0);
@@ -352,13 +383,12 @@ void cube_diffuse_main(uint3 id : SV_GroupThreadID)
         kept = gain[k - CUBE_KEPT_GAIN];
     else if (k < CUBE_KEPT_PORTAL)
         kept = noted[k - CUBE_KEPT_BOUNCE];
-    else if (k < CUBE_KEPT_PORTAL + 3u * CUBE_PORTALS)
+    else if (k < CUBE_KEPT_STANDS)
     {
-        uint opening = (k - CUBE_KEPT_PORTAL) / 3u;
-        float3 comes_in = float3(0.0);
-        for (uint i = opening; i < CUBE_DIFFUSE_TEXELS; i += CUBE_PORTALS)
-            comes_in += s_comes_in[i];
-        kept = (comes_in / 256.0)[(k - CUBE_KEPT_PORTAL) % 3u];
+        uint patch = (k - CUBE_KEPT_PORTAL) / 3u;
+        kept = (stands >> patch & 1u) != 0u ? comes_in[patch][(k - CUBE_KEPT_PORTAL) % 3u] : 0.0;
     }
+    else if (k == CUBE_KEPT_STANDS)
+        kept = float(stands);
     level[texel] = float4(settled, kept);
 }

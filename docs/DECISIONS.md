@@ -13106,22 +13106,26 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
   - **A surface takes each opening's light from the opening** (`cube_portal_light`): the mean of what the cube sees through it from its own point (256 points of the rectangle, read when a round ends and kept with the cube's diffuse level, so a window's frame and bars count for what they are of it), times how much of the surface's half-space the rectangle fills, by Lambert's formula for a polygon clipped at the horizon, as a flat lamp's (#369); from further than three of its half diagonals, its area by the two cosines over the distance squared. From in front of the wall, what shows of an opening is what the hole in the wall's inner face leaves. Nothing else shades it: the furniture casts no shadow in it.
   - **The cube's own diffuse light leaves those directions out** (`cube_through_portal`), or the daylight would count twice. With the opening's light off and the mask on, the room's wall reads 44 cd/m².
   - A point in the air (the fog, the particles) takes the cube's light as before.
-- **Results.** The village's living room and its hall, 800 x 450, one exposure, cd/m² of a wall and of the floor (`--time-of-day 0.75`, the sun 48° up, unless said):
+  - **The sun's patch** (the second part, 2026-12-05). Where the sun comes in through an opening that leads outdoors, its patch on the floor sends back several times the daylight the opening lets in, onto the walls round it, and a cube saw it from the room's middle, small. The patch is a second flat patch of light, lit and masked as an opening is: the opening carried down the sun's rays onto the room's floor (`CubeVolume::sun_patch`, under the sun the cube was last drawn under), a slanted rectangle that lights upwards. It stands only where the cube sees the floor there as bright as what comes in through its opening (`CUBE_SUNLIT`, three quarters): a floor the sun does not reach, behind a tree or under a high noon sun, is the room's floor as any other. Up to four openings and their four patches a cube, in a table beside the cubes' records (in the records, every pixel that looked through the list of cubes copied them, and the resolve cost twice as much).
+- **Results.** The village's living room and its hall, 800 x 450, one exposure, cd/m² of a wall and of the floor (`--time-of-day 0.75`, the sun 48° up, unless said); "Openings" is the first part alone:
 
-| | Before #416 | #416 alone | Now | The path | The probes |
-|---|---|---|---|---|---|
-| Towards the windows | 113, 100 | 203, 152 | 264, 357 | 437, 553 | 751, 710 |
-| Towards the hall | 170, 87 | 257, 138 | 265, 243 | 508, 349 | 695, 524 |
-| Noon, towards the windows | 101, 88 | 209, 146 | 268, 293 | 437, 540 | 707, 687 |
-| Noon, towards the hall | 169, 83 | | 315, 250 | 484, 335 | |
-| Midnight, its lamp on | 27, 43 | | 23, 22 | 20, 12 | 27, 16 |
-| The hall, the whole frame | 80 | 154 | 199 | 434 | |
-| The front door from the hall, the whole frame | 118 | | 226 | 514 | |
+| | Before #416 | #416 alone | Openings | Now | The path | The probes |
+|---|---|---|---|---|---|---|
+| Towards the windows | 113, 100 | 203, 152 | 264, 357 | 291, 383 | 437, 553 | 751, 710 |
+| Towards the hall | 170, 87 | 257, 138 | 265, 243 | 312, 266 | 508, 349 | 695, 524 |
+| Noon, towards the windows | 101, 88 | 209, 146 | 268, 293 | 267, 290 | 437, 540 | 707, 687 |
+| Noon, towards the hall | 169, 83 | | 315, 250 | 313, 247 | 484, 335 | |
+| Midnight, its lamp on | 27, 43 | | 23, 22 | 23, 22 | 20, 12 | 27, 16 |
+| The hall, the whole frame | 80 | 154 | 199 | 277 | 434 | |
+| The hall's walls, left and right | 67, 64 | 175, 149 | 196, 224 | 276, 319 | 428, 383 | |
+| The front door from the hall, the whole frame | 118 | | 226 | 300 | 514 | |
+| The wall beside the front door | | 128 | 238 | 599 | 1 852 | |
 
-  By day the room's walls are 0.7 to 0.9 stop under the path, its floors 0.4 to 0.9, from 1.5 to 2.6. The openings' direct light alone is the path's first bounce to within a third (the floor by the window 122 against 90, the far wall 67 against 82). The window's reveals are lit, as in the path. With rays the frame is the base's (0 pixels).
-- **Cost.** `shading/standard` at 800 x 450 on the RTX 5060 Laptop: 2.41 ms against 2.25 with the openings off in the room, 2.28 against 2.06 in the hall. Only a pixel in a room pays.
-- **Limits, and what the hall still lacks.**
-  - **The sun's patch.** Where the sun comes in through a door or a window, its patch on the floor sends back several times the daylight the opening lets in, onto the walls beside it: the path's warm glow round the hall's front door. A cube sees the patch from the room's middle, small, and spreads it. The hall is 1.1 stops under the path still: #417 stays open for it.
+  By day the room's walls are 0.6 to 0.7 stop under the path and its floors 0.4 to 0.9, from 1.5 to 2.6; the hall is 0.65 under, from 2.4. The openings' direct light alone is the path's first bounce to within a third (the floor by the window 122 against 90, the far wall 67 against 82). The window's reveals are lit, as in the path, and the cyan band beside the front door is gone. The frame at frame 600 is the frame at frame 1500 (the hall's wall 276.1 cd/m² both times). With rays the frame is the base's (0 pixels).
+- **Cost.** `shading/standard` at 800 x 450 on the RTX 5060 Laptop: 2.2 to 2.4 ms against 1.9 to 2.1 with `r.gi.portals 0`, in the hall and in the room (0.2 to 0.3 ms; run to run it moves by a tenth). Only a pixel in a room pays. It is the dearest thing left to bring down: the same light at half resolution with the near light's passes would quarter it.
+- **Limits.**
+  - **The wall beside the front door** is a third of the path's still (599 against 1 852 cd/m²). The patch's light is the mean over the whole of the opening's shadow-free outline on the floor; the door's leaves and its deep wall leave a third of that sunlit, and the path's wall stands beside that third at its full brightness.
+  - **The bounces** are one light for the room, the cube's: 0.4 to 0.9 stop under the path remains by day, in every room measured.
   - **What is outside** is the tier's own: its trees' shaded sides are bluer and, through some windows, 1.5 times a path's (#418). A room takes its colour from it.
   - A room with more than four openings gives the smallest to its cube's even light, as before.
 

@@ -14,10 +14,6 @@ public struct Cube
     public float4 lo;     // its lowest corner, in its own frame (`cube_turned`); w: its axis's x
     public float4 hi;     // its highest corner, in its own frame; w: its axis's z
     public uint4 tile;    // its tile, in tiles
-    // Its openings (`CubePortal`, #417), two records each: the middle (scene frame) and the half
-    // width; the way in (x, z), the half height, how far it stands back in its wall. A half width
-    // of 0: none, and none after it.
-    public float4 portals[8];
 };
 
 public struct CubeSet
@@ -27,6 +23,14 @@ public struct CubeSet
     public uint total;     // all that hold a tile: past `count`, for the pass that settles a cube
     public uint pad;
     public Cube cubes[64]; // `CUBE_CAPACITY`, the nearest first
+    // The flat patches each cube lights its room from (#417), CUBE_PATCHES a cube in the cubes'
+    // order, four records each: the middle (scene frame) and what it is (0 none, and none after
+    // it; CUBE_PATCH_OPENING an opening of the room's, `CubePortal`; CUBE_PATCH_SUN + k the sun's
+    // patch on the floor inside opening k); the way its first side runs and that side's half
+    // length; its second side's; the way it lights and, an opening's, how far it stands back in
+    // its wall. Beside the cubes, not in them: a cube's record is copied by every pixel that
+    // looks through the list.
+    public float4 patches[2048]; // 64 cubes, CUBE_PATCHES each, four records
 };
 
 public static const uint CUBE_TILES = 8u;        // `reflection_cubes::CUBE_TILES`
@@ -37,7 +41,9 @@ public static const float CUBE_ROUGHEST = 0.42;  // where a row stops asking for
 public static const float CUBE_PAST_ITS_WALLS = 1.0; // metres a cube is read beyond its volume
 public static const uint CUBE_PICKED = 3u;        // cubes blended at a point
 public static const float CUBE_STREET_BLEND = 8.0; // metres over which a street cube's weight rises from its walls
-public static const uint CUBE_PORTALS = 4u;       // `reflection_cubes::CUBE_PORTALS`: a cube's openings
+public static const uint CUBE_PATCHES = 8u;       // `reflection_cubes::CUBE_PATCHES`: a cube's openings and the sun's patches inside them
+public static const float CUBE_PATCH_OPENING = 1.0;
+public static const float CUBE_PATCH_SUN = 2.0;   // and the opening it lies inside, added
 // Where a tile's diffuse level keeps what is not its light, in its texels' alpha (the shading reads
 // the colour alone): texel CUBE_KEPT_GAIN and the two after, the room's gain per channel; CUBE_KEPT_BOUNCE
 // and the two after, its first bounce's mean; CUBE_KEPT_PORTAL + 3 k and the two after, the light
@@ -45,6 +51,9 @@ public static const uint CUBE_PORTALS = 4u;       // `reflection_cubes::CUBE_POR
 public static const uint CUBE_KEPT_GAIN = 0u;
 public static const uint CUBE_KEPT_BOUNCE = 3u;
 public static const uint CUBE_KEPT_PORTAL = 6u;
+// After the patches' light, which of them stand, a bit each: an opening always, the sun's patch
+// where the cube sees the floor there lit by the sun (`cube_diffuse_main`).
+public static const uint CUBE_KEPT_STANDS = CUBE_KEPT_PORTAL + 3u * CUBE_PATCHES;
 public static const uint CUBE_DIFFUSE_SIDE = 8u;   // texels along a side of a tile's diffuse level
 // The least of the half-space over a surface an opening fills for its light to be read: under it
 // the light is nothing.
@@ -200,40 +209,58 @@ public float4 cube_ambient_among(CubeSet* set, float3 p, float3 n, bool face, bo
     return cube_ambient_facing(set, p, n, n, face, rooms_only);
 }
 
-// Opening `k` of cube `c`: its middle, the way in, its side along the wall, its half sizes and how
-// far it stands back in its wall. False where the cube has no such opening (and none after it).
-public bool cube_portal(Cube c, uint k, out float3 middle, out float3 inward, out float3 along, out float2 half, out float depth)
+// Whether cube `cube` of the set has any patch.
+public bool cube_has_patches(CubeSet* set, uint cube)
 {
-    float4 a = c.portals[2u * k];
-    float4 b = c.portals[2u * k + 1u];
+    return set[0].patches[cube * CUBE_PATCHES * 4u].w > 0.0;
+}
+
+// Patch `k` of cube `cube` (an opening of its room's, or the sun's patch on its floor): its middle, the
+// ways its two sides run and their half lengths, the way it lights and, an opening's, how far it
+// stands back in its wall. False where the cube has no such patch (and none after it).
+public bool cube_patch(CubeSet* set, uint cube, uint k, out float3 middle, out float3 along, out float3 up, out float2 half, out float3 lights, out float depth)
+{
+    uint at = (cube * CUBE_PATCHES + k) * 4u;
+    float4 a = set[0].patches[at];
+    float4 b = set[0].patches[at + 1u];
+    float4 d = set[0].patches[at + 2u];
+    float4 e = set[0].patches[at + 3u];
     middle = a.xyz;
-    inward = float3(b.x, 0.0, b.y);
-    along = float3(-b.y, 0.0, b.x);
-    half = float2(a.w, b.z);
-    depth = b.w;
+    along = b.xyz;
+    up = d.xyz;
+    half = float2(b.w, d.w);
+    lights = e.xyz;
+    depth = e.w;
     return a.w > 0.0;
 }
 
-// Whether direction `d` from cube `c`'s point leaves its room through one of its openings: what
-// it meets is the light that comes in, which `cube_portal_light` gives each surface, and the
-// cube's own diffuse light leaves out (`cube_diffuse_main`).
-public bool cube_through_portal(Cube c, float3 d)
+// Whether direction `d` from cube `cube`'s point `eye` meets one of its patches that stand
+// (`stands`, a bit each) from the side it lights: what it meets there (what comes in through an
+// opening, the sunlit floor inside it) is the light `cube_portal_light` gives each surface from
+// the patch itself, and the cube's own diffuse light leaves out (`cube_diffuse_main`).
+public bool cube_through_portal(CubeSet* set, uint cube, float3 eye, float3 d, uint stands)
 {
-    for (uint k = 0u; k < CUBE_PORTALS; k++)
+    for (uint k = 0u; k < CUBE_PATCHES; k++)
     {
         float3 middle;
-        float3 inward;
         float3 along;
+        float3 up;
         float2 half;
+        float3 lights;
         float depth;
-        if (!cube_portal(c, k, middle, inward, along, half, depth))
+        if (!cube_patch(set, cube, k, middle, along, up, half, lights, depth))
             break;
-        float out_of = -dot(d, inward);
-        float to = dot(c.center.xyz - middle, inward);
+        if ((stands >> k & 1u) == 0u)
+            continue;
+        float out_of = -dot(d, lights);
+        float to = dot(eye - middle, lights);
         if (out_of <= 1e-4 || to <= 0.0)
             continue;
-        float3 at = c.center.xyz + d * (to / out_of) - middle;
-        if (abs(dot(at, along)) <= half.x && abs(at.y) <= half.y)
+        // Where it meets the patch's plane, along its two sides (which may slant: the sun's).
+        float3 at = eye + d * (to / out_of) - middle;
+        float3 across = cross(up, along);
+        float skew = max(dot(across, across), 1e-12);
+        if (abs(dot(cross(up, at), across)) <= half.x * skew && abs(dot(cross(at, along), across)) <= half.y * skew)
             return true;
     }
     return false;
@@ -249,8 +276,8 @@ float cube_edge_term(float3 a, float3 b, float3 n)
     return s > 1e-9 ? atan2(s, dot(normalize(a), normalize(b))) * dot(c, n) / s : 0.0;
 }
 
-// How much of the half-space over a surface facing `n` the rectangle of middle `c` (from the
-// surface) and half sides `u` and `v` fills, by the cosine: its projected solid angle, by Lambert's
+// How much of the half-space over a surface facing `n` the patch of middle `c` (from the surface)
+// and half sides `u` and `v` fills (a rectangle, or the sun's slanted one), by the cosine: its projected solid angle, by Lambert's
 // formula for a polygon, clipped at the surface's horizon (`lamp_rect_share`, #369). At most pi.
 float cube_rect_seen(float3 c, float3 u, float3 v, float3 n)
 {
@@ -291,33 +318,40 @@ float cube_rect_seen(float3 c, float3 u, float3 v, float3 n)
     return 0.5 * abs(sum);
 }
 
-// The light a surface at `p` facing `n` takes through cube `c`'s openings (#417), in its diffuse
-// level's units: for each, the mean of what the cube sees through it from its own point (kept with
-// its diffuse level, CUBE_KEPT_PORTAL: the frame and the bars of a window in it, which let nothing
-// in), times how much of the surface's half-space the rectangle fills. Nothing shades it but the
-// horizon: a room's furniture casts no shadow in it.
-// A cube sees its room from its middle and gave every wall the daylight's share it saw there;
-// the daylight lands on what stands by the opening, the reveal, the floor under a window, the
-// walls beside a door.
-public float3 cube_portal_light(CubeSet* set, Cube c, float3 p, float3 n)
+// The light a surface at `p` facing `n` takes from cube `c`'s patches (#417), in its diffuse
+// level's units: for each, the mean of what the cube sees there from its own point (kept with its
+// diffuse level, CUBE_KEPT_PORTAL: the frame and the bars of a window in it, which let nothing in;
+// a patch of floor the sun does not reach, dark), times how much of the surface's half-space the
+// patch fills. Nothing shades it but the horizon: a room's furniture casts no shadow in it.
+// A cube sees its room from its middle and gave every wall the light's share it saw there. The
+// daylight lands on what stands by the opening, the reveal, the floor under a window, the walls
+// beside a door; and where the sun comes in, its patch on the floor sends back several times the
+// daylight, onto the walls round it.
+public float3 cube_portal_light(CubeSet* set, uint cube, Cube c, float3 p, float3 n)
 {
-    // Until its faces are all drawn, what it sees through an opening is not there.
-    if (c.tile.z == 0u)
+    // Until its faces are all drawn, what it sees at a patch is not there.
+    if (c.tile.z == 0u || !cube_has_patches(set, cube))
         return float3(0.0);
     Texture2D<float4> atlas = g_sampled_images[NonUniformResourceIndex(set[0].image)];
+    uint2 kept_at = c.tile.xy * CUBE_DIFFUSE_SIDE;
+    uint stands = uint(atlas.Load(int3(kept_at + uint2(CUBE_KEPT_STANDS % CUBE_DIFFUSE_SIDE, CUBE_KEPT_STANDS / CUBE_DIFFUSE_SIDE), CUBE_DIFFUSE_LEVEL)).a + 0.5);
     float3 light = float3(0.0);
-    for (uint k = 0u; k < CUBE_PORTALS; k++)
+    for (uint k = 0u; k < CUBE_PATCHES; k++)
     {
         float3 middle;
-        float3 inward;
         float3 along;
+        float3 up;
         float2 half;
+        float3 lights;
         float depth;
-        if (!cube_portal(c, k, middle, inward, along, half, depth))
+        if (!cube_patch(set, cube, k, middle, along, up, half, lights, depth))
             break;
+        if ((stands >> k & 1u) == 0u)
+            continue;
         float3 to = middle - p;
-        // From the room's side alone.
-        if (dot(to, inward) >= 0.0)
+        // From the side it lights alone.
+        float before = -dot(to, lights) - depth;
+        if (before + depth <= 0.0)
             continue;
         // An opening stands back in its wall: from in front of the wall, what shows of it is what
         // the hole in the wall's inner face leaves, the same rectangle `depth` nearer. From the
@@ -325,10 +359,9 @@ public float3 cube_portal_light(CubeSet* set, Cube c, float3 p, float3 n)
         // much). A surface in the recess itself sees it whole.
         float2 lo = -half;
         float2 hi = half;
-        float before = -dot(to, inward) - depth;
         if (depth > 0.0 && before > 1e-3)
         {
-            float2 at = float2(-dot(to, along), -to.y);
+            float2 at = float2(-dot(to, along), -dot(to, up));
             float grow = (before + depth) / before;
             lo = max(lo, at + (-half - at) * grow);
             hi = min(hi, at + (half - at) * grow);
@@ -337,7 +370,7 @@ public float3 cube_portal_light(CubeSet* set, Cube c, float3 p, float3 n)
         }
         float2 shown = 0.5 * (lo + hi);
         float2 sides = 0.5 * (hi - lo);
-        float3 from_here = to + along * shown.x + float3(0.0, shown.y, 0.0);
+        float3 from_here = to + along * shown.x + up * shown.y;
         float away2 = dot(from_here, from_here);
         float seen;
         if (away2 > CUBE_PORTAL_FAR * dot(sides, sides))
@@ -345,18 +378,18 @@ public float3 cube_portal_light(CubeSet* set, Cube c, float3 p, float3 n)
             // Far for its size: its area by the two cosines over the distance squared, within a
             // few hundredths of the polygon's light and a tenth of its cost.
             float3 d = from_here * rsqrt(away2);
-            seen = 4.0 * sides.x * sides.y * max(dot(n, d), 0.0) * max(-dot(inward, d), 0.0) / away2;
+            float area = 4.0 * sides.x * sides.y * length(cross(along, up));
+            seen = area * max(dot(n, d), 0.0) * max(-dot(lights, d), 0.0) / away2;
         }
         else
-            seen = cube_rect_seen(from_here, along * sides.x, float3(0.0, sides.y, 0.0), n);
+            seen = cube_rect_seen(from_here, along * sides.x, up * sides.y, n);
         if (seen <= CUBE_PORTAL_LEAST)
             continue;
         float3 comes_in;
         for (uint channel = 0u; channel < 3u; channel++)
         {
             uint kept = CUBE_KEPT_PORTAL + 3u * k + channel;
-            uint2 texel = c.tile.xy * CUBE_DIFFUSE_SIDE + uint2(kept % CUBE_DIFFUSE_SIDE, kept / CUBE_DIFFUSE_SIDE);
-            comes_in[channel] = atlas.Load(int3(texel, CUBE_DIFFUSE_LEVEL)).a;
+            comes_in[channel] = atlas.Load(int3(kept_at + uint2(kept % CUBE_DIFFUSE_SIDE, kept / CUBE_DIFFUSE_SIDE), CUBE_DIFFUSE_LEVEL)).a;
         }
         light += max(comes_in, float3(0.0)) * (seen / 3.14159265);
     }
@@ -385,7 +418,7 @@ float4 cube_ambient_facing(CubeSet* set, float3 p, float3 n, float3 facing, bool
             float3 light = g_sampled_images[NonUniformResourceIndex(set[0].image)].SampleLevel(g_samplers[SAMPLER_LINEAR_CLAMP], uv, float(CUBE_DIFFUSE_LEVEL)).rgb;
             // A surface's, through the room's openings; a point in the air takes the room's own.
             if (any(facing != 0.0))
-                light += cube_portal_light(set, c, p, n);
+                light += cube_portal_light(set, found[k], c, p, n);
             sum += w * light;
         }
         total += w;

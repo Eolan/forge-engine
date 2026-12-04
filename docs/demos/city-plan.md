@@ -3008,14 +3008,18 @@ ones to read.
 
 | | Before | #416 alone | Now | The path | The probes |
 |---|---|---|---|---|---|
-| Towards the windows | 113, 100 | 203, 152 | 264, 357 | 437, 553 | 751, 710 |
-| Towards the hall | 170, 87 | 257, 138 | 265, 243 | 508, 349 | 695, 524 |
-| At noon, towards the windows | 101, 88 | 209, 146 | 268, 293 | 437, 540 | 707, 687 |
+| Towards the windows | 113, 100 | 203, 152 | 291, 383 | 437, 553 | 751, 710 |
+| Towards the hall | 170, 87 | 257, 138 | 312, 266 | 508, 349 | 695, 524 |
+| At noon, towards the windows | 101, 88 | 209, 146 | 267, 290 | 437, 540 | 707, 687 |
 | At midnight, its lamp on (`--ev100 5`) | 27, 43 | | 23, 22 | 20, 12 | 27, 16 |
+| The hall, the whole frame | 80 | 154 | 277 | 434 | |
 
-The rooms are 0.4 to 0.9 stop under the path by day, from 1.5 to 2.6. The long hall is still
-1.1 stops under: the sun's patch inside its front door, which lights the walls round it in the
-path, is spread thin by a cube that sees it from the hall's middle (#417, open).
+The rooms are 0.4 to 0.9 stop under the path by day, from 1.5 to 2.6, and the hall 0.65 under,
+from 2.4. In the hall the sun's patch inside the front door is a patch of light of its own, as
+an opening is: it is what lights the walls round the door (599 cd/m² on the wall beside it, from
+128; the path's 1 852).
+
+![The hall without rays: before, now, and the path-traced reference](images/city-plan-village-hall-no-rays.png)
 
 ## Next (#245–#247)
 

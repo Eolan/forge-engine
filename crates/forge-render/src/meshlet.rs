@@ -7848,9 +7848,7 @@ impl MeshletRenderer {
         self.cube_atlas.set(Some(atlas));
         let mut table = set.table(cubes.atlas.sampled().0);
         if !self.cube_portals {
-            for cube in &mut table.cubes {
-                cube.portals = Zeroable::zeroed();
-            }
+            table.patches = Zeroable::zeroed();
         }
         cubes.sets[slot.index].write(0, &[table]);
         let table_address = cubes.sets[slot.index].address();
