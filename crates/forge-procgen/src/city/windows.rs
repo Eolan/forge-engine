@@ -22,6 +22,11 @@ const SERVICE: f64 = 0.4;
 const TWO: f64 = 3.6;
 /// A small high window's width and height, metres (a bathroom's, a service room's).
 const SMALL: (f64, f64) = (0.6, 0.7);
+/// The least a slit window is wide, and the least wall left each side of one, metres: a room for
+/// living whose only open wall is too short for a window and its piers takes a slit rather than
+/// none (#308: the 600 m village's house 26, a kitchen and the two bedrooms over it in the corner
+/// its neighbour's deeper side covers, 1.29 m of court wall left open of 3 m).
+const SLIT: (f64, f64) = (0.5, 0.3);
 
 /// The windows of house `m` (a mass with its rooms' plan) from its rooms, in place of its facade's
 /// bays: each living room, salon, dining room, kitchen, bedroom and study a window on each of its
@@ -102,8 +107,10 @@ pub fn by_room(m: &Mass, s: &mut Structure, seed: u64) {
             Some(RoomKind::Living | RoomKind::Salon | RoomKind::Dining)
         );
         // The room's stretches of outside wall it may open: along each street or court wall it
-        // stands against, where that wall faces open air on its storey.
+        // stands against, where that wall faces open air on its storey. Those too short for a
+        // window and its piers but long enough for a slit ([`SLIT`]) are kept apart.
         let mut stretches: Vec<(usize, f64, f64)> = Vec::new();
+        let mut short: Vec<(usize, f64, f64)> = Vec::new();
         for (w, wall) in s.walls.iter().enumerate() {
             if !matches!(wall.role, WallRole::Street | WallRole::Court) {
                 continue;
@@ -128,6 +135,8 @@ pub fn by_room(m: &Mass, s: &mut Structure, seed: u64) {
                 let (a, b) = (lo.max(olo), hi.min(ohi));
                 if b - a > 0.6 + 2.0 * PIER {
                     stretches.push((w, a, b));
+                } else if b - a >= SLIT.0 + 2.0 * SLIT.1 {
+                    short.push((w, a, b));
                 }
             }
         }
@@ -157,6 +166,18 @@ pub fn by_room(m: &Mass, s: &mut Structure, seed: u64) {
                     .collect()
             };
         }
+        let living = matches!(
+            kind,
+            Some(
+                RoomKind::Living
+                    | RoomKind::Kitchen
+                    | RoomKind::Dining
+                    | RoomKind::Bedroom
+                    | RoomKind::Study
+                    | RoomKind::Salon
+            )
+        );
+        let before = out.len();
         for (w, a, b) in stretches {
             let length = b - a;
             let (width, sill, head) = if small {
@@ -219,6 +240,44 @@ pub fn by_room(m: &Mass, s: &mut Structure, seed: u64) {
                     // A bathroom's glass obscured, its privacy kept.
                     frosted: kind == Some(RoomKind::Bathroom),
                 });
+            }
+        }
+        // A room for living left without a window, with a short stretch of open wall: a slit in
+        // the middle of its longest, as wide as the stretch leaves it, clear of what stands there.
+        if living && out.len() == before {
+            short.sort_by(|x, y| (y.2 - y.1).total_cmp(&(x.2 - x.1)));
+            for (w, a, b) in short {
+                let width = (((b - a) - 2.0 * SLIT.1).min(t.window) * 10.0).floor() / 10.0;
+                if width < SLIT.0 {
+                    continue;
+                }
+                let along = (a + b) * 0.5;
+                let (lo, hi) = (along - width * 0.5 - SLIT.1, along + width * 0.5 + SLIT.1);
+                let wall = &s.walls[w];
+                let at = wall.a + (wall.b - wall.a).normalize_or_zero() * along;
+                let blocked = out
+                    .iter()
+                    .any(|o| o.wall == w && o.storey == k && o.span().0 < hi && o.span().1 > lo)
+                    || feet.iter().any(|f| f.distance(at) < 1.5 + width * 0.5);
+                if blocked {
+                    continue;
+                }
+                let (sill, head) = if k == 0 {
+                    (1.0, storey.clear() - 0.4)
+                } else {
+                    (t.sill, storey.clear() - 0.35)
+                };
+                out.push(Opening {
+                    wall: w,
+                    storey: k,
+                    along,
+                    width,
+                    sill,
+                    head,
+                    kind: OpeningKind::Window,
+                    frosted: false,
+                });
+                break;
             }
         }
     }

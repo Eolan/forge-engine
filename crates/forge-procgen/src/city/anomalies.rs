@@ -1258,8 +1258,11 @@ mod tests {
         // 700 m, and at 800 m two houses 2.8 m apart, their party walls each without its neighbour.
         // The landings (2026-10-30) lay a storey's bathrooms by the hall, a corner house's street
         // side to its bedrooms: 500 m's unlit room and one of 600 m's lit.
-        let since: [(f64, Kind, usize); 8] = [
-            (600.0, Kind::UnlitRoom, 3),
+        // A slit where a room's only open wall is too short for a window (2026-12-04,
+        // `windows::SLIT`): 600 m's last three lit, a kitchen and the two bedrooms over it with
+        // 1.29 m of court wall open. The five left at 800 and 900 m stand against party walls
+        // alone: the rooms' plan must know a house whose back is blind.
+        let since: [(f64, Kind, usize); 7] = [
             (700.0, Kind::RidgeStep, 1),
             (700.0, Kind::UnreachedDoor, 1),
             (800.0, Kind::UnlitRoom, 1),

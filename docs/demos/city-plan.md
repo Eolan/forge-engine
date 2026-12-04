@@ -896,7 +896,10 @@ The village has 77 houses (82 before the depth cap: wider lots), 241 people.
   against (one for a bedroom, kitchen or study: its longest; two on a living room's stretch of
   3.6 m or more), a pier inside the stretch; a bathroom a small high window (0.6 by 0.7 m, its
   sill at 1.4 m or more) in 6 houses in 10, a service room in 4; a store none; the hall none (the
-  stair rises there). Each stands on the facade's old bay axis nearest where it would centre when
+  stair rises there). A room for living whose only open wall is too short for a window and its
+  piers (under 1.4 m) takes a slit rather than none, 0.5 m wide or more with 0.3 m of wall each
+  side (#308, 2026-12-04: the 600 m village's house 26, its kitchen and the two bedrooms over it
+  in the corner its neighbour's deeper side covers; the village's last rooms without a window). Each stands on the facade's old bay axis nearest where it would centre when
   that axis falls in the room, so windows stand over each other storey to storey where the rooms
   allow (rule 6). A bathroom's glass is obscured (`Opening::frosted`, the grammar's `opening.kind
   == 5`, the kit's `window_frosted` with its own section, a milky rough glass that glows softly
@@ -2858,6 +2861,11 @@ stands, laid once.
   of the block itself (the road plan's angle) no longer count as a sharp corner. The houses laid on
   the new lots leave these for the house work: unlit rooms (500 m 1, 600 m 4, 800 m 1, 900 m 4), a
   ridge step at 700 and 900 m, a door unreached at 700 m, and at 800 m two houses 2.8 m apart.
+- **Unlit rooms since** (2026-12-04): none at 400 to 700 m; 1 at 800 m and 4 at 900 m. The
+  landings lit 500 m's and one of 600 m's, and a slit window 600 m's last three
+  (`windows::SLIT`). The five left touch party walls alone (a study wedged between two
+  neighbours, and two houses in an inner corner whose backs are blind): no window can light
+  them, so the rooms' plan has to keep rooms for living off a blind back.
 
 Every lot now has its house: 10, 10, 65, 102, 116 and 81 houses from 400 to 900 m (the 600 m
 village had 60).
