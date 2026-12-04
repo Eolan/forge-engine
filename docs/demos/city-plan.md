@@ -2861,6 +2861,21 @@ stands, laid once.
   of the block itself (the road plan's angle) no longer count as a sharp corner. The houses laid on
   the new lots leave these for the house work: unlit rooms (500 m 1, 600 m 4, 800 m 1, 900 m 4), a
   ridge step at 700 and 900 m, a door unreached at 700 m, and at 800 m two houses 2.8 m apart.
+- **A door unreached since** (2026-12-04): none at any size. 700 m's was house 45's garden
+  door, a sofa's low table before it and the dining chairs 0.6 m from the sofa on the way to it.
+  - **The cause:** a door's sill is the walking level, 0.30 m (D-061), and two places chose
+    "the openings that reach the floor" with `sill < 0.3`, which no door passes. The furnishing
+    kept no clear metre before an outside door, and the walls' grime (`wall_foot_grime`) ran
+    across the doors' feet where its own note says it breaks. Both now ask
+    `Opening::to_the_floor` (a door, or a sill no higher than the walking level).
+  - **The way to a door counts:** `walk::furnished` took a piece out only when a room was cut
+    off. An outside door a walker cannot reach now gives up the one piece whose going frees it,
+    the nearest such; where no furniture is the cause, none goes.
+  - **Measured:** of the 348 ground-floor openings to the floor of the 600 and 700 m villages,
+    one had a piece in the metre before it (that low table), none now, held by the test
+    `no_piece_stands_before_an_outside_door`. The grime's strips at 600 m: 1046 before, 1176
+    now, broken at the doors. From the map check's views: `door` 0 pixels, `house` 0.76 % of
+    the pixels by 22 levels at most (the strips laid again along the walls), `main` 55 pixels.
 - **Unlit rooms since** (2026-12-04): none at 400 to 700 m; 1 at 800 m and 4 at 900 m. The
   landings lit 500 m's and one of 600 m's, and a slit window 600 m's last three
   (`windows::SLIT`). The five left touch party walls alone (a study wedged between two

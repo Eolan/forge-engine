@@ -406,7 +406,7 @@ fn wall_foot_grime(
             let gaps: Vec<(f64, f64)> = s
                 .openings
                 .iter()
-                .filter(|o| o.wall == w && o.storey == 0 && o.sill < 0.3)
+                .filter(|o| o.wall == w && o.storey == 0 && o.to_the_floor())
                 .map(|o| o.span())
                 .collect();
             let open = wall.open.first().map_or(&[][..], |o| &o[..]);

@@ -303,8 +303,11 @@ const PRUNE: usize = 12;
 
 /// House `m`'s furniture ([`furnish::furnish`]) less the pieces that cut a room off: while a
 /// walker misses a room, the piece nearest that room's doorways goes (a bed across the way in, a
-/// counter closing the passage), [`PRUNE`] at most. The walk vets the furnishing, as a navmesh
-/// would a level's props.
+/// counter closing the passage), [`PRUNE`] at most. Then the outside doors: one a walker cannot
+/// reach from the front door gives up the one piece whose going frees it, the nearest such (#308:
+/// 700 m's house 45, a sofa and a table's chairs 0.6 m apart on the way to its garden door).
+/// Where no furniture is the cause, none goes. The walk vets the furnishing, as a navmesh would
+/// a level's props.
 pub fn furnished(m: &Mass, s: &Structure, inner: &Interior) -> Vec<Placed> {
     let mut pieces = furnish::furnish(s, inner);
     for _ in 0..PRUNE {
@@ -358,6 +361,47 @@ pub fn furnished(m: &Mass, s: &Structure, inner: &Interior) -> Vec<Placed> {
             break;
         };
         pieces.remove(j);
+    }
+    for _ in 0..PRUNE {
+        let Some(w) = walk(m, s, inner, &pieces) else {
+            break;
+        };
+        let Some(&door) = w.doors.first() else {
+            break;
+        };
+        if !w.rooms.is_empty() {
+            break;
+        }
+        let freed = |tried: &[Placed]| {
+            walk(m, s, inner, tried).is_some_and(|w| w.rooms.is_empty() && !w.doors.contains(&door))
+        };
+        // Not the furniture's doing (a wall behind the door): nothing to take out.
+        let bare: Vec<Placed> = pieces.iter().copied().filter(|p| p.storey != 0).collect();
+        if !freed(&bare) {
+            break;
+        }
+        let near = |f: &Placed| {
+            f.outline()
+                .iter()
+                .chain(std::iter::once(&f.centre))
+                .map(|&c| c.distance(door))
+                .fold(f64::MAX, f64::min)
+        };
+        let mut order: Vec<usize> = (0..pieces.len())
+            .filter(|&j| pieces[j].storey == 0)
+            .collect();
+        order.sort_by(|&a, &b| near(&pieces[a]).total_cmp(&near(&pieces[b])));
+        let Some(&nearest) = order.first() else {
+            break;
+        };
+        // The nearest piece whose going alone frees the door; where it takes more than one, the
+        // nearest goes and the next round looks again.
+        let one = order.iter().copied().find(|&j| {
+            let mut tried = pieces.clone();
+            tried.remove(j);
+            freed(&tried)
+        });
+        pieces.remove(one.unwrap_or(nearest));
     }
     keep_a_turning_circle(m, s, inner, &mut pieces);
     pieces

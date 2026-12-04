@@ -260,6 +260,15 @@ impl Opening {
     pub fn span(&self) -> (f64, f64) {
         (self.along - self.width * 0.5, self.along + self.width * 0.5)
     }
+
+    /// Whether it reaches the floor, so that people pass through it: a door, or any opening whose
+    /// sill stands no higher than the walking level outside (a garden's glazed bay, a shopfront,
+    /// a passage). A door's sill is that level ([`outside`], 0.30 m since D-061), so a test of
+    /// `sill < 0.3` took every door for a window: the rooms were furnished across their garden
+    /// doors and the walls' grime ran over the doors' feet (#308).
+    pub fn to_the_floor(&self) -> bool {
+        self.kind == OpeningKind::Door || self.sill <= super::ground::WALK_LEVEL + 1e-9
+    }
 }
 
 /// A mass's structure.

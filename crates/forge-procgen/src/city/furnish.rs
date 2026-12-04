@@ -288,7 +288,7 @@ pub fn furnish(s: &Structure, interior: &Interior) -> Vec<Placed> {
             if a.max(b) < 0.0 || a.min(b) > if e.is_multiple_of(2) { w } else { d } {
                 continue;
             }
-            if op.sill < 0.3 {
+            if op.to_the_floor() {
                 keep.push(zone(e, a - 0.1, b + 0.1, 1.1));
             } else {
                 windows.push(zone(e, a - 0.1, b + 0.1, 0.8));
@@ -648,6 +648,60 @@ pub fn lamps(s: &Structure, interior: &Interior, pieces: &[Placed]) -> Vec<HomeL
 mod tests {
     use super::*;
     use crate::city::{example, geom, interior, structure, village};
+
+    /// No piece stands before an outside door or a glazed bay (#308): the metre inside each
+    /// ground-floor opening that reaches the floor is free of furniture, in the villages at 600
+    /// and 700 m. A door's sill is the walking level, 0.30 m, and the test of `sill < 0.3` that
+    /// chose these openings missed every door: of the two villages' 348, one had a piece there
+    /// (700 m's house 45, a sofa's low table before its garden door).
+    #[test]
+    fn no_piece_stands_before_an_outside_door() {
+        let mut openings = 0;
+        let mut blocked = Vec::new();
+        for size in [600.0, 700.0] {
+            let v = village::village(&example::site(size, 10.0), &village::params(size), 1);
+            let structures = structure::structures(&v.plan, &v.masses);
+            for (i, (m, s)) in v.masses.iter().zip(&structures).enumerate() {
+                let Some(inner) = interior::house(m, s) else {
+                    continue;
+                };
+                let pieces = furnish(s, &inner);
+                for o in s
+                    .openings
+                    .iter()
+                    .filter(|o| o.storey == 0 && o.to_the_floor())
+                {
+                    let wall = &s.walls[o.wall];
+                    if !matches!(wall.role, WallRole::Street | WallRole::Court) {
+                        continue;
+                    }
+                    openings += 1;
+                    let t = (wall.b - wall.a).normalize_or_zero();
+                    let inward = DVec2::new(-t.y, t.x);
+                    let (lo, hi) = o.span();
+                    let foot = |along: f64, deep: f64| {
+                        wall.a + t * along + inward * (wall.thickness + deep)
+                    };
+                    let zone = [foot(lo, 0.0), foot(hi, 0.0), foot(hi, 1.0), foot(lo, 1.0)];
+                    let middle = foot((lo + hi) * 0.5, 0.5);
+                    let hit = pieces.iter().filter(|p| p.storey == 0).find(|p| {
+                        let shape = p.outline();
+                        geom::contains(&shape, middle)
+                            || shape.iter().any(|&c| geom::contains(&zone, c))
+                            || geom::contains(&zone, p.centre)
+                    });
+                    if let Some(p) = hit {
+                        blocked.push(format!("{size} m, house {i}: a {:?}", p.piece));
+                    }
+                }
+            }
+        }
+        println!(
+            "{openings} openings to the floor, {} with a piece before them",
+            blocked.len()
+        );
+        assert!(blocked.is_empty(), "{blocked:?}");
+    }
 
     #[test]
     fn the_villages_rooms_are_furnished_clear_of_their_doorways() {

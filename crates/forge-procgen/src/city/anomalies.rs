@@ -1262,9 +1262,13 @@ mod tests {
         // `windows::SLIT`): 600 m's last three lit, a kitchen and the two bedrooms over it with
         // 1.29 m of court wall open. The five left at 800 and 900 m stand against party walls
         // alone: the rooms' plan must know a house whose back is blind.
-        let since: [(f64, Kind, usize); 7] = [
+        // 700 m's unreached door (the same day): house 45's garden door, a sofa's low table
+        // before it and the dining chairs 0.6 m from the sofa on the way. A door's sill is the
+        // walking level, 0.30 m, and the furnishing kept clear the openings with `sill < 0.3`:
+        // no door (`Opening::to_the_floor`); and a walker's way to an outside door now counts
+        // as its way to a room does (`walk::furnished`).
+        let since: [(f64, Kind, usize); 6] = [
             (700.0, Kind::RidgeStep, 1),
-            (700.0, Kind::UnreachedDoor, 1),
             (800.0, Kind::UnlitRoom, 1),
             (800.0, Kind::Sliver, 1),
             (800.0, Kind::LonePartyWall, 2),
