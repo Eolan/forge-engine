@@ -3558,6 +3558,21 @@ fn probe_regions(
                         other: inside,
                         kind: RegionKind::Recess,
                     });
+                    // From the wall's outer face to that box: the outer reveal is the street's,
+                    // said here. Left to the house's body, its side was guessed 30 cm towards the
+                    // viewer (`region_open`): deep in the reveal and seen from below, that step
+                    // stays in the wall, and the reveal's top corner took its room's light, a
+                    // dark wedge by day that moved with the view (the owner, 2026-12-04: "the
+                    // shadow looks a bit strange"; a lit room's halo by night, #378).
+                    out.push(RegionVolume {
+                        corners: [at(lo, -0.01), at(hi, -0.01), at(hi, from), at(lo, from)]
+                            .map(corner),
+                        floor: (level + o.sill) as f32 - 0.05,
+                        ceiling: head,
+                        region: 0,
+                        other: 0,
+                        kind: RegionKind::Recess,
+                    });
                 }
                 OpeningKind::Door | OpeningKind::Shopfront => out.push(RegionVolume {
                     corners: [at(lo, -0.01), at(hi, -0.01), at(hi, deep), at(lo, deep)].map(corner),
@@ -11050,8 +11065,9 @@ mod tests {
     }
 
     /// The village houses' probe regions (D-068), as the lookup finds them: each room's middle
-    /// its own room, each window's reveal a room's (not the outside's), each doorway two
-    /// different regions with its ramp half way across at its middle.
+    /// its own room, each window's inner reveal a room's (not the outside's) and its outer
+    /// reveal the outside's (not the house's body, whose side is guessed by the view), each
+    /// doorway two different regions with its ramp half way across at its middle.
     #[test]
     fn the_village_houses_rooms_reveals_and_doorways_find_their_regions() {
         use forge_render::{RegionKind, region_at};
@@ -11069,7 +11085,7 @@ mod tests {
             let c = r.corners.iter().fold(glam::Vec2::ZERO, |s, &c| s + c) * 0.25;
             glam::Vec3::new(c.x, y, c.y)
         };
-        let (mut rooms, mut reveals, mut doorways) = (0, 0, 0);
+        let (mut rooms, mut reveals, mut outer, mut doorways) = (0, 0, 0, 0);
         for r in &volumes {
             match r.kind {
                 RegionKind::Room => {
@@ -11082,8 +11098,14 @@ mod tests {
                     let p = middle(r, (r.floor + r.ceiling) * 0.5);
                     let hit = region_at(&volumes, p);
                     assert_eq!(hit.kind, RegionKind::Recess, "{p}");
-                    assert_ne!(hit.region, 0, "a window into no room at {p}");
-                    reveals += 1;
+                    if r.region == 0 {
+                        // Before the glass: the street's.
+                        assert_eq!(hit.region, 0, "an outer reveal in a room at {p}");
+                        outer += 1;
+                    } else {
+                        assert_ne!(hit.region, 0, "a window into no room at {p}");
+                        reveals += 1;
+                    }
                 }
                 RegionKind::Doorway => {
                     assert_ne!(r.region, r.other, "{r:?}");
@@ -11101,6 +11123,7 @@ mod tests {
             rooms > 200 && reveals > 200 && doorways > 100,
             "{rooms} {reveals} {doorways}"
         );
+        assert_eq!(outer, reveals, "each window its outer reveal");
     }
 
     #[test]

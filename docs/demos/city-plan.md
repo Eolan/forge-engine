@@ -1018,6 +1018,13 @@ mesh to test navigations inside the houses"):
   - each room and the hall (its stair well included) a region of its own;
   - each doorway, along which one side's probes give way to the other's;
   - each window's inner reveal, from just behind the glass to the room, its room's;
+  - each window's outer reveal, from the wall's outer face to that box, the outside's
+    (2026-12-04). Left to the house's body, its side was guessed 30 cm towards the viewer: deep
+    in the reveal and seen from below, the guess stayed in the wall and the reveal's top corner
+    took its room's light, a dark wedge by day that moved with the view (the owner: "the shadow
+    looks a bit strange"). At 18:00 from the street, the corner's sRGB mean went from 42 / 48 /
+    26 to 66 / 72 / 56 (the reveal under it 87 / 94 / 80; without the rooms' grids 65 / 71 /
+    55), the walls beside within a level;
   - each house's body round them, lit by every probe as before.
 
   A probe takes the region it stands in while young; a surface the region 2 cm in front of it,
