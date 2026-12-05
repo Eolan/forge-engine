@@ -271,6 +271,7 @@ static const uint OPTION_RING_MOVERS = 1u << 17;
 // With OPTION_RING: a ring past the scene's far shadows, whose casters are the far shadow rays' world.
 static const uint OPTION_RING_FAR = 1u << 18;
 // With OPTION_RING: orthographic, the LOD by its texels; without, a lamp's perspective (the atlas).
+static const uint OPTION_HEIGHT_COLOUR = 1u << 26; // the heights' light in the street cubes' colour where one stands (#420, `r.gi.heights_cube_colour`)
 static const uint OPTION_RING_HEIGHTS = 1u << 25; // a ring's draw that is the heights seen from above (D-108 step 6)
 static const uint OPTION_RING_ORTHO = 1u << 19;
 public static const uint FLAG_FREEZE_CULLING = 1;
@@ -5106,12 +5107,30 @@ float3 sun_light(Frame* f, float3 albedo, float3 n, float3 geometric, float spec
                 // A room's light from its cube (D-108, step 4), the sky's dimmed by it. Rooms
                 // first: the gathered light takes the share they leave; the street cubes' stays
                 // over it only where the scene asks (OPTION_HEIGHT_STREETS).
-                float4 room = cube_ambient(f, world, n, gathered && (f[0].options & OPTION_HEIGHT_STREETS) == 0u);
+                // One look through the cubes for both: the rooms' light, and all the cubes' where
+                // the street cubes' colour is wanted (below).
+                bool streets = !gathered || (f[0].options & OPTION_HEIGHT_STREETS) != 0u;
+                bool coloured = !streets && (f[0].options & OPTION_HEIGHT_COLOUR) != 0u;
+                float4 rooms;
+                float4 round = cube_ambient_both(f[0].reflection_cubes, world, n, n, (f[0].options & OPTION_CUBE_FACE) != 0u, !streets && !coloured, rooms);
+                float4 room = streets ? round : rooms;
                 if (room.a > 0.0)
                 {
                     irradiance = lerp(irradiance, room.rgb, room.a);
                     if (reflects)
                         sky_share = lerp(sky_share, saturate(room.rgb / max(open_here, 1e-4)), room.a);
+                }
+                // The heights' light keeps its amount and takes the street cubes' colour where one
+                // stands (#420). A direction the buildings block brings "a guessed reflectance",
+                // grey, and the shade came out the sky's blue: a house's front in shade 46 % over
+                // a path's blue. The cubes hold what the shade faces, the sunlit paving and the
+                // lawn; their own amount is a view from one point (the paving by a wall took half
+                // as much again).
+                float amount = dot(round.rgb, float3(0.2126, 0.7152, 0.0722));
+                if (coloured && room.a < 1.0 && round.a > 0.0 && amount > 1e-5)
+                {
+                    float3 tinted = round.rgb * (dot(irradiance, float3(0.2126, 0.7152, 0.0722)) / amount);
+                    irradiance = lerp(irradiance, tinted, round.a * (1.0 - room.a));
                 }
             }
         }

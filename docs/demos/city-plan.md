@@ -3039,6 +3039,12 @@ landing 96 / 91 / 65 against 100 / 91 / 64).
 
 ![The living room as the screen shows it: without rays on 2026-12-04, without rays now, and traced](images/city-plan-village-room-metered.png)
 
+**The shade's colour (#420, 2026-12-05).** Outdoors the tier's shade was the sky's blue: a
+direction the buildings block brought a grey guess. The light from the heights keeps its amount
+and takes the street cubes' colour where one stands (`r.gi.heights_cube_colour`): the house's
+front in shade went from 46 % over a path's blue to 9 % under, and its metered frame from
+79 / 93 / 106 to 85 / 94 / 89 (traced 82 / 95 / 90).
+
 ## Next (#245–#247)
 
 - Squares at the radial districts' centres; the landmarks' sightlines.

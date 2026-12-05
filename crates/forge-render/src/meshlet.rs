@@ -911,6 +911,9 @@ const OPTION_SCREEN_GI: u32 = 1 << 22;
 const OPTION_HEIGHT_LIGHT: u32 = 1 << 23;
 /// `options`, with it: the street cubes' ambient light stays over it (`OPTION_HEIGHT_STREETS`).
 const OPTION_HEIGHT_STREETS: u32 = 1 << 24;
+/// `options`, with the heights' light: it takes the street cubes' colour where one stands
+/// (`OPTION_HEIGHT_COLOUR`, #420).
+const OPTION_HEIGHT_COLOUR: u32 = 1 << 26;
 /// `options` of a shadow ring's draw: orthographic, its LOD by its texels (`OPTION_RING`).
 const OPTION_RING: u32 = 1 << 16;
 /// With [`OPTION_RING`]: it draws the movers, not the casters that stay.
@@ -6796,6 +6799,11 @@ impl MeshletRenderer {
                 }
                 | if self.height_light_live() {
                     OPTION_HEIGHT_LIGHT
+                        | if self.height_settings.cube_colour {
+                            OPTION_HEIGHT_COLOUR
+                        } else {
+                            0
+                        }
                         | if self.height_settings.street_cubes {
                             OPTION_HEIGHT_STREETS
                         } else {
@@ -8007,7 +8015,8 @@ impl MeshletRenderer {
                 options: OPTION_CUBE_FACE
                     | (base.options & OPTION_CUBE_AMBIENT)
                     | if face_heights.is_some() {
-                        base.options & (OPTION_HEIGHT_LIGHT | OPTION_HEIGHT_STREETS)
+                        base.options
+                            & (OPTION_HEIGHT_LIGHT | OPTION_HEIGHT_STREETS | OPTION_HEIGHT_COLOUR)
                     } else {
                         0
                     },

@@ -398,6 +398,18 @@ public float3 cube_portal_light(CubeSet* set, uint cube, Cube c, float3 p, float
 
 float4 cube_ambient_facing(CubeSet* set, float3 p, float3 n, float3 facing, bool face, bool rooms_only)
 {
+    float4 rooms;
+    float4 all = cube_ambient_both(set, p, n, facing, face, rooms_only, rooms);
+    return rooms_only ? rooms : all;
+}
+
+// A surface's light from the cubes it is in, and in `rooms` from the rooms' among them alone
+// (their mean, and how far they cover it): one look through the list for a reader that wants both,
+// the rooms' light as it is and the street cubes' colour (`sun_light`, #420). With `rooms_only`
+// the street cubes are not looked at, and the two are the same.
+public float4 cube_ambient_both(CubeSet* set, float3 p, float3 n, float3 facing, bool face, bool rooms_only, out float4 rooms)
+{
+    rooms = float4(0.0);
     if (set == nullptr)
         return float4(0.0);
     uint found[CUBE_PICKED];
@@ -406,22 +418,33 @@ float4 cube_ambient_facing(CubeSet* set, float3 p, float3 n, float3 facing, bool
     cube_pick_among(set, p, facing, face, rooms_only, found, weight, cover);
     float3 sum = float3(0.0);
     float total = 0.0;
+    float3 sum_rooms = float3(0.0);
+    float total_rooms = 0.0;
+    float cover_rooms = 0.0;
     for (uint k = 0u; k < CUBE_PICKED; k++)
     {
         if (found[k] >= set[0].count)
             continue;
         float w = weight[k];
         Cube c = set[0].cubes[found[k]];
+        float3 light = float3(0.0);
         if (c.tile.z != 0u)
         {
             float2 uv = (float2(c.tile.xy) + cube_in_tile(n, CUBE_DIFFUSE_LEVEL)) / float(CUBE_TILES);
-            float3 light = g_sampled_images[NonUniformResourceIndex(set[0].image)].SampleLevel(g_samplers[SAMPLER_LINEAR_CLAMP], uv, float(CUBE_DIFFUSE_LEVEL)).rgb;
+            light = g_sampled_images[NonUniformResourceIndex(set[0].image)].SampleLevel(g_samplers[SAMPLER_LINEAR_CLAMP], uv, float(CUBE_DIFFUSE_LEVEL)).rgb;
             // A surface's, through the room's openings; a point in the air takes the room's own.
             if (any(facing != 0.0))
                 light += cube_portal_light(set, found[k], c, p, n);
-            sum += w * light;
         }
+        sum += w * light;
         total += w;
+        if (c.tile.w != 0u)
+        {
+            sum_rooms += w * light;
+            total_rooms += w;
+            cover_rooms = max(cover_rooms, w);
+        }
     }
+    rooms = float4(total_rooms > 0.0 ? sum_rooms / total_rooms : float3(0.0), cover_rooms);
     return float4(total > 0.0 ? sum / total : float3(0.0), total > 0.0 ? cover : 0.0);
 }

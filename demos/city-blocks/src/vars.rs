@@ -99,6 +99,7 @@ pub(crate) struct RenderVars {
     height_steps: Var<i64>,
     /// The street cubes' ambient light over it, else left out.
     height_street_cubes: Var<bool>,
+    height_cube_colour: Var<bool>,
     /// The rings' filter and cost (`r.shadows.*`, D-108).
     ring_search_taps: Var<i64>,
     ring_filter_taps: Var<i64>,
@@ -472,6 +473,13 @@ impl Gallery {
                 4..=48,
                 "Light from the heights: steps a direction takes out to its reach.",
             )),
+            height_cube_colour: s.add(Spec::bool(
+                "r.gi.heights_cube_colour",
+                self.renderer.height_settings.cube_colour,
+                "Light from the heights: its amount kept, its colour the street cubes' where one \
+                 stands (what the shade faces, the sunlit paving and the lawn), not the grey of \
+                 a blocked direction's guessed reflectance (#420).",
+            )),
             height_street_cubes: s.add(Spec::bool(
                 "r.gi.heights_street_cubes",
                 self.renderer.height_settings.street_cubes,
@@ -658,6 +666,7 @@ impl Gallery {
             directions: s.get(v.height_directions) as u32,
             steps: s.get(v.height_steps) as u32,
             street_cubes: s.get(v.height_street_cubes),
+            cube_colour: s.get(v.height_cube_colour),
         };
         if heights
             && !self.height_light_failed

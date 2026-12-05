@@ -13097,6 +13097,22 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 
 *Its check.* 0 pixels with rays against `main`; validation and sync validation without ray queries on both paths; the bar with its smoke and its fog against the rays' at one exposure; the cost of each part.
 
+**Amended 2026-12-05: the heights' light in the street cubes' colour (#420).** Built on the owner's word of 2026-12-04 (to go on alone and follow the recommendations); `r.gi.heights_cube_colour 0` gives the frame without it, to the pixel.
+
+- **What was wrong.** Outdoors the tier was at a path tracer's level but bluer where the sun does not reach. Step 6 gives a direction the buildings block "a guessed reflectance", grey; the shade's true light has the colour of what it faces, the sunlit paving and the lawn. A house's front in shade read 46 % over the path's blue.
+- **Two things that did not do.** The street cubes' light whole (`r.gi.heights_street_cubes 1`) has the colour but not the amount: a cube is a view from one point, and the paving by a wall took half as much light again as the path's. The heights' light alone has the amount.
+- **What changed.** The heights' light keeps its amount and takes the street cubes' colour where one stands (`OPTION_HEIGHT_COLOUR`). One look through the cubes gives a pixel both the rooms' light and all the cubes' (`cube_ambient_both`), so it costs no second lookup: `shading/standard` 2.11 ms against 2.05 on the house's front at 800 x 450.
+- **Results**, the village's house front (`--view=77.2,1.7,-183.9,146.8,0`, `--time-of-day 0.75`, one exposure), cd/m² per channel:
+
+| | Before | Street cubes whole | Now | The path | The probes |
+|---|---|---|---|---|---|
+| The front in shade | 3 198, 3 819, 5 039 | 4 328, 4 577, 3 635 | 3 654, 3 890, 3 142 | 3 599, 3 922, 3 455 | 3 905, 4 325, 3 705 |
+| The paving by the wall | 1 223, 1 547, 2 299 | 1 911, 2 250, 2 838 | 1 316, 1 558, 1 990 | 1 176, 1 419, 1 838 | 1 296, 1 564, 1 892 |
+| The paving in front | 1 608, 2 002, 2 919 | 1 872, 2 181, 2 704 | 1 713, 2 016, 2 541 | 1 280, 1 569, 2 118 | 1 479, 1 777, 2 203 |
+
+  The front is within 9 % of the path in every channel. Metered frames against the traced tier's, sRGB means: the house 85 / 94 / 89 against 82 / 95 / 90 (it was 79 / 93 / 106), the garden 81 / 88 / 88 against 80 / 87 / 82, the living room 99 / 96 / 70 against 98 / 94 / 66. With rays the frame is the base's.
+- **Limits.** The paving in the open is a quarter over the path in amount, as before: that is step 6's own. Where no street cube stands (the camera in the air, a place it has not walked) the shade keeps the grey.
+
 **Amended 2026-12-05: indoors, the tier without rays keeps the indoor exposure (#419).** The meter's test of the camera standing in a room read a list of rooms that was gathered only where the probes are set up, with ray queries. Without rays the camera never stood indoors and a room kept the day's exposure: on the village's landing the frame's sRGB mean was 42 / 38 / 21 against 100 / 91 / 64 traced, some 2.4 stops of darkness on top of the light's own. The rooms are gathered with rays or without them (`demos/city-blocks/src/lib.rs`). Metered means now, without rays against traced: the landing 96 / 91 / 65 against 100 / 91 / 64, the living room 98 / 96 / 74 against 98 / 94 / 66, the hall 98 / 91 / 65 against 101 / 92 / 60; the house's front outdoors did not move (79 / 93 / 106). With #415 to #418, the living room's metered frame went from 18 / 19 / 10 to this in two days.
 
 **Amended 2026-12-05: a plant stands in no column of the heights (#418).** Without rays the trees were near black and blue-grey, and the lawn in a tree's shade a third of a path tracer's. Measured in the village's garden from the front door (`--view=66.5,1.6,-164.6,146.8,0`, one exposure, `r.gi.reference 4`).

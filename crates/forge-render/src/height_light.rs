@@ -133,6 +133,10 @@ pub struct HeightLightSettings {
     /// The street cubes' ambient light over the gathered light where they stand, else left out
     /// (a room's cube stays its room's light either way).
     pub street_cubes: bool,
+    /// Whether the light keeps its amount and takes the street cubes' colour where one stands
+    /// (`r.gi.heights_cube_colour`, #420): a blocked direction's guessed reflectance is grey, and
+    /// the shade came out the sky's blue.
+    pub cube_colour: bool,
 }
 
 impl Default for HeightLightSettings {
@@ -143,6 +147,7 @@ impl Default for HeightLightSettings {
             directions: 4,
             steps: 12,
             street_cubes: false,
+            cube_colour: true,
         }
     }
 }
