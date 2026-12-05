@@ -11316,6 +11316,21 @@ and their pinned roots were lost until the scene was built anew.
   (`FORGE_DYNAMIC_SCENE=cells`, 8,000 props a cell, past its 200,000 instances): 32 cells fail over 400 frames, each giving back
   up to 7,503 instances, with no validation error; at 4 props a cell none fails.
 
+**Amended (2026-12-05, #413): a source's refresh that fails is a warning.** Taken on the owner's word of that morning (to go on
+alone and follow the recommendations); the other choice was to take the batch's cells out again.
+
+- **What was wrong.** A batch ends with its source's `refresh` (D-106). When that returned an error the batch returned it and its
+  edit was never finished. The cells loaded earlier in the batch were already in, and their meshes waited in the editor for the
+  next edit, but their sets (rooms, panes, lamps) were dropped with the error: they showed without them until they unloaded.
+  Nothing in the tree hit it.
+- **Now** the error is logged and the edit is finished: with the cells' work, and with what the refresh brought in before it
+  failed. A source keeps on its own records whatever it added, so a later refresh takes it out.
+- **Not given back** (`SceneEditor::give_back`), as a failed load is: a source would remove those pieces again later, by slots
+  that may be another's by then.
+- **Checked:** a GPU test of the worker with a source whose refresh adds a mesh and fails. The cell loaded in that batch is in
+  with its sets and the mesh is published; with no cell to bring the edit is finished all the same; a refresh that works and
+  changes nothing still makes no edit. The test fails without the fix.
+
 ## D-097 — A rasterised mode lit by precomputed transfer: relit probes in sparse bricks ✅ (proposed 2026-11-01; the owner's go the same day; D-094, D-095, D-096)
 
 **Why:** D-094's amendment holds Forge to the shipped city game's benchmark mode for mode, its

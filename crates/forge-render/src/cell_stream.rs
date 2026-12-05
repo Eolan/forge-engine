@@ -84,6 +84,10 @@ pub trait CellSource: Send + 'static {
     /// The viewer is at `viewer`, or cells came or went: brings in and takes out through `editor`
     /// the pieces of the cells in that change, and says how many did. It makes no edit of its own
     /// when none did.
+    ///
+    /// An error is logged as a warning and the edit goes on (#413): the cells loaded with it keep
+    /// their sets, and what the refresh brought in before failing is published with them. A
+    /// source keeps on its own records whatever it added, so that a later refresh takes it out.
     fn refresh(&mut self, viewer: DVec3, editor: &mut SceneEditor) -> Result<u32> {
         let _ = (viewer, editor);
         Ok(0)
@@ -617,11 +621,26 @@ impl<P: Partition, S: CellSource> Worker<P, S> {
                 }
             }
         }
-        let pieces = match refresh {
-            Some(at) => self.source.refresh(at, &mut self.editor)?,
-            None => 0,
+        // A refresh that fails is a warning, and the edit is finished all the same (#413). Given
+        // up with its error, the cells loaded above stayed in `live` and their meshes waited in
+        // the editor for the next edit, but their sets were dropped with this one: they showed
+        // without their rooms and lamps until they unloaded. What the refresh added before
+        // failing is its source's to take out (taken out here, the source would remove it again
+        // later, by slots that may be another's by then).
+        let (pieces, failed) = match refresh {
+            Some(at) => match self.source.refresh(at, &mut self.editor) {
+                Ok(pieces) => (pieces, false),
+                Err(e) => {
+                    tracing::warn!(
+                        cells = loaded.len(),
+                        "a cell source's refresh failed, the edit finished without it: {e}"
+                    );
+                    (0, true)
+                }
+            },
+            None => (0, false),
         };
-        if !cells_work && pieces == 0 {
+        if !cells_work && pieces == 0 && !failed {
             return Ok(None);
         }
         let edit = self.editor.finish(None)?;
@@ -690,12 +709,19 @@ mod tests {
     }
 
     /// A source whose cells each add a mesh they share, a mesh of their own and an instance of
-    /// each, and whose cell `fail` then fails.
+    /// each, and whose cell `fail` then fails. With `refresh_fails`, its refresh adds a mesh, then
+    /// fails.
     struct FailsPartWay {
         mesh: forge_geom::MeshletMesh,
         shared: SharedMeshes,
         fail: CellId,
+        refresh_fails: bool,
+        /// What its refreshes added, on its own record.
+        refreshed: Vec<MeshId>,
     }
+
+    /// The key of a cell's sets in these tests.
+    const SETS_KEY: u32 = 77;
 
     impl CellSource for FailsPartWay {
         fn load(&mut self, cell: CellId, editor: &mut SceneEditor) -> Result<LoadedCell> {
@@ -725,7 +751,10 @@ mod tests {
             Ok(LoadedCell {
                 instances,
                 meshes: vec![own],
-                sets: CellSets::default(),
+                sets: CellSets {
+                    key: SETS_KEY,
+                    ..CellSets::default()
+                },
             })
         }
 
@@ -734,27 +763,32 @@ mod tests {
                 editor.remove_mesh(mesh);
             }
         }
+
+        fn refresh(&mut self, _viewer: DVec3, editor: &mut SceneEditor) -> Result<u32> {
+            if !self.refresh_fails {
+                return Ok(0);
+            }
+            let rays = crate::meshlet::MeshRays {
+                budget: 0,
+                error: 0.0,
+                terrain: false,
+            };
+            self.refreshed.push(editor.add_mesh(&self.mesh, rays)?);
+            Err(GpuError::Unsupported("its second piece".into()))
+        }
     }
 
-    /// A GPU test (`FORGE_GPU_TESTS=1`, #404): a cell that fails after adding two meshes and two
-    /// instances strands none of them. The edit that would have brought them takes them out, the
-    /// cell is not in, and its source holds nothing for it: a mesh it alone shared goes, one
-    /// another cell shares stays, with that cell's own.
-    #[test]
-    fn a_cell_that_fails_part_way_strands_nothing() {
-        let Some(gpu) = forge_gpu::Headless::for_test(forge_gpu::headless::shaders_of(env!(
-            "CARGO_MANIFEST_DIR"
-        ))) else {
-            return;
-        };
-        let mesh = forge_geom::MeshletMesh::build(&forge_geom::procedural::asteroid(
-            forge_core::Seed::new(7),
-            8,
-            1.0,
-            0.3,
-        ));
+    /// A dynamic scene of one mesh and a worker over it whose source is `source`.
+    fn scene_and_worker(
+        gpu: &forge_gpu::Headless,
+        source: FailsPartWay,
+    ) -> (
+        crate::MeshletScene,
+        Worker<forge_world::FlatGrid, FailsPartWay>,
+    ) {
+        let mesh = &source.mesh;
         let mut builder = crate::MeshletSceneBuilder::new();
-        let base = builder.add_mesh(&mesh);
+        let base = builder.add_mesh(mesh);
         builder.add_instance(base, glam::Mat4::IDENTITY);
         builder.set_material_rows(vec![crate::material::GpuMaterial::uv_test_row([0.0; 3])]);
         builder.set_ray_traced(false);
@@ -776,14 +810,9 @@ mod tests {
             .editor(&gpu.device, &gpu.shaders)
             .unwrap()
             .expect("a dynamic scene's editor");
-        let (good, bad) = (CellId::flat(4, 0, 0), CellId::flat(4, 1, 0));
-        let mut worker = Worker {
+        let worker = Worker {
             editor,
-            source: FailsPartWay {
-                mesh,
-                shared: SharedMeshes::default(),
-                fail: bad,
-            },
+            source,
             partition: forge_world::FlatGrid { root_size: 1024.0 },
             config: CellStreamConfig {
                 policy: StreamPolicy::default(),
@@ -794,6 +823,40 @@ mod tests {
             loads: VecDeque::new(),
             unloads: VecDeque::new(),
         };
+        (scene, worker)
+    }
+
+    fn test_mesh() -> forge_geom::MeshletMesh {
+        forge_geom::MeshletMesh::build(&forge_geom::procedural::asteroid(
+            forge_core::Seed::new(7),
+            8,
+            1.0,
+            0.3,
+        ))
+    }
+
+    /// A GPU test (`FORGE_GPU_TESTS=1`, #404): a cell that fails after adding two meshes and two
+    /// instances strands none of them. The edit that would have brought them takes them out, the
+    /// cell is not in, and its source holds nothing for it: a mesh it alone shared goes, one
+    /// another cell shares stays, with that cell's own.
+    #[test]
+    fn a_cell_that_fails_part_way_strands_nothing() {
+        let Some(gpu) = forge_gpu::Headless::for_test(forge_gpu::headless::shaders_of(env!(
+            "CARGO_MANIFEST_DIR"
+        ))) else {
+            return;
+        };
+        let (good, bad) = (CellId::flat(4, 0, 0), CellId::flat(4, 1, 0));
+        let (mut scene, mut worker) = scene_and_worker(
+            &gpu,
+            FailsPartWay {
+                mesh: test_mesh(),
+                shared: SharedMeshes::default(),
+                fail: bad,
+                refresh_fails: false,
+                refreshed: Vec::new(),
+            },
+        );
         // Alone: both its meshes and both its instances come and go by its edit, the mesh it
         // would have shared taken out by its source.
         worker.loads.push_back((bad, Detail::Full));
@@ -822,6 +885,56 @@ mod tests {
         assert_eq!(batch.edit.removed(), (2, 2));
         assert!(worker.live.is_empty() && worker.source.shared.is_empty());
         scene.apply(batch.edit).unwrap();
+        gpu.finish().expect("no validation error");
+    }
+
+    /// A GPU test (`FORGE_GPU_TESTS=1`, #413): a refresh that fails does not take its edit with
+    /// it. The cell loaded in that batch is in with its sets, and what the refresh added before
+    /// failing is published too, on its source's record. With no cell to bring, the failed
+    /// refresh's edit is still finished: nothing waits in the editor for a later one.
+    #[test]
+    fn a_refresh_that_fails_keeps_the_batchs_cells_and_their_sets() {
+        let Some(gpu) = forge_gpu::Headless::for_test(forge_gpu::headless::shaders_of(env!(
+            "CARGO_MANIFEST_DIR"
+        ))) else {
+            return;
+        };
+        let cell = CellId::flat(4, 0, 0);
+        let (mut scene, mut worker) = scene_and_worker(
+            &gpu,
+            FailsPartWay {
+                mesh: test_mesh(),
+                shared: SharedMeshes::default(),
+                fail: CellId::flat(4, 9, 9),
+                refresh_fails: true,
+                refreshed: Vec::new(),
+            },
+        );
+        worker.loads.push_back((cell, Detail::Full));
+        let batch = worker
+            .batch(Some(DVec3::ZERO))
+            .expect("a failed refresh is no error of the batch")
+            .expect("an edit");
+        assert_eq!(batch.loaded.len(), 1);
+        let (loaded, detail, sets) = &batch.loaded[0];
+        assert_eq!((*loaded, *detail, sets.key), (cell, Detail::Full, SETS_KEY));
+        assert_eq!(batch.pieces, 0);
+        // The cell's two meshes and the one the refresh added before it failed.
+        assert_eq!(batch.edit.meshes_added(), 3);
+        assert_eq!(worker.source.refreshed.len(), 1);
+        assert!(worker.live.contains_key(&cell));
+        scene.apply(batch.edit).unwrap();
+        // No cell to bring: the refresh's edit all the same, with the mesh it added.
+        let batch = worker
+            .batch(Some(DVec3::ZERO))
+            .expect("no error")
+            .expect("an edit");
+        assert!(batch.loaded.is_empty() && batch.unloaded.is_empty());
+        assert_eq!(batch.edit.meshes_added(), 1);
+        scene.apply(batch.edit).unwrap();
+        // A refresh that works and changes nothing makes no edit, as before.
+        worker.source.refresh_fails = false;
+        assert!(worker.batch(Some(DVec3::ZERO)).unwrap().is_none());
         gpu.finish().expect("no validation error");
     }
 }
