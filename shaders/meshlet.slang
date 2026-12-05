@@ -271,6 +271,10 @@ static const uint OPTION_RING_MOVERS = 1u << 17;
 // With OPTION_RING: a ring past the scene's far shadows, whose casters are the far shadow rays' world.
 static const uint OPTION_RING_FAR = 1u << 18;
 // With OPTION_RING: orthographic, the LOD by its texels; without, a lamp's perspective (the atlas).
+// How far the heights' light goes to the street cubes' colour (#420): at three quarters a house's
+// front in shade is within 5 % of a path's in every channel; whole, 9 % under its blue (a cube
+// sees the sunlit paving from the street, larger than the front does).
+static const float HEIGHT_COLOUR_SHARE = 0.75;
 static const uint OPTION_HEIGHT_COLOUR = 1u << 26; // the heights' light in the street cubes' colour where one stands (#420, `r.gi.heights_cube_colour`)
 static const uint OPTION_RING_HEIGHTS = 1u << 25; // a ring's draw that is the heights seen from above (D-108 step 6)
 static const uint OPTION_RING_ORTHO = 1u << 19;
@@ -5130,7 +5134,7 @@ float3 sun_light(Frame* f, float3 albedo, float3 n, float3 geometric, float spec
                 if (coloured && room.a < 1.0 && round.a > 0.0 && amount > 1e-5)
                 {
                     float3 tinted = round.rgb * (dot(irradiance, float3(0.2126, 0.7152, 0.0722)) / amount);
-                    irradiance = lerp(irradiance, tinted, round.a * (1.0 - room.a));
+                    irradiance = lerp(irradiance, tinted, HEIGHT_COLOUR_SHARE * round.a * (1.0 - room.a));
                 }
             }
         }

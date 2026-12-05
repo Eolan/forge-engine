@@ -3041,9 +3041,11 @@ landing 96 / 91 / 65 against 100 / 91 / 64).
 
 **The shade's colour (#420, 2026-12-05).** Outdoors the tier's shade was the sky's blue: a
 direction the buildings block brought a grey guess. The light from the heights keeps its amount
-and takes the street cubes' colour where one stands (`r.gi.heights_cube_colour`): the house's
-front in shade went from 46 % over a path's blue to 9 % under, and its metered frame from
-79 / 93 / 106 to 85 / 94 / 89 (traced 82 / 95 / 90).
+and goes three quarters of the way to the street cubes' colour where one stands
+(`r.gi.heights_cube_colour`): the house's front in shade went from 46 % over a path's blue to
+5 % over, and its metered frame from 79 / 93 / 106 to 83 / 94 / 94 (traced 82 / 95 / 90).
+
+![The house front without rays: on 2026-12-04, now, and traced](images/city-plan-village-front-no-rays.png)
 
 ## Next (#245–#247)
 
