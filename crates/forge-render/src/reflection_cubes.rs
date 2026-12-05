@@ -498,7 +498,21 @@ impl CubeSet {
 
     /// Where the camera has gone far enough from every street cube, one more where it stands: a
     /// place the camera stands in is one with a view, which a point on a grid need not be.
+    ///
+    /// Not from inside a room (#418). A cube made there sees the room's walls, and it stood for
+    /// the garden outside too (its volume reaches 40 m): the plants there took its dim light, and
+    /// a tree seen through a door or a window was a third of a path tracer's, grey-blue. The
+    /// room's own cube stands for the room; outside, the cubes made where the camera has walked
+    /// stay, and where there is none the open sky's light does.
     fn place_street_cube(&mut self, camera: Vec3) {
+        let in_a_room = self
+            .volumes
+            .iter()
+            .zip(&self.street)
+            .any(|(v, street)| !*street && v.distance(camera) <= 0.0);
+        if in_a_room {
+            return;
+        }
         let far_from_all = self
             .volumes
             .iter()
@@ -821,13 +835,19 @@ mod tests {
     fn the_table_carries_a_boxs_axis() {
         let mut c = CubeSet::new();
         c.set_volumes(vec![turned_room()]);
-        // From inside the room, with the street's cube made where the camera stands.
-        c.plan(Vec3::new(10.0, 1.0, 20.0), Vec3::Y, &[], 6, true);
+        // From the street by the room, with the street's cube made where the camera stands.
+        c.plan(Vec3::new(10.0, 1.0, 26.0), Vec3::Y, &[], 12, true);
         let set = c.table(0);
         assert_eq!(set.count, 2, "the room, and the street where it stands");
         let s = std::f32::consts::FRAC_1_SQRT_2;
-        // The room comes first (both hold the camera), the street's cube along the scene's axes.
-        let (room, street) = (set.cubes[0], set.cubes[1]);
+        // The room's box turned, the street's cube along the scene's axes.
+        let of_kind = |kind: u32| {
+            *set.cubes[..set.count as usize]
+                .iter()
+                .find(|c| c.tile[3] == kind)
+                .expect("a cube of each kind")
+        };
+        let (room, street) = (of_kind(1), of_kind(0));
         assert!((room.min[3] - s).abs() < 1e-5 && (room.max[3] - s).abs() < 1e-5);
         assert_eq!((street.min[3], street.max[3]), (1.0, 0.0));
     }
@@ -962,8 +982,8 @@ mod tests {
         }
         assert_eq!(
             finished,
-            2 * (1 + BOUNCE_ROUNDS as usize),
-            "the room, and the street where it stands"
+            1 + BOUNCE_ROUNDS as usize,
+            "the room alone: no street cube is made from inside it"
         );
     }
 
@@ -1229,6 +1249,23 @@ mod tests {
         assert_eq!(c.len(), 2, "far enough");
         c.plan(Vec3::new(80.0, 0.0, 0.0), Vec3::Y, &[], 6, false);
         assert_eq!(c.len(), 2, "none without the need");
+    }
+
+    #[test]
+    fn no_street_cube_is_made_from_inside_a_room() {
+        let mut c = CubeSet::new();
+        c.set_volumes(vec![room(0.0)]);
+        // In the room, and on its floor: the room's own cube stands for it.
+        c.plan(Vec3::new(1.0, 1.5, -2.0), Vec3::Y, &[], 6, true);
+        c.plan(Vec3::ZERO, Vec3::Y, &[], 6, true);
+        assert_eq!(c.len(), 1, "the room alone");
+        // Out of its door: the street's cube where the camera now stands.
+        c.plan(Vec3::new(5.0, 1.5, 0.0), Vec3::Y, &[], 6, true);
+        assert_eq!(c.len(), 2);
+        assert!(c.street[1]);
+        // Back inside, the cube made outside stays.
+        c.plan(Vec3::new(1.0, 1.5, 0.0), Vec3::Y, &[], 6, true);
+        assert_eq!(c.len(), 2);
     }
 
     #[test]

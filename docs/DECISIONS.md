@@ -13131,6 +13131,22 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 
 **Amended 2026-12-05: indoors, the tier without rays keeps the indoor exposure (#419).** The meter's test of the camera standing in a room read a list of rooms that was gathered only where the probes are set up, with ray queries. Without rays the camera never stood indoors and a room kept the day's exposure: on the village's landing the frame's sRGB mean was 42 / 38 / 21 against 100 / 91 / 64 traced, some 2.4 stops of darkness on top of the light's own. The rooms are gathered with rays or without them (`demos/city-blocks/src/lib.rs`). Metered means now, without rays against traced: the landing 96 / 91 / 65 against 100 / 91 / 64, the living room 98 / 96 / 74 against 98 / 94 / 66, the hall 98 / 91 / 65 against 101 / 92 / 60; the house's front outdoors did not move (79 / 93 / 106). With #415 to #418, the living room's metered frame went from 18 / 19 / 10 to this in two days.
 
+**Amended 2026-12-05: no street cube is made from inside a room (#418).** Without rays a tree seen through a door or a window was a third of a path tracer's, and grey-blue: the trees #418 was opened on, seen from the living room.
+
+- **The cause.** A street cube is made where the camera stands, once it is 32 m from every other. With the camera in a room that cube saw the room's walls, and its volume reaches 40 m: it stood for the garden outside too. A plant takes the street cubes' light where they stand (the entry of the same day, below), so the garden's plants took the light of the inside of the house.
+- **What changed.** `CubeSet::place_street_cube` makes none while the camera is inside a room's volume. The room's own cube stands for the room; outside, the cubes made where the camera has walked stay, and where there is none a plant takes the open sky's light.
+- **Results**, from the hall through the open front door (`--view=69.3,1.6,-168.7,146.8,0`, `--time-of-day 0.75`, cd/m² at one exposure, against `r.gi.reference 4`):
+
+| | Before | Now | The path |
+|---|---|---|---|
+| The tree through the door | 539 | 1 523 | 1 843 |
+| The living room's wall (`--view=70.3,1.4,-174.7,56,0`) | 302 | 345 | 437 |
+| The living room, the whole frame | 550 | 601 | 709 |
+| The hall, the whole frame (`--view=73.9,1.6,-175.8,146.8,-5`) | 283 | 299 | 434 |
+
+  The rooms gain because their cubes and their openings see the garden, which was dark. With the camera outdoors nothing moves (0 pixels in the garden and on a house's front), nor with rays (0 pixels in the living room: street cubes are made without probes only).
+- **Limits.** Seen from a room the camera has not left, the tree has the sky's colour and not the lawn's under it: its blue over its red is 1.05 against the path's 0.77, since no street cube stands by it. The living room's wall is no warmer for it (red over blue 1.32, it was 1.39, the path's 1.65). The wall beside the front door is still a third of the path's (644 against 1 852, #417).
+
 **Amended 2026-12-05: a crown is marched as half open, and the village gives its own reflectance (#418).** Built on the owner's word of that morning (to go on alone and follow the recommendations). `r.gi.heights_crowns 0` with `r.gi.heights_reflectance 0.15` gives the frame before, to the pixel.
 
 - **What was wrong.** A plant stands in no column of the heights (the entry below), so nothing stood between the lawn under a tree and the sky. Against a path tracer the lawn in a tree's shade was 70 % over at noon, and 3.5 times under the sky alone (the sun at the horizon).

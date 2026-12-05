@@ -3042,6 +3042,16 @@ the trees'). `r.gi.heights_crowns 0` takes it off.
 
 ![The garden at noon without rays: before, now, and the path-traced reference](images/city-plan-village-garden-noon-no-rays.png)
 
+**Trees seen from indoors (#418, 2026-12-05).** A tree seen through a door or a window was a
+third of a path's and grey-blue. A street cube was made where the camera stood, in a room too,
+and that cube, which saw the room's walls, lit the plants outside. None is made from inside a
+room now. From the hall through the front door (`--view=69.3,1.6,-168.7,146.8,0`) the tree went
+from 539 to 1 523 cd/m² (the path's 1 843), the living room's wall from 302 to 345 (437), since
+a room's light comes from what its openings see. The tree keeps the sky's colour there until
+the camera has been outside.
+
+![A tree through the front door without rays: before, now, and the path-traced reference](images/city-plan-village-door-tree-no-rays.png)
+
 **The exposure indoors (#419, 2026-12-05).** Without rays the meter never took the camera for
 indoors (its list of rooms was gathered with the probes), so a room kept the day's exposure:
 2.4 stops of darkness on the screen on top of the light's own. With the rooms gathered either
