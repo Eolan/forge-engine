@@ -4176,6 +4176,7 @@ impl Demo for Gallery {
                     camera_in_scene + drift,
                     self.taa.frame_index() % cycle,
                     targets.movers,
+                    cloud_shadow,
                 ))
             }
             _ => {
@@ -4667,6 +4668,7 @@ impl Demo for Gallery {
                 previous_from_current: taa_frame.previous_from_current,
                 frame: (self.taa.frame_index() % 64) as u32,
                 reset: taa_frame.reset,
+                camera: camera_in_scene,
             },
         );
         self.renderer.capture_reflection_cubes(

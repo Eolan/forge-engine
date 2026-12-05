@@ -13144,7 +13144,26 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 - **The hall and the living room are the path's in amount** (4 % over, 1 % under), where #417 had the hall 0.65 stop under. The path's hall is brighter under the clouds than without them, with a weaker sun on its floor: that is the fault.
 - **What is left indoors:** the walls beside the front door (0.59 and 0.81 of the path's, #417), and the living room's red (its wall has the path's green and blue and 12 % less red: the furniture's wood, which the room's cube leaves out, #418).
 - **Outdoors** the fault weighs less: the bare lawn of #421 is 8 % under the path without clouds and 17 % under them. The reflectance fitted for the village (0.3) holds without clouds.
-- **Not fixed:** it is in the traced tiers (the probes light their hits by the same function), and a fix moves their accepted captures. #422 has it; until then the path is read with `--clouds 0`.
+- **Fixed the same day** (the owner's go, 2026-12-05: "Yes, fix #422", knowing it moves the traced tier's accepted captures), in three places that lit what they met by a sun the clouds do not shade:
+  - **the resolve's rays**: the path reference and the mirror rays (`hit_sunlight`, `hit_radiance_skipping`);
+  - **the probes' rays** (`probe_trace_main`, whose pass now reads the clouds' shadow map: `Probes::update` takes it);
+  - **the march of the heights without rays** (`hit_light` and `crown_light` in `height_light.slang`), which had the same fault: with the reference put right, the garden's wall read 36 % over it.
+
+  An entry says which map it has (`clouds_of`): every entry has its own push block, and the code that shades a hit is shared. The village under its default clouds, `--time-of-day 0.75`, cd/m² at one exposure, before and now:
+
+| | The path | The probes | Without rays |
+|---|---|---|---|
+| The hall, the whole frame | 434, 317 | not taken, 364 | 299, 294 |
+| The living room, the whole frame | 709, 560 | 847, 667 | 601, 594 |
+| The living room's wall | 437, 317 | 751, 550 | 345, 340 |
+| The garden: the lawn under the crown | 1 120, 810 | 1 360, 986 | 947, 685 |
+| The garden: the house wall in shade | 3 511, 2 342 | 3 872, 2 598 | 3 174, 2 156 |
+| The garden: the lawn in the sun | 3 347, 2 877 | 3 268, 2 900 | 2 844, 2 570 |
+
+  - **The three now agree under the clouds as without them.** The path's hall is 317 where it was 434, and the tier without rays 294. In the garden the tier without rays is 8 to 15 % under the path, as it is with `--clouds 0`; the probes are 1 to 22 % over.
+  - **With `--clouds 0` nothing moves** (0 pixels without rays in the living room).
+  - **The traced tier's picture changes under clouds**: its shade and its rooms lose the bounce of a sun the clouds were shading (the living room 21 % darker here). Its accepted captures on the main machine are meant to change and are to be accepted there (`tools/verify.sh --accept`), or the night fails on them.
+  - **Not done:** D-088's traced bounce and the cache's rays (`diffuse_trace_main`, the surface cache, SHaRC) share `hit_sunlight` but their passes do not read the clouds' map yet: they need NRD, which this machine lacks. A metal's glint at a mirror ray's hit keeps the clear sun. A plant's own leaves, which take the open sky's amount, read 25 to 40 % over the path.
 
 **Amended 2026-12-05: no street cube is made from inside a room (#418).** Without rays a tree seen through a door or a window was a third of a path tracer's, and grey-blue: the trees #418 was opened on, seen from the living room.
 

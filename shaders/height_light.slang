@@ -25,6 +25,7 @@ struct Gather
     float4 offset;                  // xyz: from this view's camera to the one the heights and the rings were drawn for
     float4 sun_dir;                 // xyz: towards the key light; w: how far a direction is marched, metres
     float4 sun_color;               // rgb: the key light's; w: what a blocked direction's face reflects
+    float4 cloud_frame;             // the clouds' shadow map (#145, #422): its first corner less the heights' camera (x, z), 1 / the metres it spans, that camera's height in the scene
     HeightSet* heights;
     RingSet* rings;                 // or null: the sun unshadowed
     float4* sky;                    // the sky's irradiance and its table (`sh.slang`, `skyview.slang`)
@@ -50,6 +51,8 @@ struct Push
     uint height;
     uint last_count_image; // sampled: how many frames the last frame's light holds (r)
     uint count_image;      // storage (rg16f): this frame's
+    uint cloud_shadow;     // sampled (r32f): the sun's share through the clouds over the ground, or 0xFFFFFFFF: none
+    uint pad;
 };
 
 [[vk::push_constant]]
@@ -110,12 +113,29 @@ float3 sky_towards(float4* sky, float3 d)
     return sky_light_on_surfaces(sky, sky_view_luminance(uint(up_table.w + 0.5), up_table.xyz, sky[SH_COEFFICIENTS + 1].xyz, d) * PI);
 }
 
+// The sun's share through the clouds at `at` (relative to the heights' camera), as the resolve
+// reads it for a pixel (`cloud_light` in meshlet.slang): the map holds it for the ground, so a
+// point up reads it along the sun's foot. What a direction meets is lit by the sun under the
+// clouds (#422): lit by the clear one, the shade kept a full sun's bounce where the direct light
+// had fallen.
+float cloud_light(Gather* g, float3 at)
+{
+    if (push.cloud_shadow == 0xFFFFFFFFu)
+        return 1.0;
+    float3 sun = g[0].sun_dir.xyz;
+    float2 ground = at.xz - sun.xz * ((at.y + g[0].cloud_frame.w) / max(sun.y, 0.05));
+    float2 uv = (ground - g[0].cloud_frame.xy) * g[0].cloud_frame.z;
+    if (any(uv < 0.0) || any(uv > 1.0))
+        return 1.0;
+    return g_sampled_images_r[NonUniformResourceIndex(push.cloud_shadow)].SampleLevel(g_samplers[SAMPLER_LINEAR_CLAMP], uv, 0.0);
+}
+
 // What a blocked direction met sends back, lit once: its sun from the rings at that point, the
 // open sky's light on its face, the reflectance a guess.
 float3 hit_light(Gather* g, HeightHit hit, float turn)
 {
     float ndl = saturate(dot(hit.n, g[0].sun_dir.xyz));
-    float lit = ndl > 0.0 ? ring_sun_taps(g[0].rings, hit.at, turn, 1u) : 0.0;
+    float lit = ndl > 0.0 ? ring_sun_taps(g[0].rings, hit.at, turn, 1u) * cloud_light(g, hit.at) : 0.0;
     return g[0].sun_color.w * (g[0].sun_color.rgb * (ndl * lit) + sh_irradiance(g[0].sky, hit.n));
 }
 
@@ -134,7 +154,7 @@ static const float CROWN_SKY_SHARE = 0.35;
 float3 crown_light(Gather* g, HeightHit hit, float turn)
 {
     float through = g[0].heights[0].crown_through;
-    float lit = g[0].sun_dir.y > 0.0 ? ring_sun_taps(g[0].rings, hit.crown + float3(0.0, CROWN_TOP_CLEAR, 0.0), turn, 1u) : 0.0;
+    float lit = g[0].sun_dir.y > 0.0 ? ring_sun_taps(g[0].rings, hit.crown + float3(0.0, CROWN_TOP_CLEAR, 0.0), turn, 1u) * cloud_light(g, hit.crown) : 0.0;
     return through * (g[0].sun_color.rgb * lit + CROWN_SKY_SHARE * sh_irradiance(g[0].sky, float3(0.0, 1.0, 0.0)));
 }
 

@@ -8111,6 +8111,8 @@ impl MeshletRenderer {
                         sun_dir: self.sun_dir,
                         sun_color: self.sun_color,
                         offset: draw.center - camera,
+                        clouds: ambient.clouds,
+                        camera,
                     },
                     self.height_settings,
                 )
@@ -8564,6 +8566,8 @@ impl MeshletRenderer {
             sun_dir: self.sun_dir,
             sun_color: self.sun_color,
             offset: Vec3::ZERO,
+            clouds: ambient.clouds,
+            camera: view.camera,
         };
         self.height_light_frame.set(Some(gpu.light.draw(
             graph,

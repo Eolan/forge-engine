@@ -7334,18 +7334,30 @@ struct ReflectionHistory
 [[vk::push_constant]]
 ResolvePush resolve_push;
 
+// The clouds' shadow map as this entry has it (#145), which an entry says once (`clouds_of`): the
+// resolve's from its push, the probes' rays' from theirs. None in an entry that has not said:
+// every entry has its own push block, and what a ray meets is shaded by code they share (#422).
+static uint g_cloud_shadow = 0xFFFFFFFFu;
+static float4 g_cloud_frame = float4(0.0);
+
+void clouds_of(uint shadow, float4 frame)
+{
+    g_cloud_shadow = shadow;
+    g_cloud_frame = frame;
+}
+
 // The sun's share through the clouds (#145) at `world` (the scene's frame): the shadow map holds
 // it for the ground, so a point `y` up reads it `y / sun.y` along the sun's foot. 1 without
 // clouds, or off the map.
 float cloud_light(float3 world, float3 sun)
 {
-    if (resolve_push.cloud_shadow == 0xFFFFFFFFu)
+    if (g_cloud_shadow == 0xFFFFFFFFu)
         return 1.0;
     float2 ground = world.xz - sun.xz * (world.y / max(sun.y, 0.05));
-    float2 uv = (ground - resolve_push.cloud_frame.xy) * resolve_push.cloud_frame.z;
+    float2 uv = (ground - g_cloud_frame.xy) * g_cloud_frame.z;
     if (any(uv < 0.0) || any(uv > 1.0))
         return 1.0;
-    return sample_depth_level(resolve_push.cloud_shadow, SAMPLER_LINEAR_CLAMP, uv, 0.0);
+    return sample_depth_level(g_cloud_shadow, SAMPLER_LINEAR_CLAMP, uv, 0.0);
 }
 
 // The standard class shades in the full-screen pass that classifies (`resolve_standard_main`),
@@ -8183,8 +8195,11 @@ float3 hit_sunlight(Frame* f, RayHit hit)
     float3 sun = normalize(f[0].sun_dir);
     float ndl = max(dot(hit.n, sun), 0.0);
     float3 shadow = float3(0.0);
+    // Under the clouds as the pixels are (#422): a hit lit by a sun the clouds do not shade sent
+    // back the bounce of a full sun where the direct light had fallen, and a hall lit by the
+    // sun's patch on its floor was brighter under the clouds than without them.
     if (ndl > 0.0 && sun_shadow(f, hit.position, hit.n, float2(0.0), hit.shadow_start) > 0.0)
-        shadow = jelly_transmittance(f, sun_ray(f, hit.position, hit.n, float2(0.0), hit.shadow_start));
+        shadow = jelly_transmittance(f, sun_ray(f, hit.position, hit.n, float2(0.0), hit.shadow_start)) * cloud_light(hit.position, sun);
     return hit.albedo * max(dot(hit.lit_n, sun), 0.0) * shadow * f[0].sun_color.rgb + hit.emissive; // the bumps' share in the albedo
 }
 
@@ -8730,7 +8745,7 @@ float3 hit_radiance_skipping(Frame* f, float4* sky, ProbeField* probes, RayHit h
         ray.Direction = sun;
         ray.TMin = 0.0;
         ray.TMax = 50000.0;
-        lit = ray_blocked_except(f, ray, skip) ? 0.0 : 1.0;
+        lit = ray_blocked_except(f, ray, skip) ? 0.0 : cloud_light(hit.position, sun);
     }
     float3 ambient = sh_irradiance(sky, hit.n);
     if (probes != nullptr)
@@ -9292,6 +9307,7 @@ float4 height_light_at(uint2 images, uint2 pixel, float z)
 uint shade_pixel<let SHADOWS : int>(uint class_index, uint2 pixel, uint vis)
 {
     Frame* f = resolve_push.frame;
+    clouds_of(resolve_push.cloud_shadow, resolve_push.cloud_frame);
     PixelShading p = pixel_shading(f, class_index, pixel, vis, float2(float(resolve_push.width), float(resolve_push.height)));
     if (p.other_class)
         return p.mat.class_index | (wants_mirror_ray<SHADOWS>(f, p.mat) ? REFLECT_BIT : 0u);
@@ -9868,6 +9884,7 @@ void reflections_of<let SCREEN : int>(uint3 group, uint3 thread)
         return;
     }
     Frame* f = resolve_push.frame;
+    clouds_of(resolve_push.cloud_shadow, resolve_push.cloud_frame);
     uint slot = vis >> VISIBILITY_TRIANGLE_BITS;
     uint tri = vis & ((1u << VISIBILITY_TRIANGLE_BITS) - 1u);
     uint2 record = f[0].visible[slot];
@@ -11521,7 +11538,10 @@ struct ProbeTracePush
     uint probe_count; // probes of every cascade
     uint first_update; // 1 on the first update after a reset (`Probes::update`)
     uint movers;       // 1: the rays meet the movers (`ProbeParams::movers`, #299)
-    uint pad;
+    uint cloud_shadow; // the clouds' shadow map's sampled index (#145, #422), or 0xFFFFFFFF: none
+    uint pad0;
+    uint pad1;
+    float4 cloud_frame; // its first corner (world x, z), 1 / the metres it spans
 };
 
 [[vk::push_constant]]
@@ -11533,6 +11553,7 @@ void probe_trace_main(uint3 group : SV_GroupID, uint thread : SV_GroupThreadID)
 {
     g_trace_movers = probe_push.movers != 0u;
     g_ray_mask = RAY_PROBE;
+    clouds_of(probe_push.cloud_shadow, probe_push.cloud_frame);
     ProbeField* field = probe_push.field;
     uint probe = group.z * 65535u + group.y;
     uint ray = group.x * PROBE_TRACE_GROUP + thread;
@@ -11589,7 +11610,7 @@ void probe_trace_main(uint3 group : SV_GroupID, uint thread : SV_GroupThreadID)
             uint baked_region = field[0].region_count > 0u ? field[0].probe_region[probe] : REGION_NONE;
             float3 sun = normalize(f[0].sun_dir);
             float open = baked_sun_visibility(b.sun, sun);
-            lit = hit.albedo * max(dot(hit.lit_n, sun), 0.0) * open * f[0].sun_color.rgb + hit.emissive;
+            lit = hit.albedo * max(dot(hit.lit_n, sun), 0.0) * open * cloud_light(hit.position, sun) * f[0].sun_color.rgb + hit.emissive;
             if (probe_push.first_update == 0)
             {
                 float3 ambient = probe_irradiance_hit(field, hit.position, hit.n, -direction, sh_irradiance(sky, hit.n), baked_region == REGION_OUTSIDE);

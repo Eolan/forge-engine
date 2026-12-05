@@ -35,7 +35,7 @@ const FACE_DIRECTIONS: u32 = 32;
 /// 5060 Laptop GPU at 1600 x 900).
 const CAMERA_SPACING: u32 = 2;
 /// A view's block in a frame slot's buffer, bytes.
-const BLOCK_STRIDE: u64 = 256;
+const BLOCK_STRIDE: u64 = 512;
 
 /// Mirrors `Gather` in `height_light.slang`.
 #[repr(C)]
@@ -47,6 +47,7 @@ struct GpuGather {
     offset: [f32; 4],
     sun_dir: [f32; 4],
     sun_color: [f32; 4],
+    cloud_frame: [f32; 4],
     heights: u64,
     rings: u64,
     sky: u64,
@@ -76,6 +77,8 @@ struct Push {
     height: u32,
     last_count_image: u32,
     count_image: u32,
+    cloud_shadow: u32,
+    pad: u32,
 }
 
 /// The heights seen from above as a pass reads them (`heights.slang`): the levels' `HeightSet`
@@ -101,6 +104,8 @@ pub struct HeightLightView {
     pub frame: u32,
     /// There is no history to read.
     pub reset: bool,
+    /// Where the camera stands in the scene's frame (the clouds' shadow, #422).
+    pub camera: Vec3,
 }
 
 /// What a view's passes read besides its depth.
@@ -118,6 +123,12 @@ pub struct HeightLightScene {
     pub sun_color: Vec3,
     /// From the view's camera to the one the heights and the rings were drawn for.
     pub offset: Vec3,
+    /// The clouds' shadow on the sun's light ([`crate::Clouds::shadow`]): what a direction meets
+    /// is lit by the sun under it, as the pixels are (#422). `None`: none.
+    pub clouds: Option<crate::CloudShadow>,
+    /// Where the camera the heights and the rings were drawn for stands, in the scene's frame:
+    /// the clouds' shadow map is laid over the scene's ground.
+    pub camera: Vec3,
 }
 
 /// The settings (`r.gi.heights_*`).
@@ -351,6 +362,16 @@ impl HeightLight {
                 .sun_color
                 .extend(settings.reflectance.clamp(0.0, 1.0))
                 .to_array(),
+            // The map's corner from the heights' camera, and that camera's height: the marches'
+            // points are relative to it.
+            cloud_frame: scene.clouds.map_or([0.0; 4], |c| {
+                [
+                    c.frame[0] - scene.camera.x,
+                    c.frame[1] - scene.camera.z,
+                    c.frame[2],
+                    scene.camera.y,
+                ]
+            }),
             heights: scene.heights.set,
             rings: SunRings::address(scene.rings),
             sky: scene.sky.address,
@@ -403,7 +424,10 @@ impl HeightLight {
             height: size.height,
             last_count_image: 0,
             count_image: 0,
+            cloud_shadow: u32::MAX,
+            pad: 0,
         };
+        let clouds = scene.clouds;
         let (z_pass, trace) = (&self.z, &self.trace);
         graph
             .pass("gi/height depth")
@@ -428,7 +452,13 @@ impl HeightLight {
             .image(raw, ImageAccess::StorageWrite(compute))
             .buffer(scene.sky.buffer, BufferAccess::ShaderRead(compute))
             .image(scene.sky.table, ImageAccess::Sampled(compute));
-        for layer in scene.heights.layers.into_iter().chain(scene.heights.crowns) {
+        for layer in scene
+            .heights
+            .layers
+            .into_iter()
+            .chain(scene.heights.crowns)
+            .chain(clouds.map(|c| c.image))
+        {
             builder = builder.image(layer, ImageAccess::Sampled(compute));
         }
         SunRings::declare(scene.rings, builder, compute).run(move |resources, commands| {
@@ -438,6 +468,7 @@ impl HeightLight {
                 &Push {
                     z_image: resources.sampled(z).0,
                     output_image: resources.storage(raw, 0).0,
+                    cloud_shadow: clouds.map_or(u32::MAX, |c| resources.sampled(c.image).0),
                     ..base
                 },
             );
@@ -479,6 +510,8 @@ impl HeightLight {
                         height: size.height,
                         last_count_image: 0,
                         count_image: 0,
+                        cloud_shadow: u32::MAX,
+                        pad: 0,
                     },
                 );
                 commands.dispatch(size.width.div_ceil(8), size.height.div_ceil(8), 1);
@@ -577,6 +610,8 @@ impl HeightLight {
                         height: size.height,
                         last_count_image: resources.sampled(last_count).0,
                         count_image: resources.storage(count, 0).0,
+                        cloud_shadow: u32::MAX,
+                        pad: 0,
                     },
                 );
                 commands.dispatch(size.width.div_ceil(8), size.height.div_ceil(8), 1);

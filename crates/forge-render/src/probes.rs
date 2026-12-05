@@ -289,7 +289,11 @@ struct TracePush {
     first_update: u32,
     /// 1: the rays meet the movers ([`ProbeParams::movers`]).
     movers: u32,
-    pad: u32,
+    /// The clouds' shadow map's sampled index (#145, #422), or `u32::MAX`: none.
+    cloud_shadow: u32,
+    pad: [u32; 2],
+    /// Its first corner (world x, z), 1 / the metres it spans.
+    cloud_frame: [f32; 4],
 }
 
 /// Mirrors `FarPush` in `probe_update.slang` (#356).
@@ -1200,7 +1204,9 @@ impl Probes {
     /// each of the cycle's rotations.
     ///
     /// `movers` are the frame's movers ([`crate::DrawTargets::movers`], #79): the rays meet
-    /// them in their own acceleration structure.
+    /// them in their own acceleration structure. `clouds` is the clouds' shadow on the sun's
+    /// light ([`crate::Clouds::shadow`]): what a ray meets is lit by the sun under it, as the
+    /// pixels are (#422).
     #[allow(clippy::too_many_arguments)]
     pub fn update<'f>(
         &'f mut self,
@@ -1211,6 +1217,7 @@ impl Probes {
         camera: Vec3,
         noise_frame: u64,
         movers: Option<MoversFrame>,
+        clouds: Option<crate::CloudShadow>,
     ) -> ProbeLight {
         let p = self.params;
         let mut cascades = [GpuCascade::zeroed(); MAX_CASCADES];
@@ -1512,7 +1519,11 @@ impl Probes {
                     None => b,
                 })
                 .with(|b| MoversFrame::declare(movers, b, compute, true))
-                .run(move |_, commands| {
+                .with(|b| match clouds {
+                    Some(c) => b.image(c.image, ImageAccess::Sampled(compute)),
+                    None => b,
+                })
+                .run(move |resources, commands| {
                     commands.bind_pipeline(trace);
                     commands.push_constants(
                         trace,
@@ -1523,7 +1534,9 @@ impl Probes {
                             probe_count: count,
                             first_update: u32::from(first_round),
                             movers: u32::from(movers.is_some()),
-                            pad: 0,
+                            cloud_shadow: clouds.map_or(u32::MAX, |c| resources.sampled(c.image).0),
+                            pad: [0; 2],
+                            cloud_frame: clouds.map_or([0.0; 4], |c| c.frame),
                         },
                     );
                     commands.dispatch(p.rays.div_ceil(TRACE_GROUP), spread[0], spread[1]);
