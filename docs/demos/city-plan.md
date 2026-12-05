@@ -3030,6 +3030,15 @@ the tree's shade from 510 to 1 345 (1 120: a little over now).
 
 ![The garden without rays: before, now, and the path-traced reference](images/city-plan-village-garden-no-rays.png)
 
+**The exposure indoors (#419, 2026-12-05).** Without rays the meter never took the camera for
+indoors (its list of rooms was gathered with the probes), so a room kept the day's exposure:
+2.4 stops of darkness on the screen on top of the light's own. With the rooms gathered either
+way, the map check's inside views read as the traced tier's on the screen (metered sRGB means:
+the room 98 / 96 / 74 against 98 / 94 / 66, the hall 98 / 91 / 65 against 101 / 92 / 60, the
+landing 96 / 91 / 65 against 100 / 91 / 64).
+
+![The living room as the screen shows it: without rays on 2026-12-04, without rays now, and traced](images/city-plan-village-room-metered.png)
+
 ## Next (#245–#247)
 
 - Squares at the radial districts' centres; the landmarks' sightlines.

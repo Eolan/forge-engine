@@ -1806,35 +1806,40 @@ impl Gallery {
             }));
             volumes
         };
+        // The scene's rooms (D-068), from the world frame to the scene's: the probes' regions, and
+        // with rays or without them the exposure's test of the camera standing indoors. Taken
+        // with the probes alone, the tier without rays kept the day's exposure inside a house,
+        // 2.4 stops under the traced tier's on a landing.
+        let volumes: Vec<forge_render::RegionVolume> = running
+            .as_ref()
+            .filter(|_| !args.no_regions)
+            .map_or_else(Vec::new, |running| {
+                let origin = scene.origin();
+                let to_scene = |x: f32, y: f32, z: f32| {
+                    forge_render::CellPos::from_f64(glam::DVec3::new(
+                        f64::from(x),
+                        f64::from(y),
+                        f64::from(z),
+                    ))
+                    .relative_to(origin)
+                };
+                running
+                    .probe_regions()
+                    .into_iter()
+                    .map(|v| forge_render::RegionVolume {
+                        corners: v.corners.map(|c| {
+                            let p = to_scene(c.x, 0.0, c.y);
+                            glam::Vec2::new(p.x, p.z)
+                        }),
+                        floor: to_scene(0.0, v.floor, 0.0).y,
+                        ceiling: to_scene(0.0, v.ceiling, 0.0).y,
+                        ..v
+                    })
+                    .collect()
+            });
+        exposure_rooms.clone_from(&volumes);
         let mut probes = if ctx.device.features().ray_query && scene.rays().is_some() {
-            // The scene's rooms (D-068), from the world frame to the scene's.
             let scene_regions = running.as_ref().filter(|_| !args.no_regions);
-            let volumes: Vec<forge_render::RegionVolume> =
-                scene_regions.map_or_else(Vec::new, |running| {
-                    let origin = scene.origin();
-                    let to_scene = |x: f32, y: f32, z: f32| {
-                        forge_render::CellPos::from_f64(glam::DVec3::new(
-                            f64::from(x),
-                            f64::from(y),
-                            f64::from(z),
-                        ))
-                        .relative_to(origin)
-                    };
-                    running
-                        .probe_regions()
-                        .into_iter()
-                        .map(|v| forge_render::RegionVolume {
-                            corners: v.corners.map(|c| {
-                                let p = to_scene(c.x, 0.0, c.y);
-                                glam::Vec2::new(p.x, p.z)
-                            }),
-                            floor: to_scene(0.0, v.floor, 0.0).y,
-                            ceiling: to_scene(0.0, v.ceiling, 0.0).y,
-                            ..v
-                        })
-                        .collect()
-                });
-            exposure_rooms.clone_from(&volumes);
             // Rooms lit by probe grids of their own (D-078) wherever the scene gives rooms, or says it
             // will (its look's `probe_room_grids`: a scene that streams its rooms in, #338, gives none
             // at the start).
