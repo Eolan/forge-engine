@@ -5118,8 +5118,14 @@ float3 sun_light(Frame* f, float3 albedo, float3 n, float3 geometric, float spec
                 // over it only where the scene asks (OPTION_HEIGHT_STREETS).
                 // One look through the cubes for both: the rooms' light, and all the cubes' where
                 // the street cubes' colour is wanted (below).
-                bool streets = !gathered || (f[0].options & OPTION_HEIGHT_STREETS) != 0u;
-                bool coloured = !streets && (f[0].options & OPTION_HEIGHT_COLOUR) != 0u;
+                // A plant, which stands in no column of the heights, keeps the open sky's amount
+                // and takes the street cubes' colour as the rest does (#418). Their light whole
+                // was one point's view: by a shaded wall it dimmed the trees round it, and what a
+                // room's openings see of them.
+                bool colour_on = (f[0].options & OPTION_HEIGHT_COLOUR) != 0u;
+                bool plant = (f[0].options & OPTION_HEIGHT_LIGHT) != 0u && !g_in_heights;
+                bool streets = (!gathered && !(plant && colour_on)) || (f[0].options & OPTION_HEIGHT_STREETS) != 0u;
+                bool coloured = !streets && colour_on;
                 float4 rooms;
                 float4 round = cube_ambient_both(f[0].reflection_cubes, world, n, n, (f[0].options & OPTION_CUBE_FACE) != 0u, !streets && !coloured, rooms);
                 float4 room = streets ? round : rooms;

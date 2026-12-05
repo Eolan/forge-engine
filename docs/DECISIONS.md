@@ -13134,7 +13134,7 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 **Amended 2026-12-05: no street cube is made from inside a room (#418).** Without rays a tree seen through a door or a window was a third of a path tracer's, and grey-blue: the trees #418 was opened on, seen from the living room.
 
 - **The cause.** A street cube is made where the camera stands, once it is 32 m from every other. With the camera in a room that cube saw the room's walls, and its volume reaches 40 m: it stood for the garden outside too. A plant takes the street cubes' light where they stand (the entry of the same day, below), so the garden's plants took the light of the inside of the house.
-- **What changed.** `CubeSet::place_street_cube` makes none while the camera is inside a room's volume. The room's own cube stands for the room; outside, the cubes made where the camera has walked stay, and where there is none a plant takes the open sky's light.
+- **What changed, first.** `CubeSet::place_street_cube` made none while the camera is inside a room's volume (the table below is this state; what was kept follows it). The room's own cube stands for the room; outside, the cubes made where the camera has walked stay, and where there is none a plant takes the open sky's light.
 - **Results**, from the hall through the open front door (`--view=69.3,1.6,-168.7,146.8,0`, `--time-of-day 0.75`, cd/m² at one exposure, against `r.gi.reference 4`):
 
 | | Before | Now | The path |
@@ -13145,7 +13145,17 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 | The hall, the whole frame (`--view=73.9,1.6,-175.8,146.8,-5`) | 283 | 299 | 434 |
 
   The rooms gain because their cubes and their openings see the garden, which was dark. With the camera outdoors nothing moves (0 pixels in the garden and on a house's front), nor with rays (0 pixels in the living room: street cubes are made without probes only).
-- **Limits.** Seen from a room the camera has not left, the tree has the sky's colour and not the lawn's under it: its blue over its red is 1.05 against the path's 0.77, since no street cube stands by it. The living room's wall is no warmer for it (red over blue 1.32, it was 1.39, the path's 1.65). The wall beside the front door is still a third of the path's (644 against 1 852, #417).
+- **Then, the same day: the cube outside the opening, and a plant's light by amount and by colour.** With no cube by it the tree had the sky's colour and not the lawn's under it (its blue over its red 1.05 against the path's 0.77).
+  - **From inside a room the street's cube is made 1.5 m outside the room's largest opening that leads outdoors** (`CubeVolume::way_out`), by the door or under the window: it holds what the room looks out on. A room with no way out has none, nor one whose opening gives on another room's volume.
+  - **A plant keeps the open sky's amount and takes the street cubes' colour**, three quarters of the way, as the rest of the scene does since #420. It took their light whole: one point's view, which by a shaded wall dimmed the trees round it and what a room's openings see of them (the living room's wall fell back from 345 to 310 cd/m² with the cube outside its window).
+
+| | A cube made in the room | None | Outside the opening, its light whole | Outside, its colour alone (kept) | The path |
+|---|---|---|---|---|---|
+| The tree through the door, and its blue over its red | 539, 1.15 | 1 523, 1.05 | 1 660, 0.80 | 1 530, 0.87 | 1 843, 0.77 |
+| The living room's wall | 302 | 345 | 310 | 345 | 437 |
+
+  With the camera outdoors the garden moves a little, its plants alone: a crown from under 1 177 cd/m² at 0.75 (it was 1 196; the path's 1 299) and 1 464 at noon (1 371; 1 146), the shrubs 689 (723; 679) and 1 473 (1 503; 1 422).
+- **Limits.** The living room's wall is no warmer for it (red over blue 1.35, it was 1.39, the path's 1.65): its colour is not the trees'. A crown from under at noon is 28 % over the path. The wall beside the front door is still a third of the path's (#417).
 
 **Amended 2026-12-05: a crown is marched as half open, and the village gives its own reflectance (#418).** Built on the owner's word of that morning (to go on alone and follow the recommendations). `r.gi.heights_crowns 0` with `r.gi.heights_reflectance 0.15` gives the frame before, to the pixel.
 

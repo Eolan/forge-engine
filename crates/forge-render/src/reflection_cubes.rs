@@ -72,6 +72,9 @@ const STREET_SPACING: f32 = 32.0;
 /// A street cube's volume round its point, metres: what it stands for. Its light fades to the open
 /// sky's over its outer 8 m (`cube_pick`), so no line shows where it ends.
 const STREET_HALF: Vec3 = Vec3::new(40.0, 40.0, 40.0);
+/// How far outside a room's opening the street's cube is made for a camera in that room, metres:
+/// clear of the wall, by the door or under the window.
+const STREET_OUTSIDE: f32 = 1.5;
 /// The most street cubes kept: of the atlas's tiles, the others are the rooms'.
 const MOST_STREET_CUBES: usize = 40;
 /// The sun's turn past which a cube is drawn again, as the cosine of the angle.
@@ -315,6 +318,16 @@ impl CubeVolume {
         })
     }
 
+    /// A point just outside the room's largest opening that leads outdoors, at the opening's
+    /// height: where the street's cube is made for a camera in the room. None for a room with no
+    /// such opening.
+    fn way_out(&self) -> Option<Vec3> {
+        self.portals
+            .iter()
+            .find(|p| p.outside && p.half.min_element() > 0.0)
+            .map(|p| p.center - Vec3::new(p.inward.x, 0.0, p.inward.y) * STREET_OUTSIDE)
+    }
+
     fn distance(&self, point: Vec3) -> f32 {
         let point = self.turned(point);
         ((self.min - point).max(point - self.max))
@@ -499,20 +512,28 @@ impl CubeSet {
     /// Where the camera has gone far enough from every street cube, one more where it stands: a
     /// place the camera stands in is one with a view, which a point on a grid need not be.
     ///
-    /// Not from inside a room (#418). A cube made there sees the room's walls, and it stood for
-    /// the garden outside too (its volume reaches 40 m): the plants there took its dim light, and
-    /// a tree seen through a door or a window was a third of a path tracer's, grey-blue. The
-    /// room's own cube stands for the room; outside, the cubes made where the camera has walked
-    /// stay, and where there is none the open sky's light does.
+    /// From inside a room it is made outside the room's largest opening that leads outdoors
+    /// (#418). A cube made in the room sees the room's walls, and it stood for the garden outside
+    /// too (its volume reaches 40 m): the plants there took its dim light, and a tree seen
+    /// through a door or a window was a third of a path tracer's, grey-blue. Made by the door or
+    /// under the window, it holds what the room looks out on. A room with no way out has none:
+    /// its own cube stands for it.
     fn place_street_cube(&mut self, camera: Vec3) {
-        let in_a_room = self
-            .volumes
-            .iter()
-            .zip(&self.street)
-            .any(|(v, street)| !*street && v.distance(camera) <= 0.0);
-        if in_a_room {
-            return;
-        }
+        let camera = {
+            let mut rooms = self
+                .volumes
+                .iter()
+                .zip(&self.street)
+                .filter(|(_, street)| !**street)
+                .map(|(v, _)| v);
+            match rooms.clone().find(|v| v.distance(camera) <= 0.0) {
+                Some(room) => match room.way_out() {
+                    Some(out) if rooms.all(|v| v.distance(out) > 0.0) => out,
+                    _ => return,
+                },
+                None => camera,
+            }
+        };
         let far_from_all = self
             .volumes
             .iter()
@@ -1252,20 +1273,42 @@ mod tests {
     }
 
     #[test]
-    fn no_street_cube_is_made_from_inside_a_room() {
+    fn from_inside_a_room_the_street_cube_stands_outside_its_opening() {
+        let door = CubePortal {
+            center: Vec3::new(3.0, 1.0, 0.0),
+            inward: Vec2::new(-1.0, 0.0),
+            half: Vec2::new(0.5, 1.0),
+            depth: 0.2,
+            outside: true,
+        };
+        // A room with no way out: its own cube stands for it, in the room and on its floor.
         let mut c = CubeSet::new();
         c.set_volumes(vec![room(0.0)]);
-        // In the room, and on its floor: the room's own cube stands for it.
         c.plan(Vec3::new(1.0, 1.5, -2.0), Vec3::Y, &[], 6, true);
         c.plan(Vec3::ZERO, Vec3::Y, &[], 6, true);
         assert_eq!(c.len(), 1, "the room alone");
-        // Out of its door: the street's cube where the camera now stands.
-        c.plan(Vec3::new(5.0, 1.5, 0.0), Vec3::Y, &[], 6, true);
+        // A doorway to the next room is no way out either.
+        let inner = CubePortal {
+            outside: false,
+            ..door
+        };
+        c.set_volumes(vec![room(0.0).lit_through(vec![inner])]);
+        c.plan(Vec3::new(1.0, 1.5, -2.0), Vec3::Y, &[], 6, true);
+        assert_eq!(c.len(), 1);
+        // With a door to the garden: the street's cube 1.5 m outside it, at the door's height.
+        c.set_volumes(vec![room(0.0).lit_through(vec![inner, door])]);
+        c.plan(Vec3::new(1.0, 1.5, -2.0), Vec3::Y, &[], 6, true);
         assert_eq!(c.len(), 2);
         assert!(c.street[1]);
-        // Back inside, the cube made outside stays.
+        assert_eq!(c.volumes[1].center, Vec3::new(4.5, 1.0, 0.0));
+        // Out of the door and back in: the cube made outside is near enough, and stays.
+        c.plan(Vec3::new(6.0, 1.5, 0.0), Vec3::Y, &[], 6, true);
         c.plan(Vec3::new(1.0, 1.5, 0.0), Vec3::Y, &[], 6, true);
         assert_eq!(c.len(), 2);
+        // A door that gives on another room's volume is no place for it.
+        c.set_volumes(vec![room(0.0).lit_through(vec![door]), room(6.0)]);
+        c.plan(Vec3::new(1.0, 1.5, -2.0), Vec3::Y, &[], 6, true);
+        assert_eq!(c.len(), 2, "the two rooms");
     }
 
     #[test]

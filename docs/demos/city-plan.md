@@ -3044,11 +3044,12 @@ the trees'). `r.gi.heights_crowns 0` takes it off.
 
 **Trees seen from indoors (#418, 2026-12-05).** A tree seen through a door or a window was a
 third of a path's and grey-blue. A street cube was made where the camera stood, in a room too,
-and that cube, which saw the room's walls, lit the plants outside. None is made from inside a
-room now. From the hall through the front door (`--view=69.3,1.6,-168.7,146.8,0`) the tree went
-from 539 to 1 523 cd/m² (the path's 1 843), the living room's wall from 302 to 345 (437), since
-a room's light comes from what its openings see. The tree keeps the sky's colour there until
-the camera has been outside.
+and that cube, which saw the room's walls, lit the plants outside. From inside a room it is
+made 1.5 m outside the room's largest outside opening now, and a plant keeps the open sky's
+amount and takes the cubes' colour. From the hall through the front door
+(`--view=69.3,1.6,-168.7,146.8,0`) the tree went from 539 to 1 530 cd/m² (the path's 1 843) and
+its blue over its red from 1.15 to 0.87 (0.77); the living room's wall went from 302 to 345
+(437), since a room's light comes from what its openings see.
 
 ![A tree through the front door without rays: before, now, and the path-traced reference](images/city-plan-village-door-tree-no-rays.png)
 
