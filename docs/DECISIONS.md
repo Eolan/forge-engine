@@ -13131,6 +13131,21 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 
 **Amended 2026-12-05: indoors, the tier without rays keeps the indoor exposure (#419).** The meter's test of the camera standing in a room read a list of rooms that was gathered only where the probes are set up, with ray queries. Without rays the camera never stood indoors and a room kept the day's exposure: on the village's landing the frame's sRGB mean was 42 / 38 / 21 against 100 / 91 / 64 traced, some 2.4 stops of darkness on top of the light's own. The rooms are gathered with rays or without them (`demos/city-blocks/src/lib.rs`). Metered means now, without rays against traced: the landing 96 / 91 / 65 against 100 / 91 / 64, the living room 98 / 96 / 74 against 98 / 94 / 66, the hall 98 / 91 / 65 against 101 / 92 / 60; the house's front outdoors did not move (79 / 93 / 106). With #415 to #418, the living room's metered frame went from 18 / 19 / 10 to this in two days.
 
+**Amended 2026-12-05: against the path without clouds, the rooms have its amount (#422).** A traced ray's hit takes the sun without the clouds' shadow (`hit_radiance_skipping`), and the picture's direct sun takes it: under the default clouds the path reference's bounce is too strong, by one over the clouds' shadow (the village's sun is at about 0.6 there). Every indoor figure of the entries below was read against the path under those clouds, and reads the tier too dark by that much where the light is a bounce of the sun.
+
+| `--time-of-day 0.75`, cd/m² at one exposure | Without rays, `--clouds 0` | The path, `--clouds 0` | Under the default clouds: without rays, the path |
+|---|---|---|---|
+| The hall, the whole frame (`--view=73.9,1.6,-175.8,146.8,-5`) | 412 | 397 | 299, 434 |
+| The living room's wall (`--view=70.3,1.4,-174.7,56,0`) | 402 | 407 | 345, 437 |
+| The living room, the whole frame | 710 | 715 | 601, 709 |
+| The wall left of the front door, from the hall (`--view=69.3,1.6,-168.7,146.8,0`) | 1 024 | 1 744 | 622, 1 852 |
+| The wall right of it | 2 025 | 2 485 | 1 246, 2 650 |
+
+- **The hall and the living room are the path's in amount** (4 % over, 1 % under), where #417 had the hall 0.65 stop under. The path's hall is brighter under the clouds than without them, with a weaker sun on its floor: that is the fault.
+- **What is left indoors:** the walls beside the front door (0.59 and 0.81 of the path's, #417), and the living room's red (its wall has the path's green and blue and 12 % less red: the furniture's wood, which the room's cube leaves out, #418).
+- **Outdoors** the fault weighs less: the bare lawn of #421 is 8 % under the path without clouds and 17 % under them. The reflectance fitted for the village (0.3) holds without clouds.
+- **Not fixed:** it is in the traced tiers (the probes light their hits by the same function), and a fix moves their accepted captures. #422 has it; until then the path is read with `--clouds 0`.
+
 **Amended 2026-12-05: no street cube is made from inside a room (#418).** Without rays a tree seen through a door or a window was a third of a path tracer's, and grey-blue: the trees #418 was opened on, seen from the living room.
 
 - **The cause.** A street cube is made where the camera stands, once it is 32 m from every other. With the camera in a room that cube saw the room's walls, and its volume reaches 40 m: it stood for the garden outside too. A plant takes the street cubes' light where they stand (the entry of the same day, below), so the garden's plants took the light of the inside of the house.
