@@ -112,6 +112,10 @@ pub struct Look {
     /// With `metered`: by day, outdoors, how far the exposure follows a scene darker than a
     /// sunlit street (`AutoExposure::shade_adapt`, `r.exposure.shade_adapt`); none, all the way.
     pub shade_adapt: Option<f32>,
+    /// Without rays, what a direction the buildings block is taken to reflect
+    /// (`HeightLightSettings::reflectance`, `r.gi.heights_reflectance`); none, a city's 0.15. A
+    /// scene of light walls gives its own: the heights hold no colour.
+    pub height_reflectance: Option<f32>,
     /// With `metered`: how fast the exposure darkens and brightens the image, per second
     /// (`AutoExposure::speed_darken`, `speed_brighten`); none, their defaults.
     pub exposure_speeds: Option<(f32, f32)>,
@@ -191,6 +195,7 @@ impl Default for Look {
             exposure_range: None,
             local_exposure: false,
             shade_adapt: None,
+            height_reflectance: None,
             exposure_speeds: None,
             ray_glow: None,
             particle_lamps: false,

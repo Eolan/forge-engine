@@ -100,6 +100,7 @@ pub(crate) struct RenderVars {
     /// The street cubes' ambient light over it, else left out.
     height_street_cubes: Var<bool>,
     height_cube_colour: Var<bool>,
+    height_crowns: Var<bool>,
     /// The rings' filter and cost (`r.shadows.*`, D-108).
     ring_search_taps: Var<i64>,
     ring_filter_taps: Var<i64>,
@@ -480,6 +481,13 @@ impl Gallery {
                  stands (what the shade faces, the sunlit paving and the lawn), not the grey of \
                  a blocked direction's guessed reflectance (#420).",
             )),
+            height_crowns: s.add(Spec::bool(
+                "r.gi.heights_crowns",
+                self.renderer.height_settings.crowns,
+                "Light from the heights: a direction goes through a plant's crown as through \
+                 something half open, and takes the crown's light for what it stops (#418). Off, \
+                 the lawn under a tree has the whole sky.",
+            )),
             height_street_cubes: s.add(Spec::bool(
                 "r.gi.heights_street_cubes",
                 self.renderer.height_settings.street_cubes,
@@ -667,6 +675,8 @@ impl Gallery {
             steps: s.get(v.height_steps) as u32,
             street_cubes: s.get(v.height_street_cubes),
             cube_colour: s.get(v.height_cube_colour),
+            crowns: s.get(v.height_crowns),
+            ..self.renderer.height_settings
         };
         if heights
             && !self.height_light_failed

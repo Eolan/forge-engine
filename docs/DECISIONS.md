@@ -13130,6 +13130,32 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 
 **Amended 2026-12-05: indoors, the tier without rays keeps the indoor exposure (#419).** The meter's test of the camera standing in a room read a list of rooms that was gathered only where the probes are set up, with ray queries. Without rays the camera never stood indoors and a room kept the day's exposure: on the village's landing the frame's sRGB mean was 42 / 38 / 21 against 100 / 91 / 64 traced, some 2.4 stops of darkness on top of the light's own. The rooms are gathered with rays or without them (`demos/city-blocks/src/lib.rs`). Metered means now, without rays against traced: the landing 96 / 91 / 65 against 100 / 91 / 64, the living room 98 / 96 / 74 against 98 / 94 / 66, the hall 98 / 91 / 65 against 101 / 92 / 60; the house's front outdoors did not move (79 / 93 / 106). With #415 to #418, the living room's metered frame went from 18 / 19 / 10 to this in two days.
 
+**Amended 2026-12-05: a crown is marched as half open, and the village gives its own reflectance (#418).** Built on the owner's word of that morning (to go on alone and follow the recommendations). `r.gi.heights_crowns 0` with `r.gi.heights_reflectance 0.15` gives the frame before, to the pixel.
+
+- **What was wrong.** A plant stands in no column of the heights (the entry below), so nothing stood between the lawn under a tree and the sky. Against a path tracer the lawn in a tree's shade was 70 % over at noon, and 3.5 times under the sky alone (the sun at the horizon).
+- **What changed.**
+  - **The plants' tops, one more level** beside the heights' two: 512 m wide, 25 cm a texel, drawn by the rings' chains with the plants and nothing else (`OPTION_RING_CROWNS`). 16 MB.
+  - **A march goes through a crown.** A step that stands under a plant's top and over the part that stands clear stops what its length of leaves does: an extinction of 0.7 a metre (`crown_density`). A plant up to 1.5 m is leaves to the ground; a taller one stands clear for 0.4 of the rest of its height (`crown_clear`: a guess, the level holds no underside).
+  - **What a crown stops, it replaces with its own light:** 0.085 of the sun's light on it (`crown_through`, the sun read from the rings over its top) and a third of that of the open sky's. A crown is a volume, so it takes the sun whole, however high the sun stands.
+  - **The village gives its own reflectance**, 0.3 (`Look::height_reflectance`), where the city's default is 0.15. Step 6 takes what a blocked direction meets to reflect one guessed number. The village's walls are light plaster, and until now the sky that the crowns should have stopped made up for it.
+- **How it was fitted.** The path with and without the plants (a debug switch, not kept), under the sky alone: with no plant the tier's lawn is the path's (32.3 against 32.3 cd/m²), so what is left is the crowns'. The path's lawn keeps 26 to 36 % of its light under them; the tier kept 90 to 97 %.
+- **Results.** The village's garden from the front door (`--view=66.5,1.6,-164.6,146.8,0`), cd/m² at one exposure, against `r.gi.reference 4`:
+
+| | Before | Now | The path |
+|---|---|---|---|
+| The sun at the horizon (0.99): the lawn under the crown, the lawn in front, the wall | 29.2, 28.9, 49.3 | 8.6, 13.9, 17.8 | 8.3, 11.3, 13.2 |
+| Noon: the same three | 1 504, 1 511, 6 505 | 1 000, 1 152, 5 272 | 885, 1 101, 5 148 |
+| `--time-of-day 0.75`: the same three | 1 353, 1 368, 3 684 | 946, 1 105, 3 169 | 1 120, 1 356, 3 511 |
+| A house's front in shade, the paving by it, the paving in front (`--view=77.2,1.7,-183.9,146.8,0`, 0.75) | 3 784, 1 536, 1 988 | 3 846, 1 598, 1 911 | 3 819, 1 397, 1 547 |
+
+  Inside, the living room's wall went from 294 to 302 cd/m² (the path's 437) and the hall stayed at 283. With rays the frame is the base's (the passes do not run).
+- **Cost.** `gi/height trace` and `gi/height filter` together 0.48 ms against 0.44 in the garden and 0.57 against 0.47 on the house's front, at 800 x 450 on an RTX 5060 Laptop GPU; the frame within the runs' spread.
+- **Limits.**
+  - At 0.75 the garden now reads 10 to 18 % under the path everywhere, where it was between 21 % over and 6 % under. Part of it is not the trees: with the plants taken out the tier's sunlit lawn is 19 % under the path at 0.75 (#421).
+  - One reflectance for a scene is a guess for every wall in it: the garden's wall alone asks for 0.45 (#421).
+  - A plant's own leaves still take the open sky's light: under the sky alone a crown from under is 6.8 against the path's 4.6.
+  - Past 256 m from the camera a march meets no crown. Only city-plan's plants are out of the heights: elsewhere a tree stands in them as before.
+
 **Amended 2026-12-05: a plant stands in no column of the heights (#418).** Without rays the trees were near black and blue-grey, and the lawn in a tree's shade a third of a path tracer's. Measured in the village's garden from the front door (`--view=66.5,1.6,-164.6,146.8,0`, one exposure, `r.gi.reference 4`).
 
 - **The cause.** Step 6's heights hold a column solid from its top to the ground: a building's. A tree's crown stood in them as a roof, over the lawn beneath it and over its own leaves. A march from the lawn met the crown at once; a march from a leaf that looks down met the lawn in the tree's own shadow, in place of the sky's light there, which holds the ground's.
@@ -13148,7 +13174,7 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 | At noon: the crown, the lawn in its shade, the shrubs | | 1 308, 1 493, 1 464 | 1 146, 885, 1 422 | |
 
   The crown, the shrubs and the sunlit lawn are within a fifth of a stop of the path. With rays the frame is the base's (0 pixels). Inside, the living room and the hall moved by under 2 % (their openings see this garden).
-- **Limits.** The lawn in a tree's shade is over the path now, by a quarter of a stop at 0.75 and three quarters at noon, when the crown stands between it and most of the sky: nothing dims the sky's light under a crown but the sun's own shadow. A crown would need heights of its own, marched as half open. And a leaf takes no sun through the crown's other leaves, as the path's do.
+- **Limits.** The lawn in a tree's shade is over the path now, by a quarter of a stop at 0.75 and three quarters at noon, when the crown stands between it and most of the sky: nothing dims the sky's light under a crown but the sun's own shadow. A crown would need heights of its own, marched as half open (done the same day, above). And a leaf takes no sun through the crown's other leaves, as the path's do.
 
 **Amended 2026-12-04: a room's daylight through its openings, and #416 put right (#417).** Built on the owner's word of that evening (to go on alone and follow the recommendations); `r.gi.portals 0` gives the frame without it.
 

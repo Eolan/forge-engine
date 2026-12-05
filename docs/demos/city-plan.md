@@ -3030,6 +3030,18 @@ the tree's shade from 510 to 1 345 (1 120: a little over now).
 
 ![The garden without rays: before, now, and the path-traced reference](images/city-plan-village-garden-no-rays.png)
 
+**Under the crowns (#418, 2026-12-05).** Out of the heights, a crown stopped nothing: the lawn
+under a tree had the whole sky, 70 % over a path's at noon and 3.5 times under the sky alone.
+The plants' tops are drawn in a level of their own now, and a direction marched through a crown
+keeps what the leaves let pass and takes the crown's light for the rest. At noon the lawn under
+the crown went from 1 504 to 1 000 cd/m² (the path's 885) and the wall behind from 6 505 to 5 272
+(5 148); with the sun at the horizon the lawn went from 29.2 to 8.6 (8.3). The village also gives
+its own guess of what a blocked direction reflects, 0.3 for its light walls where the city's is
+0.15. At `--time-of-day 0.75` the garden reads 10 to 18 % under the path (#421 has what is not
+the trees'). `r.gi.heights_crowns 0` takes it off.
+
+![The garden at noon without rays: before, now, and the path-traced reference](images/city-plan-village-garden-noon-no-rays.png)
+
 **The exposure indoors (#419, 2026-12-05).** Without rays the meter never took the camera for
 indoors (its list of rooms was gathered with the probes), so a room kept the day's exposure:
 2.4 stops of darkness on the screen on top of the light's own. With the rooms gathered either

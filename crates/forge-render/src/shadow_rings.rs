@@ -48,6 +48,9 @@ pub const MOVER_PERIOD: [u64; RING_COUNT] = [1, 2, 2, 4, 8];
 pub const HEIGHT_LEVELS: usize = 2;
 /// Their sides, metres: 25 cm a texel round the camera, and 1 m.
 pub const HEIGHT_WIDTHS: [f64; HEIGHT_LEVELS] = [512.0, 2048.0];
+/// The side of the plants' tops seen from above (#418), metres: one level, 25 cm a texel as the
+/// heights' fine one. Past it a march meets no crown.
+pub const CROWN_WIDTH: f64 = 512.0;
 
 /// The light's axes: `sun` towards the sun, `right` and `up` across it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -589,10 +592,16 @@ impl GpuHeightLevel {
 pub struct GpuHeightSet {
     /// The levels, finest first.
     pub levels: [GpuHeightLevel; HEIGHT_LEVELS],
+    /// The plants' tops (#418), one level, or a level not to read.
+    pub crowns: GpuHeightLevel,
     /// The metres of height an image's 0 to 1 hold.
     pub range: f32,
-    /// Keeps the record on 16 bytes.
-    pub pad: [f32; 3],
+    /// The share of a plant's height past a shrub's that stands clear under its crown.
+    pub crown_clear: f32,
+    /// What a crown stops of the light through it: an extinction, per metre.
+    pub crown_density: f32,
+    /// The share of the sun's light on a crown that leaves it towards what stands under it.
+    pub crown_through: f32,
 }
 
 /// The filter's settings (`r.shadows.*`).
@@ -695,6 +704,14 @@ impl RingCache {
     pub fn heights() -> Self {
         Self {
             rings: HEIGHT_WIDTHS.into_iter().map(Ring::of_width).collect(),
+            refresh_next: 0,
+        }
+    }
+
+    /// The plants' tops seen from above (#418), not drawn yet: one level, planned as the heights.
+    pub fn crowns() -> Self {
+        Self {
+            rings: vec![Ring::of_width(CROWN_WIDTH)],
             refresh_next: 0,
         }
     }
@@ -1318,6 +1335,35 @@ mod tests {
         assert_eq!(c.count(), HEIGHT_LEVELS);
         assert!(!c.ring(0).ready());
         assert_eq!(c.ring(1).width(), HEIGHT_WIDTHS[1]);
+    }
+
+    #[test]
+    fn the_crowns_are_one_level_read_as_the_heights_fine_one() {
+        let mut crowns = RingCache::crowns();
+        assert_eq!(crowns.count(), 1);
+        let camera = DVec3::new(130.0, 40.0, -75.0);
+        let plan = crowns.plan(camera, DVec3::Y, 2, RingMovers::None, &[], 0, false);
+        assert_eq!(plan.draws.len(), 1);
+        // The same texels over the same ground as the heights' fine level: a march reads a
+        // crown's top and the ground's under it in one column.
+        let mut heights = RingCache::heights();
+        heights.plan(camera, DVec3::Y, 2, RingMovers::None, &[], 0, false);
+        let (c, h) = (
+            crowns.ring(0).heights(camera, 7),
+            heights.ring(0).heights(camera, 7),
+        );
+        assert_eq!(
+            (c.window, c.wrap, c.bottom, c.texel, c.width),
+            (h.window, h.wrap, h.bottom, h.texel, h.width)
+        );
+        // Nothing more to draw while the camera stands, and a refresh goes round its one level.
+        let plan = crowns.plan(camera, DVec3::Y, 2, RingMovers::None, &[], 1, false);
+        assert!(plan.draws.is_empty());
+        for f in 2..200 {
+            crowns.plan(camera, DVec3::Y, 2, RingMovers::None, &[], f, true);
+        }
+        // The record the marches read, as `HeightSet` in `heights.slang`.
+        assert_eq!(std::mem::size_of::<GpuHeightSet>(), 112);
     }
 
     #[test]

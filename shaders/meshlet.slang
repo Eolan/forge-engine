@@ -277,6 +277,7 @@ static const uint OPTION_RING_FAR = 1u << 18;
 static const float HEIGHT_COLOUR_SHARE = 0.75;
 static const uint OPTION_HEIGHT_COLOUR = 1u << 26; // the heights' light in the street cubes' colour where one stands (#420, `r.gi.heights_cube_colour`)
 static const uint OPTION_RING_HEIGHTS = 1u << 25; // a ring's draw that is the heights seen from above (D-108 step 6)
+static const uint OPTION_RING_CROWNS = 1u << 27;  // a ring's draw that is the plants' tops seen from above (#418): what the heights leave out, and nothing else
 static const uint OPTION_RING_ORTHO = 1u << 19;
 public static const uint FLAG_FREEZE_CULLING = 1;
 public static const uint FLAG_CONE_CULLING = 2;
@@ -2918,7 +2919,11 @@ void cull_main(uint thread : SV_GroupThreadID)
         // (`Visibility::heights`, #418), whose crown would be a roof over the lawn under it.
         if ((f[0].options & OPTION_RING_HEIGHTS) != 0u)
             left_out |= INSTANCE_NO_HEIGHTS;
+        // The plants' tops (#418) hold what the heights leave out, and nothing else: a march goes
+        // through a crown as through something half open.
+        bool crowns = (f[0].options & OPTION_RING_CROWNS) != 0u;
         visible = (inst.flags & (INSTANCE_VACANT | left_out)) == 0
+            && (!crowns || (inst.flags & INSTANCE_NO_HEIGHTS) != 0u)
             && (!frustum || sphere_in_frustum(f, sphere_center, sphere_radius))
             && ring_layer_holds(f, instance_index);
     }

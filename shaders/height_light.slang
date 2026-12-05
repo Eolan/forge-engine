@@ -6,6 +6,10 @@
 // rings, the open sky's light on its face, a guessed reflectance. Written as the share of the open
 // sky's irradiance the surface takes (rgb, 1: all of it), and in alpha the share of the sky its
 // mirror direction sees. One spatial pass and one temporal one, as the near light's.
+//
+// A direction that goes through a plant's crown (#418) keeps the share the crown lets pass and
+// takes the crown's light for the rest: the lawn under a tree had the whole sky, since a plant
+// stands in no column of the heights.
 import bindless;
 import heights;
 import shadow_rings;
@@ -115,6 +119,40 @@ float3 hit_light(Gather* g, HeightHit hit, float turn)
     return g[0].sun_color.w * (g[0].sun_color.rgb * (ndl * lit) + sh_irradiance(g[0].sky, hit.n));
 }
 
+// How far over a crown's top its sun is read from the rings, metres: clear of its own leaves.
+static const float CROWN_TOP_CLEAR = 0.5;
+
+// The share of the open sky's light on a crown that leaves it towards what stands under or beside
+// it, over the sun's (`crown_through`): the sun lights the leaves it meets first and shines through
+// them; the sky's light under a crown is what the crown itself leaves of it.
+static const float CROWN_SKY_SHARE = 0.35;
+
+// What a crown the march went through sends back along it (#418): a share of the light on it, the
+// sun's from the rings over its top. A crown is a volume: it takes the sun's light whole, however
+// high the sun stands (a path's leaves from under a crown, 1 299 cd/m2 with the sun 48 degrees up
+// and 1 146 at noon). Its colour is not known here: the street cubes' where they stand (#420).
+float3 crown_light(Gather* g, HeightHit hit, float turn)
+{
+    float through = g[0].heights[0].crown_through;
+    float lit = g[0].sun_dir.y > 0.0 ? ring_sun_taps(g[0].rings, hit.crown + float3(0.0, CROWN_TOP_CLEAR, 0.0), turn, 1u) : 0.0;
+    return through * (g[0].sun_color.rgb * lit + CROWN_SKY_SHARE * sh_irradiance(g[0].sky, float3(0.0, 1.0, 0.0)));
+}
+
+// What the direction `d` brings in the sky's place after its march, less the sky's light there:
+// nothing where it stayed open and met no crown.
+float3 change_along(Gather* g, HeightHit hit, float3 d, float turn, out float3 open_d, out float3 light)
+{
+    open_d = float3(0.0);
+    light = float3(0.0);
+    if (!hit.blocked && hit.through >= 1.0)
+        return float3(0.0);
+    open_d = sky_towards(g[0].sky, d);
+    light = hit.blocked ? hit_light(g, hit, turn) : open_d;
+    if (hit.through < 1.0)
+        light = lerp(crown_light(g, hit, turn), light, hit.through);
+    return light - open_d;
+}
+
 float luminance(float3 c)
 {
     return dot(c, float3(0.2126, 0.7152, 0.0722));
@@ -186,8 +224,9 @@ void trace_main(uint3 id : SV_DispatchThreadID)
         float r = sqrt(u);
         float3 d = normalize(tangent * (r * cos(phi)) + bitangent * (r * sin(phi)) + n * sqrt(max(1.0 - u, 0.0)));
         HeightHit hit = height_march(set, origin, d, reach, g[0].steps, frac(start + float(i) * 0.75487767));
-        if (hit.blocked)
-            change += hit_light(g, hit, turn) - sky_towards(g[0].sky, d);
+        float3 open_d;
+        float3 light;
+        change += change_along(g, hit, d, turn, open_d, light);
     }
     float3 share = (open + change / float(count)) / max(open, float3(1e-5));
     // The mirror direction, once: the share of the sky there that what it meets sends, at most 1.
@@ -196,8 +235,11 @@ void trace_main(uint3 id : SV_DispatchThreadID)
     if (dot(mirrored, n) > 1e-3)
     {
         HeightHit hit = height_march(set, origin, mirrored, reach, g[0].steps, start);
-        if (hit.blocked)
-            mirror = saturate(luminance(hit_light(g, hit, turn)) / max(luminance(sky_towards(g[0].sky, mirrored)), 1e-5));
+        float3 open_d;
+        float3 light;
+        change_along(g, hit, mirrored, turn, open_d, light);
+        if (hit.blocked || hit.through < 1.0)
+            mirror = saturate(luminance(light) / max(luminance(open_d), 1e-5));
     }
     float4 written = float4(clamp(share, float3(-MOST_SHARE), float3(MOST_SHARE)), mirror);
     if (any(isnan(written)) || any(isinf(written)))

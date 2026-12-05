@@ -925,6 +925,9 @@ const OPTION_RING_ORTHO: u32 = 1 << 19;
 /// `Frame::options`: a ring's draw that is the heights seen from above (D-108 step 6): it leaves
 /// out what the heights do not hold ([`Visibility::heights`]).
 const OPTION_RING_HEIGHTS: u32 = 1 << 25;
+/// `Frame::options`: a ring's draw that is the plants' tops seen from above (#418): what the
+/// heights leave out, and nothing else.
+const OPTION_RING_CROWNS: u32 = 1 << 27;
 /// A frame's shadow-ring draws, at most: each has a frame block.
 const RING_CHAINS: u64 = 96;
 
@@ -1081,6 +1084,8 @@ struct ResolveView<'f> {
 struct HeightsGpu {
     /// The levels: the static casters' highest point in each texel, tiles wrapped.
     levels: Vec<GraphImage>,
+    /// The plants' tops (#418), one level as the fine one: what the heights leave out.
+    crowns: GraphImage,
     /// Per frame slot, the `HeightSet` the marches read.
     sets: Vec<Buffer>,
     /// The passes that gather the light against them.
@@ -5458,6 +5463,8 @@ pub struct MeshletRenderer {
     heights: Option<HeightsGpu>,
     /// Their levels' tiles, planned as rings under a sun straight up.
     height_cache: RefCell<crate::shadow_rings::RingCache>,
+    /// The plants' tops' (#418).
+    crown_cache: RefCell<crate::shadow_rings::RingCache>,
     /// Whether, with no probes, the open sky's light is what the heights leave of it
     /// (`r.gi.heights`). Needs the shadow rings, whose chains draw the heights.
     pub height_light_on: bool,
@@ -6158,6 +6165,7 @@ impl MeshletRenderer {
             atlas_mover_budget: 8,
             heights: None,
             height_cache: RefCell::new(crate::shadow_rings::RingCache::heights()),
+            crown_cache: RefCell::new(crate::shadow_rings::RingCache::crowns()),
             height_light_on: false,
             height_settings: crate::height_light::HeightLightSettings::default(),
             height_light_frame: Cell::new(None),
@@ -8236,6 +8244,7 @@ impl MeshletRenderer {
         // What changed while they were off was not kept.
         self.ring_cache.get_mut().clear();
         self.height_cache.get_mut().clear();
+        self.crown_cache.get_mut().clear();
         self.lamp_atlas.get_mut().clear();
         if let Some(heights) = &self.heights {
             heights.light.invalidate();
@@ -8435,13 +8444,14 @@ impl MeshletRenderer {
     pub fn invalidate_shadow_rings(&mut self) {
         self.ring_cache.get_mut().clear();
         self.height_cache.get_mut().clear();
+        self.crown_cache.get_mut().clear();
         self.lamp_atlas.get_mut().clear();
     }
 
     /// Makes the heights seen from above and the passes that gather the light against them
     /// (D-108 step 6) for a frame of `extent`, if they are not there: two levels of 2048 × 2048
-    /// `D32_SFLOAT`, about 32 MB. [`Self::height_light_on`] turns them on, with the shadow rings,
-    /// whose chains draw them.
+    /// `D32_SFLOAT` and the plants' tops' one (#418), about 48 MB. [`Self::height_light_on`]
+    /// turns them on, with the shadow rings, whose chains draw them.
     pub fn enable_height_light(
         &mut self,
         device: &Arc<Device>,
@@ -8473,6 +8483,18 @@ impl MeshletRenderer {
                 )
             })
             .collect::<Result<Vec<_>>>()?;
+        let crowns = GraphImage::new(
+            device,
+            ImageDesc {
+                width: RING_TEXELS,
+                height: RING_TEXELS,
+                format: vk::Format::D32_SFLOAT,
+                usage: vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
+                aspect: vk::ImageAspectFlags::DEPTH,
+                mip_levels: 1,
+                name: "plants' tops from above",
+            },
+        )?;
         let sets = (0..FRAMES_IN_FLIGHT)
             .map(|i| {
                 device.create_buffer(BufferDesc {
@@ -8492,11 +8514,13 @@ impl MeshletRenderer {
         )?;
         self.heights = Some(HeightsGpu {
             levels,
+            crowns,
             sets,
             light,
         });
         // New images hold nothing.
         self.height_cache.get_mut().clear();
+        self.crown_cache.get_mut().clear();
         tracing::info!("the heights seen from above are made (D-108 step 6)");
         Ok(())
     }
@@ -8625,6 +8649,7 @@ impl MeshletRenderer {
             self.ring_lists.set([grown.0, grown.1]);
             cache.clear();
             self.height_cache.borrow_mut().clear();
+            self.crown_cache.borrow_mut().clear();
             self.lamp_atlas.borrow_mut().redraw_all();
             grown
         } else {
@@ -8876,10 +8901,59 @@ impl MeshletRenderer {
                     );
                     chain(graph, block, layers[draw.ring], rect, true, RING_TEXELS);
                 }
+                // The plants' tops (#418), one level planned as the heights: what they leave out,
+                // which a march goes through as half open.
+                let mut crown_level = self.crown_cache.borrow_mut();
+                let settings = self.height_settings;
+                let crowns = if settings.crowns {
+                    for &(center, radius) in &atlas_changes {
+                        crown_level.mark_changed(center, radius);
+                    }
+                    let crown_plan = crown_level.plan(
+                        camera,
+                        DVec3::Y,
+                        self.ring_budget,
+                        RingMovers::None,
+                        &[],
+                        frame,
+                        refresh,
+                    );
+                    let image = graph.import(&h.crowns);
+                    for draw in &crown_plan.draws {
+                        let rect = vk::Rect2D {
+                            offset: vk::Offset2D {
+                                x: texels(draw.rect.x) as i32,
+                                y: texels(draw.rect.y) as i32,
+                            },
+                            extent: vk::Extent2D {
+                                width: texels(draw.rect.w),
+                                height: texels(draw.rect.h),
+                            },
+                        };
+                        let block = block_for(
+                            crown_level.ring(draw.ring),
+                            false,
+                            draw.tile,
+                            [draw.rect.w, draw.rect.h],
+                            OPTION_RING_CROWNS,
+                        );
+                        chain(graph, block, image, rect, true, RING_TEXELS);
+                    }
+                    Some(image)
+                } else {
+                    // What changes while they are off is not told to them.
+                    crown_level.clear();
+                    None
+                };
                 let mut set = GpuHeightSet {
                     levels: [GpuHeightLevel::none(); crate::shadow_rings::HEIGHT_LEVELS],
+                    crowns: crowns.map_or(GpuHeightLevel::none(), |_| {
+                        crown_level.ring(0).heights(camera, h.crowns.sampled().0)
+                    }),
                     range: (2.0 * DEPTH_HALF_RANGE) as f32,
-                    pad: [0.0; 3],
+                    crown_clear: settings.crown_clear.clamp(0.0, 1.0),
+                    crown_density: settings.crown_density.max(0.0),
+                    crown_through: settings.crown_through.clamp(0.0, 1.0),
                 };
                 for (i, level) in set.levels.iter_mut().enumerate() {
                     *level = levels.ring(i).heights(camera, h.levels[i].sampled().0);
@@ -8888,6 +8962,7 @@ impl MeshletRenderer {
                 crate::height_light::CityHeights {
                     set: h.sets[slot.index].address(),
                     layers,
+                    crowns,
                 }
             });
         // The lamps' atlas (D-108, step 2), as the rings: what stays, laid, the movers over it.

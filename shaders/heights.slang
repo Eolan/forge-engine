@@ -2,6 +2,9 @@
 // point in each texel of the rings' tiles, their axis straight up, in two levels round the camera
 // (`GpuHeightLevel`, `GpuHeightSet` in crates/forge-render/src/shadow_rings.rs), and a march against
 // them. Two and a half dimensions: a column stands solid from its top down to the ground.
+//
+// Beside them, the plants' tops in one level (#418): a plant stands in no column of the heights (a
+// crown is no roof), and a march goes through its crown as through something half open.
 module heights;
 
 import bindless;
@@ -25,9 +28,19 @@ public struct HeightLevel
 public struct HeightSet
 {
     public HeightLevel levels[HEIGHT_LEVELS];
-    public float range; // the metres of height an image's 0 to 1 hold
-    public float3 pad;
+    public HeightLevel crowns;  // the plants' tops (#418), one level; its image 0xFFFFFFFF: none
+    public float range;         // the metres of height an image's 0 to 1 hold
+    public float crown_clear;   // the share of a plant's height past CROWN_SHRUB that stands clear under its crown
+    public float crown_density; // what a crown stops of the light through it: an extinction, per metre
+    public float crown_through; // the share of the sun's light on a crown that leaves it towards what stands under or beside it
 };
+
+// Under this share of a direction's light left, a crown has stopped it all: the march ends.
+static const float CROWN_LEAST = 0.03;
+// A plant no taller than this is leaves down to the ground, metres: a shrub, a hedge. A taller one
+// stands clear under its crown for a share of the rest of its height (`crown_clear`): a guess,
+// the plants' tops hold no underside.
+static const float CROWN_SHRUB = 1.5;
 
 // The top of the column `relative` stands in (relative to the camera the levels were drawn for, as
 // its y), from level `l`; false where the level does not hold the point.
@@ -67,6 +80,8 @@ public struct HeightHit
     public bool blocked;
     public float3 at; // where it met them, on the open side, relative as the march's origin
     public float3 n;  // the face it met: a wall facing back along the march, or a top facing up
+    public float through; // the share of the direction's light the crowns it went through let pass, up to where it ended (1: none met)
+    public float3 crown;  // with `through` under 1: the top of the first crown it went into, relative as the march's origin
 };
 
 // Marches from `origin` along the unit `d` against the heights, in `steps` steps that lengthen
@@ -74,16 +89,25 @@ public struct HeightHit
 // comes from its index: the first half read the fine level where it holds them. Open while it
 // stays over the heights, and past what the levels hold; it ends where it first goes under them,
 // the crossing then halved four times.
+//
+// On the way, the crowns (#418): a step that stands in a plant's crown, under its top and over the
+// clear share of its height, stops what its length of leaves does (`crown_density`). A far step is
+// long and one sample of it: the crowns then stop the share of the directions their footprint
+// covers, as the frames' and the directions' average.
 public HeightHit height_march(HeightSet* set, float3 origin, float3 d, float reach, uint steps, float jitter)
 {
     HeightHit hit;
     hit.blocked = false;
     hit.at = origin;
     hit.n = float3(0.0, 1.0, 0.0);
+    hit.through = 1.0;
+    hit.crown = origin;
     float top;
     float texel;
     if (!height_over(set, origin, 0u, top, texel))
         return hit;
+    bool crowns = set[0].crowns.image != 0xFFFFFFFFu && set[0].crown_density > 0.0;
+    float before = 0.0;
     float grace = origin.y < top ? max(HEIGHT_GRACE, 6.0 * texel) : 0.0;
     float first = 2.0 * texel;
     float growth = pow(max(reach / first, 1.0), 1.0 / float(max(steps, 1u)));
@@ -99,6 +123,19 @@ public HeightHit height_march(HeightSet* set, float3 origin, float3 d, float rea
         {
             grace = 0.0;
             open_to = t;
+            float crown_top;
+            if (crowns && height_in(set[0].crowns, set[0].range, p, crown_top) && p.y < crown_top
+                && p.y > top + set[0].crown_clear * max(crown_top - top - CROWN_SHRUB, 0.0))
+            {
+                if (hit.through >= 1.0)
+                    hit.crown = float3(p.x, crown_top, p.z);
+                hit.through *= exp(-set[0].crown_density * (t - before));
+                if (hit.through < CROWN_LEAST)
+                {
+                    hit.through = 0.0;
+                    return hit;
+                }
+            }
         }
         else if (t >= grace)
         {
@@ -135,6 +172,7 @@ public HeightHit height_march(HeightSet* set, float3 origin, float3 d, float rea
             }
             return hit;
         }
+        before = t;
         t *= growth;
     }
     return hit;

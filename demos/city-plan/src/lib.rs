@@ -267,6 +267,9 @@ const SQUEEZE: f32 = 0.85;
 /// The share of the open sky's light a village room beyond the room grids' reach takes (D-078,
 /// `ProbeParams::far_room_sky`; the scene's look explains the number).
 const VILLAGE_FAR_ROOM_SKY: f32 = 0.2;
+/// What a direction the village's buildings block is taken to reflect, without rays (#418,
+/// `Look::height_reflectance`; the scene's look explains the number).
+const VILLAGE_HEIGHT_REFLECTANCE: f32 = 0.3;
 /// How far the village's exposure follows a scene darker than its sunlit streets by day,
 /// outdoors (D-093, `AutoExposure::shade_adapt`): a quarter of the way, the wood 1.2 stops darker
 /// than adapted fully (the owner's choice of 1, 0.5, 0.25 and 0, 2026-10-31).
@@ -6862,6 +6865,11 @@ impl Scenario for PlanScenario {
             // wood was shown brighter than the field outside it and the sky between its leaves
             // white (the owner, 2026-10-31, who chose a quarter of the way).
             shade_adapt: (!self.flora.is_empty()).then_some(VILLAGE_SHADE_ADAPT),
+            // Without rays, what a blocked direction is taken to reflect (#418): the village's
+            // walls are light plaster, its roofs tiles, where the city's default is 0.15. With
+            // the crowns marched as half open, a path's garden and house front are met within a
+            // fifth at 0.3 (at 0.15 the garden's lawn and wall were a quarter to a third under).
+            height_reflectance: (!self.flora.is_empty()).then_some(VILLAGE_HEIGHT_REFLECTANCE),
             environment: None,
             tonemap: None,
             grading: None,

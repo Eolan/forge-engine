@@ -1514,6 +1514,11 @@ impl Gallery {
         if let Some(adapt) = look.shade_adapt {
             auto_exposure.shade_adapt = adapt;
         }
+        // What the light from the heights takes a blocked direction to reflect, where the look
+        // says (#418): before the settings are made, which take it for their default.
+        if let Some(reflectance) = look.height_reflectance {
+            renderer.height_settings.reflectance = reflectance;
+        }
         if let Some((darken, brighten)) = look.exposure_speeds {
             auto_exposure.speed_darken = darken;
             auto_exposure.speed_brighten = brighten;

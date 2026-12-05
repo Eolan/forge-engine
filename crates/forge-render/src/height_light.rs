@@ -86,6 +86,8 @@ pub struct CityHeights {
     pub set: u64,
     /// The levels' images this frame drew, finest first.
     pub layers: [ImageHandle; HEIGHT_LEVELS],
+    /// The plants' tops (#418), where the set names them.
+    pub crowns: Option<ImageHandle>,
 }
 
 /// What a frame's pass needs of the camera's view.
@@ -124,7 +126,8 @@ pub struct HeightLightSettings {
     /// How far a direction is marched, metres.
     pub reach: f32,
     /// What a blocked direction's face is taken to reflect: a guess, a city's albedo by default
-    /// (the sky's own ground is 0.3, which measured a quarter of a stop bright in the city).
+    /// (the sky's own ground is 0.3, which measured a quarter of a stop bright in the city). A
+    /// scene of lighter walls gives its own (`Look::height_reflectance`: the village's 0.3, #418).
     pub reflectance: f32,
     /// Directions a marched pixel takes each frame (the camera's view marches one pixel in four).
     pub directions: u32,
@@ -137,6 +140,21 @@ pub struct HeightLightSettings {
     /// (`r.gi.heights_cube_colour`, #420): a blocked direction's guessed reflectance is grey, and
     /// the shade came out the sky's blue.
     pub cube_colour: bool,
+    /// Whether a march goes through the plants' crowns as half open (`r.gi.heights_crowns`,
+    /// #418): a plant stands in no column of the heights, and the lawn under a tree had the whole
+    /// sky. Off, the plants' tops are not drawn.
+    pub crowns: bool,
+    /// What a crown stops of the light through it: an extinction, per metre. Fitted with
+    /// `crown_clear` on the village's garden under the sky alone (the sun at the horizon), where
+    /// a path tracer's lawn keeps 26 to 36 % of what it has with no plant round it.
+    pub crown_density: f32,
+    /// The share of a plant's height past a shrub's (1.5 m, leaves to the ground) that stands
+    /// clear under its crown: a guess, the plants' tops hold no underside.
+    pub crown_clear: f32,
+    /// The share of the sun's light on a crown that leaves it towards what stands under or beside
+    /// it, and a third of that of the open sky's: a path's leaves seen from under a crown are
+    /// 1 150 to 1 300 cd/m² by day where the lawn in the open sun is 5 400 to 10 900.
+    pub crown_through: f32,
 }
 
 impl Default for HeightLightSettings {
@@ -148,6 +166,10 @@ impl Default for HeightLightSettings {
             steps: 12,
             street_cubes: false,
             cube_colour: true,
+            crowns: true,
+            crown_density: 0.7,
+            crown_clear: 0.4,
+            crown_through: 0.085,
         }
     }
 }
@@ -406,7 +428,7 @@ impl HeightLight {
             .image(raw, ImageAccess::StorageWrite(compute))
             .buffer(scene.sky.buffer, BufferAccess::ShaderRead(compute))
             .image(scene.sky.table, ImageAccess::Sampled(compute));
-        for layer in scene.heights.layers {
+        for layer in scene.heights.layers.into_iter().chain(scene.heights.crowns) {
             builder = builder.image(layer, ImageAccess::Sampled(compute));
         }
         SunRings::declare(scene.rings, builder, compute).run(move |resources, commands| {

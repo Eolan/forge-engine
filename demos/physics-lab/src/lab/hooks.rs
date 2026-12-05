@@ -293,6 +293,7 @@ impl Scenario for LabScenario {
             exposure_range: None,
             local_exposure: false,
             shade_adapt: None,
+            height_reflectance: None,
             exposure_speeds: None,
             ray_glow: None,
             particle_lamps: false,
