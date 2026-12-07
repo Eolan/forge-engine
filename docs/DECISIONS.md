@@ -13642,6 +13642,10 @@ where the hall's walls stand.
 - **Without probes** (`--no-probes`, the tier without rays) the panes are lit as before.
 - **Measured** (2026-12-07, the village's map check on the RTX 5070 Ti against `main` without it, where `main` against itself is 0 px): the facades' panes lose the open sky's pale glare and the garden seen from a room is clearer (the `house` view 0.021 of mean ꟻLIP, the `room` view 0.052); `glass/draw` 0.004–0.008 → 0.005–0.048 ms. `reports/2026-12-07-state/room-and-house-before-after.png`.
 - **A fault it brought:** from inside by day a roller blind is darker than the wall round it. It takes the room's light alone, and no daylight through its cloth (#424).
+  - **Fixed 2026-12-07** (the owner's "work on the fixes, follow the recommendations"). Seen from a room (`room_weight`), a blind also takes the light on its far side, the daylight on the window, through its cloth.
+  - **How much:** `BLIND_THROUGH`, a fifth, a light-filtering roller blind's; the far side's luminance in the cloth's own hue, no more than twice the open sky's on that face.
+  - **In the village's `room` view at 18:00** (RTX 5060 Laptop, linear light at one exposure): the two blinds go from 329 and 273 cd/m² to 852 and 799, where the wall between the windows is 557 and the garden through them 983. They glow with the daylight, a little under the view outside. The room's other pixels do not move.
+  - **Unchanged:** without probes, 0 px; the `hall`, `landing` and `door` views within 2 px. In the `house` view, 79 px move: an inner pane seen through a window, whose camera side is a room, takes the light of the room beyond it. Image: `reports/2026-12-07-blinds/room-before-after.png`.
 
 **Not built:** the panes by area, the opaque layer beyond them and the swap between the two. No scene in this repository streams its glass, so neither of the two costs above is measured.
 

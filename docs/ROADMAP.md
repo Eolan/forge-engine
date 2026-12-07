@@ -258,7 +258,7 @@ decision is waiting (none is 🟡).
   still uses the old call.
 - **The trunks' feet** (#425): widened, and buried by how the village plants its trees.
 
-**Known faults of the latest commits:** the blinds seen from inside (#424).
+**Known faults of the latest commits:** the blinds seen from inside (#424), fixed the same evening.
 
 **The checks:** every push passes the gate, 1 336 tests on this day. The day and night checks are
 off since 2026-10-29, at the owner's word, so the accepted images are behind: the captures' last

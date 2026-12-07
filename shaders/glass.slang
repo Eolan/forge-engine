@@ -65,6 +65,10 @@ static const float BLIND_LONGEST = 0.75;
 static const float BLIND_MIN_HEIGHT = 0.4;
 // The share of the sky the window sees that reaches the blind past the reveal and the frame.
 static const float BLIND_LIGHT = 0.6;
+// What a blind's cloth lets through of the light on its far side (#424): a light-filtering roller
+// blind's, a fifth. From the room a blind is lit by the daylight on its outer face through it, as
+// well as by the room; lit by the room alone it read darker than the wall round it.
+static const float BLIND_THROUGH = 0.2;
 // Grime without textures (#339, step 2's first part): a pane's haze varies over it in soft
 // patches GRIME_PATCH metres across, between GRIME_LOW and GRIME_HIGH of its level (smudges and
 // what a cleaning missed), and dust settles along its foot, up to GRIME_FOOT more over its lowest
@@ -325,6 +329,9 @@ float4 draw_main(GlassVaryings input) : SV_Target0
     float3 sky_diffuse_pi = sh_irradiance(f[0].sky_light, l.normal);
     float3 mirror_pi = sky_pi;
     float3 diffuse_pi = sky_diffuse_pi;
+    // The light on a blind's far side, which its cloth lets through (#424): none without probes,
+    // where both sides take the open sky's as before.
+    float3 far_pi = float3(0.0);
     // D-109: when probes are bound, panes facing an enclosed room take the room's probes for
     // their mirror term and local probe irradiance for their haze veil & blinds instead of the
     // open sky (preventing white sky glare on interior windows & halls).
@@ -338,6 +345,17 @@ float4 draw_main(GlassVaryings input) : SV_Target0
         diffuse_pi = probe_irradiance_mirror(
             f[0].probes, world, l.normal, l.normal, v, sky_diffuse_pi, l.mirror, open_r, toward_r, sky_limit);
         mirror_pi = lerp(toward_r, sky_pi, sky_limit);
+        // The blind's other face from the room (#424): the daylight on the window, which its
+        // cloth lets through. From the street the room's light through it is little next to the
+        // daylight on its near face, so the far side is read from a room alone.
+        if (l.blind > 0.0 && room_weight(f[0].probes, world, l.normal, v) >= 0.5)
+        {
+            float3 open_far = sh_irradiance(f[0].sky_light, -l.normal);
+            far_pi = probe_irradiance(f[0].probes, world, -l.normal, -l.normal, -v, open_far);
+            // No more than twice the open sky's on that face: a lookup that strays (a probe in a
+            // reveal) cannot light the cloth past the daylight.
+            far_pi = min(far_pi, 2.0 * max(open_far, float3(0.0)));
+        }
     }
     float3 sky = mirror_pi * (f[0].sky_scale / PI);
     // The pane's haze (#339): what it scatters of what passes is taken from the room behind and
@@ -346,8 +364,13 @@ float4 draw_main(GlassVaryings input) : SV_Target0
     float alpha = 1.0 - through;
     float3 sky_diffuse = diffuse_pi * (f[0].sky_scale / PI);
     float3 veil = l.haze * l.through * sky_diffuse;
-    // A blind behind it (#339): its fabric lit by the sky the window sees, through the glass.
-    float3 blind = (l.blind * l.through * BLIND_LIGHT) * l.blind_albedo * sky_diffuse;
+    // A blind behind it (#339): its fabric lit by the sky the window sees, through the glass, and
+    // through the cloth by the light on its far side (#424), in the cloth's own hue: what passes a
+    // fabric takes its colour.
+    float3 cloth = l.blind_albedo / max(dot(l.blind_albedo, float3(0.2126, 0.7152, 0.0722)), 1e-3);
+    float far = dot(far_pi, float3(0.2126, 0.7152, 0.0722)) * (f[0].sky_scale / PI);
+    far = isfinite(far) ? max(far, 0.0) : 0.0;
+    float3 blind = (l.blind * l.through * BLIND_LIGHT) * (l.blind_albedo * sky_diffuse + (BLIND_THROUGH * far) * cloth);
     float fade = input.glow.w > 0.5 ? 1.0 : smoothstep(f[0].look.z, f[0].look.w, l.distance);
     float3 glow = input.glow.rgb * (f[0].exposure * fade * l.room);
     // Over what is behind, by what the pane stops: its reflection, its veil and the glow, hazed,
