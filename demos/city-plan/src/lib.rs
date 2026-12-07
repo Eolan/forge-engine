@@ -280,14 +280,12 @@ const VILLAGE_SHADE_ADAPT: f32 = 0.25;
 const VILLAGE_FAR_ROOM_DAYLIGHT: f32 = 2.7;
 /// The far rooms' lamps (#363, `ProbeParams::far_room_lamps`), `[bounce, unlit]`: a lit room with
 /// windows beyond the grids' reach takes its lamps' lumens over its surfaces round its walls,
-/// times 18, and times 14 more for the share the frame leaves unlit (past the lamps it lights,
-/// their direct light on the walls; set when it lit the 64 nearest, before #372's every lamp in
-/// reach). Set against the grids carried out to 150 m with every lamp
-/// lit, at midnight, one lit window seen straight on (fixed exposure, the window's mean in the
-/// capture): at 20 and 45 m 0.688 and 0.844 against 0.682 and 0.847 (14 read 0.02–0.03 dark,
-/// 20 as bright), at 70 and 90 m about 0.92 and 0.96 against 0.937 and 0.966. Before, the window
-/// stepped from 0.79 to 0.53 at the grids' edge and stood at 0.37 at 70 m.
-const VILLAGE_FAR_ROOM_LAMPS: [f32; 2] = [18.0, 14.0];
+/// times 9, and times 7 more for the share the frame leaves unlit (past the lamps it lights, their
+/// direct light on the walls). Set against the grids carried out to 150 m with every lamp lit, at
+/// midnight, on 13 lit windows of three views in linear light (#376, 2026-12-08): their median
+/// 0.98 of it, 0.31 stop off on average, where #363's 18 and 14 (set on one window's tone-mapped
+/// mean) gave 1.36 and 0.61 stop.
+const VILLAGE_FAR_ROOM_LAMPS: [f32; 2] = [9.0, 7.0];
 /// Paved ground per crack on the paving (D-074), m².
 const CRACKS_EVERY: f64 = 150.0;
 

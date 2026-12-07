@@ -8606,6 +8606,11 @@ from 0.79 to 0.53 at the grids' edge and stood at 0.37 at 70 m, against the grid
 - **Seen:** on #354's dolly at midnight the room under the lit balcony now glows through its door
   as the grids light it; the map check (15:00) moved by ꟻLIP up to 0.009, a far room through a
   window, accepted.
+- **Set again on 13 windows, 2026-12-08 (#376):** `[9, 7]`, half of the first.
+  - **How measured:** the village at midnight (`--time-of-day 1.5`), the junction, green and house views at EV 2, frame 240. Every lit window the reference shows (`--probe-rooms 150 --probe-room-pool 32768 --all-lamps`) that the far rooms' term lights: its mean in linear light against the reference.
+  - **Result:** `[18, 14]` read their median at 1.36 of it and 0.61 stop off on average (#376's small window at 1.40, where it read 0.13 before 822be71a and D-109). `[13, 10]` gave 1.15. `[9, 7]` gives 0.98 and 0.31 stop, eight within a tenth. A window inside the grids reads 1.00 either way, and the day does not move (the house view at 18:00, 6 px at 3 levels).
+  - **Left over:** the model's own spread. The big windows read 1.3 to 1.7 times the reference and one room on the green 2.5 times. Two small ones read 4 and 7 times a reference that leaves their rooms almost dark (probably rooms its pool did not reach).
+  - **Why the first factors were high:** #363's window was read in the tone-mapped capture, whose curve compresses the steps it is set by.
 
 **The furniture out of the probes' rays (2026-10-29, #363).** The owner's walk named three
 rooms' light ("lighting issue", "quite a lot of lighting issues"). In a bedroom the floor took its
