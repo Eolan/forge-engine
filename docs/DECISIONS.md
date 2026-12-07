@@ -13600,6 +13600,15 @@ where the hall's walls stand.
 
 **Not decided:** the radius, and whether the far layer takes the fake rooms of `window` materials where a chunk has an atlas.
 
+**Built (its reflections indoors, 2026-11-22):** a pane's mirror term, its haze's veil and its blind take the probes' light where the scene has probes (`GlassParams::probes`, `probe_irradiance_mirror` in `shaders/glass.slang`).
+- **In a room** the mirror is what the room's probes hold towards the reflection, the sky only as far as the room lets it in (`room_sky`). Outside it stays the sky; the veil and the blind take the probes' light there too, so a street that hides part of the sky dims them.
+- **The traced mirror** (`trace_requested`) takes off the same base it replaces (`RayRequests::probe_base`), or a pane would lose a sky it never had.
+- **Without probes** (`--no-probes`, the tier without rays) the panes are lit as before.
+- **Measured** (2026-12-07, the village's map check on the RTX 5070 Ti against `main` without it, where `main` against itself is 0 px): the facades' panes lose the open sky's pale glare and the garden seen from a room is clearer (the `house` view 0.021 of mean ꟻLIP, the `room` view 0.052); `glass/draw` 0.004–0.008 → 0.005–0.048 ms. `reports/2026-12-07-state/room-and-house-before-after.png`.
+- **A fault it brought:** from inside by day a roller blind is darker than the wall round it. It takes the room's light alone, and no daylight through its cloth (#424).
+
+**Not built:** the panes by area, the opaque layer beyond them and the swap between the two. No scene in this repository streams its glass, so neither of the two costs above is measured.
+
 ## D-110 — The rays at a hand-over: a fading piece met as often as it is drawn ✅ (proposed 2026-11-11; accepted 2026-11-22: the owner follows the recommendation, option A)
 
 **The problem.** At a hand-over (D-106) the picture crosses from a stand-in to its pieces over 8 to 40 m, pixel by pixel. The rays' structure cannot: a piece is in it or not.
@@ -13627,6 +13636,11 @@ Measured on the city flight (2026-11-11, after the hull rule and the played run'
 - `Visibility::fading` (`INSTANCE_FADING`) in `forge-render/src/meshlet.rs` marks instances in a D-106 handover non-opaque in `tlas_instances_main` (`FORCE_NO_OPAQUE | DISABLE_OPACITY_MICROMAPS_EXT`).
 - `r.rays.fade` (`rs::ray_fade`, default `false`) drives `MeshletRenderer::fade_rays` → `OPTION_FADE_RAYS`.
 - `ray_candidate_kept` in `shaders/meshlet.slang` tests fading candidates against `[fade_goes, fade_comes)` using `g_ray_fade_noise` seeded from D-106's exact per-pixel draw noise (`interleaved_gradient_noise(pixel, noise_frame, (41, 7))`) in the resolve, sun shadow trace, and GI trace passes so stand-ins and replacement pieces take complementary ray shares.
+- **Its limits as built:**
+  - **The shares match for a piece that fades as a whole.** A piece that fades by the pixel (`InstanceFade`'s negative bands, D-106) is drawn with each pixel's own share at its distance (`cutout_kept`), where the rays take the whole piece's (`ladder[instance]`: the most any of its points allows). In its band such a piece is met more often than it is drawn. Option A asked for the fade at the hit; that is still to do.
+  - **Only three passes' rays are tested:** the resolve's, the sun's shadow trace and the bounce's. The probes' rays and the rays a later pass asks for (`trace_requested`: the glass, the water) meet a fading piece always.
+  - **Nothing flags a piece yet:** no demo sets `Visibility::fading`, so `r.rays.fade 1` changes no picture here. What it costs is not measured either: with it on, every ray goes through the candidate loop's opacity rules (`ray_opacity`).
+- **Not done:** the city flight (`shadow/trace`, `gi/trace`, the areas that step), which step 2 waits for.
 
 ## D-111 — The first launch on a GPU with ray queries but little headroom: which tier it picks ✅ (the owner, 2026-11-21: by the preset)
 

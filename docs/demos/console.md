@@ -224,6 +224,7 @@ command line": `--no-ao` and `--set r.ao=0` give the same image to the pixel.
 | `r.probes` | the probes' diffuse light | 0, 1 | 1 |
 | `r.sky_light` | the sky's light | 0, 1 | 1 |
 | `r.rays` | ray tracing as a whole, read at start (D-108's choice): 0 makes the device without the GPU's ray queries, and the frame is the tier without rays (the rings, the lamps' atlas, the screen's reflections, the cubes' light); the menu's "Ray tracing" row; `FORGE_NO_RAY_QUERY=1` does the same for one run; the first launch writes 0 where it picks the low or the medium preset (D-111) | 0, 1 | 1 |
+| `r.rays.fade` | at a hand-over (D-106), rays meet a fading piece by chance, as often as its share is drawn (D-110, step 1): for the pieces a scene flags (`Visibility::fading`; no demo here does yet) | 0, 1 | 0 |
 | `r.shadows` | the sun's ray-traced shadows | 0, 1 | 1 |
 | `r.shadows.mode` | the sun's shadow by rays or by the cached shadow rings (D-108), which need no ray | rays, rings | rays, or rings on a device without ray queries |
 | `r.shadows.budget` | rings: rectangles a frame may draw for moves and changes | 0 to 32 | 6 |

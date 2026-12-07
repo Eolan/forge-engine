@@ -2815,6 +2815,26 @@ crowns' ladder (proxies, shells, far shadows) is still the lumps'. Images:
 `reports/2026-10-31-flora/` (`green-before.png`, `green-after.png`, `shoot-atlas.png`,
 `street-tree-after.png`, `street-tree-lumps.png`).
 
+## Trunks' feet and bark, rooms by the window (2026-11-22)
+
+- **A trunk's foot** (`forge_geom::flora::wood`): a root of 8 cm of radius or more widens, 1.2 to 1.3
+  times its radius at the plant's own ground, and goes 8 to 14 cm under it. **It does not show in the
+  village yet:** its trees are planted 0.30 m under the ground people walk on (#425), which buries
+  nearly all of it.
+- **Bark coordinates:** the wood's tubes have UVs, whole tiles round a limb and the metres along it.
+  No row reads them yet: the village's bark is two tones without a texture. The tiles round a limb
+  change with its radius from one segment to the next, so a texture would break there.
+- **Net curtains by the room:** in a mesh with several windows each room behind the glass draws its
+  own curtain, where the whole mesh had one.
+- **A shop's goods** are muted, a third of the way from a warm grey to their own colours.
+- **`RenderLayer::interior_uv`:** a window row can fit one whole room to each pane by its UVs
+  (`floor` the room, `frac` the place in the pane), for a building in one mesh, where the boxes of
+  4 m put a wall across a window. No row here sets it.
+
+With D-109's light on the panes, the map check's thirteen views move by 0.001 to 0.052 of mean ꟻLIP
+(2026-12-07; `main` against itself 0 px), the most in `room` and `house`, by their panes; the frame
+by −0.07 to +0.13 ms of 5.4–10.3.
+
 ## The village's lots per street side (D-083's fifth step, #308, 2026-10-30)
 
 The owner's review of the walls on 2026-10-29: "the wall placements are over complicated in a lot

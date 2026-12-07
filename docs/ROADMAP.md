@@ -28,7 +28,7 @@ below is kept as the record of what was asked:
 | D-011 audio stack | see audio.md | audio |
 | D-013 vegetation ladder | mesh → cards → octahedral → voxel aggregate → canopy | forest demo |
 
-## Checkpoint 2 — 2026-09-25 (this one): the order of work
+## Checkpoint 2 — 2026-09-25: the order of work
 
 Phase 1 is delivered except the leftovers below. Its numbers are in `docs/PROFILE.md` and
 the demo pages. A session starts from the top of this list: one issue, verified with the
@@ -230,6 +230,41 @@ Then #39 (the RTX 3080 run, which can also retry #95's double buffer).
 - a more organic town (#91).
 
 Older ideas: #12, #17, #24.
+
+## Checkpoint 3 — 2026-12-07: where it stands
+
+A picture of `main` on this day. The decisions (`DECISIONS.md`) and the issues hold the detail; no
+decision is waiting (none is 🟡).
+
+**On `main` since 2026-10-31:**
+
+| Theme | State |
+|---|---|
+| Authored worlds (D-104 to D-106) | materials that move with the clock; textures streamed by need; pieces shown by their own ranges, crossing with their stand-ins (#399, closed) |
+| The tier without rays (D-108, D-111) | built to step 6 and a player's choice (`r.rays`); the first launch takes it under 8 GiB of video memory. Its light indoors and under trees is being fitted to a path's (#417, #418, #421) |
+| Relief from height maps (D-107) | built, on by default for the sets that have them |
+| Look (D-099 to D-103) | fog lit by lamps, a scene's own grading, distance fog, lamp channels, holograms |
+| Glass (D-109) | the panes take their room's light; the panes by area and the far layer are not built |
+| Rays at a hand-over (D-110) | step 1 behind `r.rays.fade`, off: no scene flags a piece, the cost and the city flight are not measured, and a piece fading by the pixel is met more often than it is drawn |
+
+**Plants and the wood, as left on 2026-10-31:**
+- **Leaves at the twigs' tips** (D-091, #379): a prototype behind `--twig-leaves`. The look was
+  accepted; before it is the default it needs its far steps made from the shoots, and its cost cut
+  (1.3 to 2.5 ms more in the village then).
+- **The wood's exposure** (D-093): done, a quarter of the way.
+- **The wood's light** (#381): diagnosed, not started. The far shadows and the probes meet opaque
+  crowns; the proposal, crowns as volumes of leaves, needs a design and a patent check first.
+- **A plant's scale** (#380): the engine has a scale per axis (`add_instance_scaled`); city-plan
+  still uses the old call.
+- **The trunks' feet** (#425): widened, and buried by how the village plants its trees.
+
+**Known faults of the latest commits:** the blinds seen from inside (#424).
+
+**The checks:** every push passes the gate, 1 336 tests on this day. The day and night checks are
+off since 2026-10-29, at the owner's word, so the accepted images are behind: the captures' last
+set is from before the driver 621.40 (`tools/verify.sh` asks for `--rebaseline`), a milestone check
+is 451 commits late, and the map check's accepted set is of 2026-10-30. Until they are taken again,
+compare a change with a build of `main` from the same day, as this checkpoint did.
 
 ## The living showcase: `asteroids` (the ballad)
 
