@@ -826,11 +826,10 @@ fn footprint(v: &CubeVolume) -> (Vec2, Vec2) {
         let p = v.scene(c);
         Vec2::new(p.x, p.z)
     });
-    corners
-        .iter()
-        .fold((Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)), |(a, b), &c| {
-            (a.min(c), b.max(c))
-        })
+    corners.iter().fold(
+        (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)),
+        |(a, b), &c| (a.min(c), b.max(c)),
+    )
 }
 
 /// Lays the shading's grid over the `listed` cubes (the set's first, in its order): each cell
@@ -1443,7 +1442,10 @@ mod tests {
         lay_grid(&mut set, &volumes.iter().collect::<Vec<_>>());
         assert_eq!(cell_names(&set, 0.0, 0.0), None);
         // The record the shading reads, as `CubeSet` in `reflection_cubes.slang`.
-        assert_eq!(std::mem::size_of::<GpuCubeSet>(), 16 + 64 * 64 + 2048 * 16 + 16 + 8192 * 4);
+        assert_eq!(
+            std::mem::size_of::<GpuCubeSet>(),
+            16 + 64 * 64 + 2048 * 16 + 16 + 8192 * 4
+        );
     }
 
     #[test]
