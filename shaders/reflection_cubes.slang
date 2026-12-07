@@ -31,7 +31,15 @@ public struct CubeSet
     // its wall. Beside the cubes, not in them: a cube's record is copied by every pixel that
     // looks through the list.
     public float4 patches[2048]; // 64 cubes, CUBE_PATCHES each, four records
+    // The grid over the listed cubes (`GpuCubeSet::cells`): its first cell's corner (x, z), 1 / a
+    // cell's side, 1 where it is laid; per cell two words, the cubes whose reach meets it, a byte
+    // each in the list's order, 0xFF after the last, a first byte of 0xFE for the whole list.
+    public float4 grid;
+    public uint4 cells[2048]; // CUBE_GRID x CUBE_GRID cells, two words each, two cells a record
 };
+
+public static const uint CUBE_GRID = 64u;      // `reflection_cubes::CUBE_GRID`
+public static const uint CUBE_CELL_MOST = 8u;  // the most cubes a cell names
 
 public static const uint CUBE_TILES = 8u;        // `reflection_cubes::CUBE_TILES`
 public static const uint CUBE_TILE_TEXELS = 256u;
@@ -125,8 +133,27 @@ public void cube_pick_among(CubeSet* set, float3 p, float3 facing, bool face, bo
         weight[k] = 0.0;
         rank[k] = 0.0;
     }
-    for (uint i = 0u; i < set[0].count; i++)
+    // The cubes the point's grid cell names, in the list's order, or the whole list: those whose
+    // reach the cell does not meet cover nothing there.
+    uint2 named = uint2(0xFFFFFFFFu);
+    bool whole = set[0].grid.w == 0.0;
+    if (!whole)
     {
+        float2 at = (p.xz - set[0].grid.xy) * set[0].grid.z;
+        if (all(at >= 0.0) && all(at < float(CUBE_GRID)))
+        {
+            uint k = uint(at.y) * CUBE_GRID + uint(at.x);
+            uint4 pair = set[0].cells[k >> 1u];
+            named = (k & 1u) != 0u ? pair.zw : pair.xy;
+            whole = (named.x & 0xFFu) == 0xFEu;
+        }
+    }
+    uint looked = whole ? set[0].count : CUBE_CELL_MOST;
+    for (uint j = 0u; j < looked; j++)
+    {
+        uint i = whole ? j : ((j < 4u ? named.x : named.y) >> (8u * (j & 3u))) & 0xFFu;
+        if (i == 0xFFu)
+            break;
         Cube c = set[0].cubes[i];
         if (c.tile.z == 0u && !face)
             continue;

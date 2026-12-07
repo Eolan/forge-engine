@@ -35,6 +35,13 @@ const NEIGHBOUR_STOREY: f32 = 0.5;
 pub const CUBE_CAPACITY: usize = (CUBE_TILES * CUBE_TILES) as usize;
 /// The most cubes the shading looks through (`CubeSet` in `meshlet.slang`).
 pub const CUBE_LIST: usize = 32;
+/// Cells a side of the shading's grid over the listed cubes ([`GpuCubeSet::cells`]).
+pub const CUBE_GRID: usize = 64;
+/// The most cubes a grid cell names; past it a point there looks through the whole list.
+const CUBE_CELL_MOST: usize = 8;
+/// How far the shading reads a cube beyond its walls, metres (`CUBE_PAST_ITS_WALLS` in
+/// `reflection_cubes.slang`): what its grid cells cover round its box.
+const CUBE_PAST_ITS_WALLS: f32 = 1.0;
 /// The most openings a cube lights its room through ([`CubeVolume::portals`]).
 pub const CUBE_PORTALS: usize = 4;
 /// The flat patches of light a cube's record holds (`Cube::patches` in `reflection_cubes.slang`):
@@ -373,6 +380,15 @@ pub struct GpuCubeSet {
     /// half length; its second side's; the way it lights and an opening's depth. Beside the
     /// cubes: a pixel copies the record of every cube it looks through.
     pub patches: [[f32; 4]; 4 * CUBE_PATCHES * CUBE_CAPACITY],
+    /// The grid over the listed cubes' footprints (their boxes and the metre the shading reads
+    /// past their walls), [`CUBE_GRID`] cells a side: its first cell's corner (x, z), 1 / a cell's
+    /// side, and 1 where it is laid (0: a point looks through the whole list).
+    pub grid: [f32; 4],
+    /// Per cell, two words: the listed cubes whose footprint reaches it, a byte each in the list's
+    /// order, 0xFF after the last; a first byte of 0xFE, more than [`CUBE_CELL_MOST`] (the whole
+    /// list). A point in the room it stands in loops over a cube or two, not the 32 nearest: in a
+    /// village room at 1600 x 900 the 24 furthest cost the resolve 0.8 ms and lit nothing there.
+    pub cells: [[u32; 4]; CUBE_GRID * CUBE_GRID / 2],
 }
 
 impl GpuCubeSet {
@@ -744,10 +760,16 @@ impl CubeSet {
             pad: 0,
             cubes: [GpuCube::zeroed(); CUBE_CAPACITY],
             patches: [[0.0; 4]; 4 * CUBE_PATCHES * CUBE_CAPACITY],
+            grid: [0.0; 4],
+            cells: [[u32::MAX; 4]; CUBE_GRID * CUBE_GRID / 2],
         };
+        let mut listed = Vec::with_capacity(CUBE_LIST);
         let held = self.near.iter().filter_map(|&i| Some((i, self.slots[i]?)));
         for (i, slot) in held.take(CUBE_CAPACITY) {
             let v = &self.volumes[i];
+            if listed.len() < CUBE_LIST {
+                listed.push(v);
+            }
             // Its openings, then the sun's patch inside each, under the sun it was last drawn
             // under: the light kept for a patch is what the cube saw there.
             let openings = v.portals.iter().filter(|p| p.half.min_element() > 0.0);
@@ -785,7 +807,72 @@ impl CubeSet {
             set.total += 1;
         }
         set.count = set.total.min(CUBE_LIST as u32);
+        lay_grid(&mut set, &listed);
         set
+    }
+}
+
+/// Where on the ground (x, z) a volume's box and the metre read past its walls stand: the corners
+/// of the rectangle round them, in the scene frame.
+fn footprint(v: &CubeVolume) -> (Vec2, Vec2) {
+    let (lo, hi) = (v.min - CUBE_PAST_ITS_WALLS, v.max + CUBE_PAST_ITS_WALLS);
+    let corners = [
+        Vec3::new(lo.x, 0.0, lo.z),
+        Vec3::new(hi.x, 0.0, lo.z),
+        Vec3::new(lo.x, 0.0, hi.z),
+        Vec3::new(hi.x, 0.0, hi.z),
+    ]
+    .map(|c| {
+        let p = v.scene(c);
+        Vec2::new(p.x, p.z)
+    });
+    corners
+        .iter()
+        .fold((Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)), |(a, b), &c| {
+            (a.min(c), b.max(c))
+        })
+}
+
+/// Lays the shading's grid over the `listed` cubes (the set's first, in its order): each cell
+/// names those whose footprint reaches it. A point outside every footprint is in no cube's reach,
+/// and the grid spans them all.
+fn lay_grid(set: &mut GpuCubeSet, listed: &[&CubeVolume]) {
+    if listed.is_empty() {
+        return;
+    }
+    let feet: Vec<(Vec2, Vec2)> = listed.iter().map(|v| footprint(v)).collect();
+    let lo = feet.iter().fold(Vec2::splat(f32::MAX), |a, f| a.min(f.0));
+    let hi = feet.iter().fold(Vec2::splat(f32::MIN), |a, f| a.max(f.1));
+    let cell = (hi - lo).max_element().max(1.0) / CUBE_GRID as f32;
+    set.grid = [lo.x, lo.y, 1.0 / cell, 1.0];
+    let mut counts = [0u8; CUBE_GRID * CUBE_GRID];
+    let index = |p: Vec2| {
+        let c = ((p - lo) / cell).floor();
+        let at = |v: f32| (v.max(0.0) as usize).min(CUBE_GRID - 1);
+        (at(c.x), at(c.y))
+    };
+    for (i, (a, b)) in feet.iter().enumerate() {
+        let (from, to) = (index(*a), index(*b));
+        for y in from.1..=to.1 {
+            for x in from.0..=to.0 {
+                let k = y * CUBE_GRID + x;
+                let n = usize::from(counts[k]);
+                if n > CUBE_CELL_MOST {
+                    continue;
+                }
+                if n == CUBE_CELL_MOST {
+                    // Too many: the whole list there.
+                    let first = &mut set.cells[k / 2][2 * (k % 2)];
+                    *first = (*first & !0xFF) | 0xFE;
+                    counts[k] = u8::MAX;
+                    continue;
+                }
+                let (w, shift) = (2 * k + n / 4, 8 * (n % 4));
+                let at = &mut set.cells[w / 4][w % 4];
+                *at = (*at & !(0xFF << shift)) | ((i as u32) << shift);
+                counts[k] += 1;
+            }
+        }
     }
 }
 
@@ -1309,6 +1396,54 @@ mod tests {
         c.set_volumes(vec![room(0.0).lit_through(vec![door]), room(6.0)]);
         c.plan(Vec3::new(1.0, 1.5, -2.0), Vec3::Y, &[], 6, true);
         assert_eq!(c.len(), 2, "the two rooms");
+    }
+
+    /// The cubes a point's grid cell names, as the shading reads them (`cube_cell` in
+    /// `reflection_cubes.slang`): `None` for the whole list.
+    fn cell_names(set: &GpuCubeSet, x: f32, z: f32) -> Option<Vec<u32>> {
+        if set.grid[3] == 0.0 {
+            return None;
+        }
+        let at = (Vec2::new(x, z) - Vec2::new(set.grid[0], set.grid[1])) * set.grid[2];
+        if at.min_element() < 0.0 || at.max_element() >= CUBE_GRID as f32 {
+            return Some(Vec::new());
+        }
+        let k = at.y as usize * CUBE_GRID + at.x as usize;
+        let bytes = (0..CUBE_CELL_MOST)
+            .map(|j| {
+                let w = 2 * k + j / 4;
+                (set.cells[w / 4][w % 4] >> (8 * (j % 4))) & 0xFF
+            })
+            .collect::<Vec<_>>();
+        if bytes[0] == 0xFE {
+            return None;
+        }
+        Some(bytes.into_iter().take_while(|&b| b != 0xFF).collect())
+    }
+
+    #[test]
+    fn a_point_looks_through_the_cubes_whose_reach_its_grid_cell_meets() {
+        // Three rooms in a row, 10 m apart, and a turned one; all listed.
+        let mut volumes = vec![room(0.0), room(10.0), room(20.0), turned_room()];
+        let mut set = GpuCubeSet::zeroed();
+        set.cells = [[u32::MAX; 4]; CUBE_GRID * CUBE_GRID / 2];
+        lay_grid(&mut set, &volumes.iter().collect::<Vec<_>>());
+        // In the middle room, it and no other; its walls' outer metre too.
+        assert_eq!(cell_names(&set, 10.0, 0.0), Some(vec![1]));
+        assert_eq!(cell_names(&set, 13.8, 0.0), Some(vec![1]));
+        // Between two rooms' reaches, nothing.
+        assert_eq!(cell_names(&set, 15.0, 0.0), Some(vec![]));
+        // The turned room: round (10, 20), 4 m by 2 m along (1, 1).
+        assert!(cell_names(&set, 10.0, 20.0).unwrap().contains(&3));
+        // Past every footprint, nothing.
+        assert_eq!(cell_names(&set, -50.0, 0.0), Some(vec![]));
+        // Nine rooms over one point: the whole list there.
+        volumes = (0..9).map(|_| room(0.0)).collect();
+        set.cells = [[u32::MAX; 4]; CUBE_GRID * CUBE_GRID / 2];
+        lay_grid(&mut set, &volumes.iter().collect::<Vec<_>>());
+        assert_eq!(cell_names(&set, 0.0, 0.0), None);
+        // The record the shading reads, as `CubeSet` in `reflection_cubes.slang`.
+        assert_eq!(std::mem::size_of::<GpuCubeSet>(), 16 + 64 * 64 + 2048 * 16 + 16 + 8192 * 4);
     }
 
     #[test]

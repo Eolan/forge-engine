@@ -13117,6 +13117,8 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 
 *Its check.* 0 pixels with rays against `main`; validation and sync validation without ray queries on both paths; the bar with its smoke and its fog against the rays' at one exposure; the cost of each part.
 
+**Amended 2026-12-08: the cubes' lookup through a grid (#426).** Every pixel's cube lookup (`cube_pick_among`) looped over the shading list, the 32 nearest cubes, to find the volumes it stands in: 0.7 to 0.9 ms of the resolve without rays at 1600 x 900 in the village. The table now carries a grid over the listed cubes' footprints, their boxes and the metre read past their walls (`GpuCubeSet::grid`, `cells`, 64 x 64 cells of up to 8 cubes). A point loops over the cubes its cell names, in the list's order, the whole list where a cell holds more. A point outside every footprint loops over none: no cube reaches it. The picture is the same to the pixel in the village's room, house front, main street and green and the city's street. The timings are in `PROFILE.md`.
+
 **Measured 2026-12-07: what lights the garden under its trees, and why no constant fits it (#421).** Nothing changed in the code. These are the measurements for the next step. The village's garden from the front door (`--view=66.5,1.6,-164.6,146.8,0`), the lawn in the shade of the tree ahead, cd/m² at one exposure against `r.gi.reference 4`, RTX 5060 Laptop GPU, `main` at f443f57a.
 
 - **The path's light there, taken apart** by making a kind of surface black to its rays (a temporary edit of `ray_hit_lit`), `--clouds 0`:

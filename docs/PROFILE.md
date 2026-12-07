@@ -3178,6 +3178,19 @@ Both tiers on an RTX 5060 Laptop GPU (8 GB, driver 621.24, 2026-11-21; 1600 x 90
 
 Video memory in use: 1.3 to 1.7 GiB of a 7.1 GiB budget in these views, the same in both tiers within 40 MiB. To look at next: the room without rays, where `shading/standard` costs 1.5 ms more than traced.
 
+**The cubes' grid (#426, 2026-12-08).** That room's extra cost was mostly the reflection cubes' lookup: every pixel looped over the 32 nearest cubes to find the volumes it stands in. A grid over their footprints (64 x 64 cells, each naming up to 8 cubes in the list's order, `GpuCubeSet::cells`) lets a point loop over its cell's. Same machine and settings as the table above (1600 x 900, the anti-aliasing off, 900 frames, 18:00, one run each; every image the same to the pixel):
+
+| View, without rays | `shading/standard` | The frame |
+|---|---|---|
+| A room of the village (`--view=72.0,1.6,-173.6,56.0,-12`) | 8.33 → 7.64 | 17.34 → 16.61 |
+| The village's house front (`--view=77.2,1.7,-183.9,146.8,0`) | 7.44 → 6.56 | 16.72 → 15.75 |
+| Its main street (`--view=-79.8,1.7,-272.0,-98.3,0`) | 3.54 → 3.13 | 11.88 → 11.53 |
+| Its green (`--view=12.9,1.7,-226.0,176.1,-5`) | 4.92 → 4.05 | 13.65 → 12.82 |
+| The city's street (`city-blocks`, `--view=-8,1.7,1135,-50,10`) | 1.25 → 1.27 | 7.38 → 7.54 |
+| The house front, traced | 5.77 → 5.74 | 19.82 → 19.57 |
+
+What is left of the room's extra cost: the openings' light (`r.gi.portals`, 1.0 ms) and the lamps' atlas (`shadow/lamp rays`, 2.2 ms).
+
 The light the city leaves a surface (D-108, step 6, `r.gi.heights`). RTX 5060 Laptop GPU, 1600 x 900, the anti-aliasing off, milliseconds of GPU time per frame over 298 frames, `--set r.rays=0`; the passes from one run, the frame from two, which differ by up to 0.8 ms:
 
 | Pass | The city's street, evening | Its avenue, noon | The city from above, noon | The village's street | A room of the village |
