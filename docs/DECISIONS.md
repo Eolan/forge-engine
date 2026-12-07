@@ -13135,6 +13135,11 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
   - **The sun read where a march goes into a crown** in place of over its top. The leaves there are in shade at 18:00 as at noon, and the crowns' light went to nothing.
 
   The patches are on the laptop (two stashes).
+- **The street cubes at a met wall, prototyped the same day** (the owner's "Yes, prototype it"). The march takes what the cubes covering the met point see along the way from each one's point to it, mip level 1, in place of the guess. The cubes are captured before the march so it reads them this frame. The patch is on #421, not kept. Lawn and wall against the path under the default clouds, with the crowns' light as now:
+  - **Under the sky alone the wall is put right** (+36 % → −3 %), and at 18:00 the lawn in the trees' shade goes from −12 % to +5 %. At noon it goes from +13 % to +27 %.
+  - **With the crowns' light off and no clouds**, the lawn in shade gets 532 against the path's 876 with black leaves (366 before), and the shaded wall 1 522 against 2 896 (1 884 before).
+  - **The cube that lights it stands where the camera has been:** at the door, a metre from the house front, which it sees edge on. A cube given by hand mid-garden (`--reflection-cube 62,2,-158,12,4,12`) puts the 18:00 lawn and wall near the path (809, 4 253 and 2 552 against 876, 4 250 and 2 896) and the noon shade a third over. That test is not clean: a cube given by hand is a room's and lights everything in it.
+  - **So the cubes hold the light, if one sees the walls.** Where street cubes stand, and how a met wall picks the one facing it, is the next step.
 - **What a fix needs:** the light of the walls a march meets, at their own albedo and with their second bounce off the sunlit ground in front of them, before the crowns' light can be cut to what the path measures. One candidate: a blocked direction takes what a street cube sees along it, where one stands near, in place of a guessed reflectance. The cubes hold the walls lit as they are, though from one point (#420 takes only their colour for that reason).
 
 **Amended 2026-12-05: the heights' light in the street cubes' colour (#420).** Built on the owner's word of 2026-12-04 (to go on alone and follow the recommendations); `r.gi.heights_cube_colour 0` gives the frame without it, to the pixel.
