@@ -309,10 +309,12 @@ fn create_output(device: &Arc<Device>, extent: vk::Extent2D) -> Result<GraphImag
             width: extent.width,
             height: extent.height,
             format: HDR_FORMAT,
-            // DLSS clears it (a transfer) before writing it (storage).
+            // DLSS clears it (a transfer) before writing it (storage); `--capture-linear` copies
+            // it out (#423).
             usage: vk::ImageUsageFlags::STORAGE
                 | vk::ImageUsageFlags::SAMPLED
-                | vk::ImageUsageFlags::TRANSFER_DST,
+                | vk::ImageUsageFlags::TRANSFER_DST
+                | vk::ImageUsageFlags::TRANSFER_SRC,
             aspect: vk::ImageAspectFlags::COLOR,
             mip_levels: 1,
             name: "dlss output",

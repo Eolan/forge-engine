@@ -207,7 +207,10 @@ fn create_output(device: &Arc<Device>, extent: vk::Extent2D) -> Result<GraphImag
             width: extent.width,
             height: extent.height,
             format: HDR_FORMAT,
-            usage: vk::ImageUsageFlags::STORAGE | vk::ImageUsageFlags::SAMPLED,
+            // `--capture-linear` copies it out (#423).
+            usage: vk::ImageUsageFlags::STORAGE
+                | vk::ImageUsageFlags::SAMPLED
+                | vk::ImageUsageFlags::TRANSFER_SRC,
             aspect: vk::ImageAspectFlags::COLOR,
             mip_levels: 1,
             name: "ffx output",

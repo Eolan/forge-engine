@@ -965,7 +965,11 @@ impl FsrImages {
                     width: extent.width,
                     height: extent.height,
                     format,
-                    usage: vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE,
+                    // The upscaled frame is the one shown, which `--capture-linear` copies out
+                    // (#423).
+                    usage: vk::ImageUsageFlags::SAMPLED
+                        | vk::ImageUsageFlags::STORAGE
+                        | vk::ImageUsageFlags::TRANSFER_SRC,
                     aspect: vk::ImageAspectFlags::COLOR,
                     mip_levels: 1,
                     name,

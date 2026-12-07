@@ -212,10 +212,12 @@ impl Taa {
             height: extent.height,
             format: HDR_FORMAT,
             // Written by the visibility resolve (storage) and the sky (attachment), sampled
-            // by the upscalers and the display pass.
+            // by the upscalers and the display pass; shown as it is without anti-aliasing,
+            // where `--capture-linear` copies it out (#423).
             usage: vk::ImageUsageFlags::COLOR_ATTACHMENT
                 | vk::ImageUsageFlags::SAMPLED
-                | vk::ImageUsageFlags::STORAGE,
+                | vk::ImageUsageFlags::STORAGE
+                | vk::ImageUsageFlags::TRANSFER_SRC,
             aspect: vk::ImageAspectFlags::COLOR,
             mip_levels: 1,
         });
