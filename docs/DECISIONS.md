@@ -13112,6 +13112,31 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 
 *Its check.* 0 pixels with rays against `main`; validation and sync validation without ray queries on both paths; the bar with its smoke and its fog against the rays' at one exposure; the cost of each part.
 
+**Measured 2026-12-07: what lights the garden under its trees, and why no constant fits it (#421).** Nothing changed in the code. These are the measurements for the next step. The village's garden from the front door (`--view=66.5,1.6,-164.6,146.8,0`), the lawn in the shade of the tree ahead, cd/m² at one exposure against `r.gi.reference 4`, RTX 5060 Laptop GPU, `main` at f443f57a.
+
+- **The path's light there, taken apart** by making a kind of surface black to its rays (a temporary edit of `ray_hit_lit`), `--clouds 0`:
+
+| 18:00 (`--time-of-day 0.75`) | The lawn in shade |
+|---|---|
+| The path | 956 |
+| Its leaves black | 876 |
+| Its leaves and every face steeper than 60 degrees black | 110 |
+| Its leaves and every face under 60 degrees black | 782 |
+
+  - **The light is the house front's:** the camera stands at its door, and the sun at 18:00 is ahead, on the trees' far side. Some 770 of the 876 come from faces turned sideways.
+  - **The leaves' own light is small:** 80 at 18:00 and 89 at noon. The tier's crowns give that lawn 483 and 535 (`crown_through`, 0.085), six times as much.
+  - **Under the sky alone** (`0.99`) the crowns block about right: tier 8.3 against path 7.8, the leaves 0.3 of it.
+- **So #418's fit is compensated.** The crowns' excess stands in for the house front's bounce, which the march gives at a quarter: walls at the scene's 0.3, lit once. No set of the present constants beats it. Lawn and wall, tier against path under the default clouds, mean error at the horizon, 18:00 and noon:
+  - **today's model:** 16, 7 and 8 %;
+  - **walls at 0.7 and the crowns' light as measured (×0.17):** 23, 13 and 14 %. The walls overshoot the lawn by the house (+7 % with no crowns' light at all) and still fall short under the trees (−19 %).
+- **Also tried, not kept:**
+  - **A wall's face from the heights' own slope** (`height_march` took a side hit as a wall facing back along the march). It adds 17 cd/m² there, a twentieth of what is missing.
+  - **GTAO at its contacts alone** (0.6 m) where the heights' light lights a surface. It moves every case by about 10 %, 18:00 up to the path and the horizon and noon further over.
+  - **The sun read where a march goes into a crown** in place of over its top. The leaves there are in shade at 18:00 as at noon, and the crowns' light went to nothing.
+
+  The patches are on the laptop (two stashes).
+- **What a fix needs:** the light of the walls a march meets, at their own albedo and with their second bounce off the sunlit ground in front of them, before the crowns' light can be cut to what the path measures. One candidate: a blocked direction takes what a street cube sees along it, where one stands near, in place of a guessed reflectance. The cubes hold the walls lit as they are, though from one point (#420 takes only their colour for that reason).
+
 **Amended 2026-12-05: the heights' light in the street cubes' colour (#420).** Built on the owner's word of 2026-12-04 (to go on alone and follow the recommendations); `r.gi.heights_cube_colour 0` gives the frame without it, to the pixel.
 
 - **What was wrong.** Outdoors the tier was at a path tracer's level but bluer where the sun does not reach. Step 6 gives a direction the buildings block "a guessed reflectance", grey; the shade's true light has the colour of what it faces, the sunlit paving and the lawn. A house's front in shade read 46 % over the path's blue.
