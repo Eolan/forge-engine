@@ -6844,11 +6844,7 @@ impl MeshletRenderer {
                 } else {
                     0
                 }
-                | if self.fade_rays {
-                    OPTION_FADE_RAYS
-                } else {
-                    0
-                }
+                | if self.fade_rays { OPTION_FADE_RAYS } else { 0 }
                 | self.relief.option_bits(),
             ground_window: scene.ground_window.get(),
             planet: scene.planet.get().camera,

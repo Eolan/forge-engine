@@ -329,7 +329,10 @@ fn tubes(
                     let lobe = 0.5 + 0.5 * (5.0 * theta + flare_phase).cos();
                     let r_flare = r * (1.08 + 0.32 * lobe);
                     let sink = Vec3::NEG_Y * (0.08 + 0.06 * lobe);
-                    (centre + e * r_flare + sink, (e + Vec3::Y * 0.25).normalize())
+                    (
+                        centre + e * r_flare + sink,
+                        (e + Vec3::Y * 0.25).normalize(),
+                    )
                 } else {
                     (centre + e * r, e)
                 }

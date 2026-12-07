@@ -822,27 +822,27 @@ impl Glass {
                 .image(p.distance, ImageAccess::Sampled(fragment));
         }
         draw_pass.run(move |resources, commands| {
-                set_depth(resources);
-                let attachments = [vk::RenderingAttachmentInfo::default()
-                    .image_view(resources.view(color))
-                    .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
-                    .load_op(vk::AttachmentLoadOp::LOAD)
-                    .store_op(vk::AttachmentStoreOp::STORE)];
-                let info = vk::RenderingInfo::default()
-                    .render_area(vk::Rect2D {
-                        offset: vk::Offset2D::default(),
-                        extent,
-                    })
-                    .layer_count(1)
-                    .color_attachments(&attachments);
-                commands.begin_rendering(&info);
-                commands.bind_pipeline(draw);
-                commands.set_viewport_full(extent);
-                commands.push_constants(draw, &address);
-                commands.draw(count, 1);
-                commands.end_rendering();
-                Ok(())
-            });
+            set_depth(resources);
+            let attachments = [vk::RenderingAttachmentInfo::default()
+                .image_view(resources.view(color))
+                .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
+                .load_op(vk::AttachmentLoadOp::LOAD)
+                .store_op(vk::AttachmentStoreOp::STORE)];
+            let info = vk::RenderingInfo::default()
+                .render_area(vk::Rect2D {
+                    offset: vk::Offset2D::default(),
+                    extent,
+                })
+                .layer_count(1)
+                .color_attachments(&attachments);
+            commands.begin_rendering(&info);
+            commands.bind_pipeline(draw);
+            commands.set_viewport_full(extent);
+            commands.push_constants(draw, &address);
+            commands.draw(count, 1);
+            commands.end_rendering();
+            Ok(())
+        });
         RayRequests {
             mirror,
             sun,
