@@ -803,8 +803,11 @@ bool lamp_in_storey(Lamp lamp, float3 world, uint region)
 {
     if (lamp_storeyed(lamp) && region != REGION_NONE)
     {
+        // Down to its own floor where the lamp says how high it hangs over it: a hall's ceiling
+        // lamp hangs higher than 2.7 m, and its floor took none of its light (#428).
+        float above = asfloat(lamp.flags.w);
         float dy = world.y - lamp.position_radius.y;
-        if (dy < -2.7 || dy > 0.8)
+        if (dy < -(above > 0.0 ? above + 0.1 : 2.7) || dy > 0.8)
             return false;
     }
     return true;
@@ -1109,7 +1112,7 @@ public struct Lamp
                                    // tube's (`lamp_tube`): x its half length, z -2; a wedge's
                                    // (`lamp_wedge`): x its half length, y the cut-off's cosine, z
                                    // -3, w its turn
-    public uint4 flags;            // x: LAMP_SHADOWLESS when it casts no shadow; y: the share of its light the fog does not scatter (float bits, D-099); z: its channels (`lamp_takes`, D-102); w 0
+    public uint4 flags;            // x: LAMP_SHADOWLESS when it casts no shadow; y: the share of its light the fog does not scatter (float bits, D-099); z: its channels (`lamp_takes`, D-102); w: how high it hangs over its storey's floor (float bits, `Lamp::above_floor`), 0 not known
 };
 
 // `Lamp::flags.x` (lamps.rs, `LAMP_SHADOWLESS`): a lamp whose light casts no shadow (#386), an

@@ -84,6 +84,11 @@ pub struct Lamp {
     /// otherwise, whatever stands between. An authored scene's lamps grouped by the zone of a
     /// building they light. 0: every surface. Its fog takes no heed.
     pub channels: u32,
+    /// How high over its own storey's floor it hangs, metres, for a lamp with regions (a
+    /// house's): it lights its storey from that floor up. 0: not known, 2.7 m under it. A hall's
+    /// ceiling lamp hangs higher than that, and its own floor took none of its light where the
+    /// surfaces' regions are known (#428).
+    pub above_floor: f32,
 }
 
 impl Lamp {
@@ -623,6 +628,7 @@ pub fn street_lights(lamps: &[(Vec3, f32, f32, bool)]) -> Vec<Lamp> {
                 fog: 1.0,
                 range: None,
                 channels: 0,
+                above_floor: 0.0,
             });
         }
     }
@@ -774,7 +780,7 @@ pub(crate) fn gpu_lamp(l: &Lamp, share: f32) -> GpuLamp {
             if l.shadows { 0 } else { LAMP_SHADOWLESS },
             (1.0 - l.fog.clamp(0.0, 4.0)).to_bits(),
             l.channels,
-            0,
+            l.above_floor.max(0.0).to_bits(),
         ],
     }
 }
@@ -793,6 +799,7 @@ pub const DARK: Lamp = Lamp {
     fog: 1.0,
     range: None,
     channels: 0,
+    above_floor: 0.0,
 };
 
 /// A set of lamps in a [`LampTable`].
@@ -1489,6 +1496,7 @@ mod tests {
             fog: 1.0,
             range: None,
             channels: 0,
+            above_floor: 0.0,
         };
         // 100 cd reaches about 45 m.
         assert!((reach(100.0) - 44.72).abs() < 0.01);
@@ -1531,6 +1539,7 @@ mod tests {
                 fog: 1.0,
                 range: None,
                 channels: 0,
+                above_floor: 0.0,
             }
         };
         // Six hundred house lamps within 10 m (more than MAX_LAMPS), thirty street lamps 60 to
@@ -1582,6 +1591,7 @@ mod tests {
                 fog: 1.0,
                 range: None,
                 channels: 0,
+                above_floor: 0.0,
             }
         };
         // A street of a hundred lamps 25 m apart and a house lamp; the camera at its start.
@@ -1638,6 +1648,7 @@ mod tests {
                 fog: 1.0,
                 range: None,
                 channels: 0,
+                above_floor: 0.0,
             })
             .collect();
         let light = |camera: Vec3| {

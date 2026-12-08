@@ -1182,6 +1182,7 @@ fn glow_lamp(g: &Glow) -> Option<Lamp> {
         fog: 1.0,
         range: None,
         channels: 0,
+        above_floor: 0.0,
     })
 }
 

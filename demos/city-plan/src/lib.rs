@@ -3766,6 +3766,9 @@ fn home_lamps(
                     fog: 1.0,
                     range: None,
                     channels: 0,
+                    // Over the floor its storey's lamps light down to: a sconce's from its
+                    // furniture's floor, the others' from the storey's level.
+                    above_floor: l.height as f32,
                 },
                 on,
                 kind: l.kind,

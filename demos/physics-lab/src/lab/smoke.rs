@@ -80,6 +80,7 @@ pub(super) fn lamps(time: f32) -> Vec<forge_render::lamps::Lamp> {
         fog: 1.0,
         range: None,
         channels: 0,
+        above_floor: 0.0,
     }]
 }
 

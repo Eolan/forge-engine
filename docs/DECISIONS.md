@@ -5275,6 +5275,14 @@ night (`--time-of-day 1.333`, 22:00), and in the lab's room.
   - A house lamp lights only its storey, from 2.7 m under it to 0.8 m over it. The hall is one
     region through every storey, and the bedrooms upstairs, behind the floors, took its ground
     floor's places.
+    - *Amended 2026-12-08 (#428):* down to its own floor. The village's hall hangs its ceiling
+      lamp 3.18 m over its floor, under a 3.3 m ceiling, and the floor took none of its light
+      wherever the regions are known (with rays, and without them where the reflection cubes give
+      the regions, #427). A lamp now carries how high it hangs over its storey's floor
+      (`Lamp::above_floor`, the record's last flag) and lights down to 10 cm under that floor; 0
+      keeps the 2.7 m. Traced at midnight, linear light at one exposure: the hall's frame 2.82 →
+      2.93, the door view's 5.72 → 5.86, the living room's 13.92 → 13.96
+      (`reports/2026-12-08-night-rooms/storey-traced-*`).
   - Looping over the frame's 64 lamps cost 0.5 ms in a hall. Olsson's clusters stay for lamps
     outside the houses (the streets' lamps).
 - **At most five rays a pixel:** the three lamps with the most unshadowed light there get a
