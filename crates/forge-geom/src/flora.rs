@@ -199,10 +199,18 @@ pub const TRUNK_RADIUS: f32 = 0.01;
 /// The sides of a limb's tube.
 const LIMB_SIDES: u32 = 7;
 
+/// The sides of a trunk's tube ([`wood`], order 0): its root flare's five lobes on its corners,
+/// a peak on every other one. On seven, five lobes fell between the corners and came out as an
+/// uneven oval at the tree's foot (#433).
+const TRUNK_SIDES: u32 = 10;
+
+/// The root flare's lobes round a trunk's foot.
+const FLARE_LOBES: f32 = 5.0;
+
 /// A tree's wood of `min_radius` or more (the grown plants' [`WOOD_RADIUS`]), section 0
 /// ([`grown_mesh`]; public for a host's own stand-ins): each axis of its graph (a node
-/// and the child that carries on its way, not a branch) one tapered tube of seven sides,
-/// closed. The owner saw holes in the trunks, the most at the bends (2026-10-21): each segment was
+/// and the child that carries on its way, not a branch) one tapered tube of seven sides, a
+/// trunk's ten ([`TRUNK_SIDES`]), closed. The owner saw holes in the trunks, the most at the bends (2026-10-21): each segment was
 /// a tube of its own, open, its ends square to it and its ring turned anyhow, so a bend opened a
 /// wedge on its outside and the next ring's corners left slots into the open tube.
 /// - Each ring is turned from the last by the bend between them, so a straight run's line up.
@@ -262,6 +270,14 @@ fn tubes(
 ) {
     let n = g.nodes.len();
     let parent = |i: usize| g.nodes[i].parent as usize;
+    // A tube's sides: the wood's trunk its own ([`TRUNK_SIDES`]), the rest `sides`.
+    let sides_of = |i: usize| {
+        if flare && g.nodes[i].order == 0 {
+            TRUNK_SIDES
+        } else {
+            sides
+        }
+    };
     // Each drawn node's axis from its parent, and each node's way on: its drawn child that is
     // no branch (the thickest, should there be two).
     let mut axis = vec![Vec3::Y; n];
@@ -275,8 +291,17 @@ fn tubes(
             next[p] = i;
         }
     }
-    // Where a drawn node's tube carries on into its way on through a shared ring.
-    let mitred = |j: usize| drawn(j) && next[j] != usize::MAX && axis[j].dot(axis[next[j]]) > 0.0;
+    // Where a drawn node's tube carries on into its way on through a shared ring, of as many
+    // sides.
+    let mitred = |j: usize| {
+        drawn(j)
+            && next[j] != usize::MAX
+            && axis[j].dot(axis[next[j]]) > 0.0
+            && sides_of(j) == sides_of(next[j])
+    };
+    // The tree's own turn of its trunk's rings, so that the flare's lobes, on the corners, do not
+    // stand the same way round every trunk.
+    let trunk_turn = ((g.seed & 0xFFFF) as f32 / 65536.0) * std::f32::consts::TAU;
     // Each drawn node's ring direction across its axis: carried from its parent's through the
     // bend where it carries on its parent's way, else any.
     let mut across = vec![Vec3::X; n];
@@ -285,13 +310,16 @@ fn tubes(
         across[i] = if drawn(p) && next[p] == i {
             let turned = glam::Quat::from_rotation_arc(axis[p], axis[i]) * across[p];
             (turned - axis[i] * turned.dot(axis[i])).normalize()
+        } else if flare && g.nodes[i].order == 0 {
+            glam::Quat::from_axis_angle(axis[i], trunk_turn) * axis[i].any_orthonormal_vector()
         } else {
             axis[i].any_orthonormal_vector()
         };
     }
-    // A ring's corner `k` across axis `along`, counted from `u`: its unit direction from the axis.
-    let corner = |u: Vec3, along: Vec3, k: u32| {
-        let t = k as f32 / sides as f32 * std::f32::consts::TAU;
+    // A ring's corner `k` of `count` across axis `along`, counted from `u`: its unit direction
+    // from the axis.
+    let corner = |u: Vec3, along: Vec3, k: u32, count: u32| {
+        let t = k as f32 / count as f32 * std::f32::consts::TAU;
         u * t.cos() + along.cross(u) * t.sin()
     };
     // Node `j`'s shared ring: each corner of its own tube's end moved along its axis onto the
@@ -301,9 +329,10 @@ fn tubes(
         let half = (a + b).normalize();
         let turn = glam::Quat::from_rotation_arc(a, b);
         let r = g.nodes[j].radius;
-        (0..sides)
+        let count = sides_of(j);
+        (0..count)
             .map(|k| {
-                let e = corner(across[j], a, k);
+                let e = corner(across[j], a, k, count);
                 let s = -r * e.dot(half) / a.dot(half);
                 (g.nodes[j].pos + e * r + a * s, (e + turn * e).normalize())
             })
@@ -317,16 +346,16 @@ fn tubes(
             dist[i] = dist[p as usize] + g.nodes[i].pos.distance(g.nodes[p as usize].pos);
         }
     }
-    let flare_phase = ((g.seed & 0xFFFF) as f32 / 65536.0) * std::f32::consts::TAU;
-
     // A plain ring round `centre`, square to node `i`'s axis.
     let ring = |i: usize, centre: Vec3, r: f32, root_buttress: bool| -> Vec<(Vec3, Vec3)> {
-        (0..sides)
+        let count = sides_of(i);
+        (0..count)
             .map(|k| {
-                let theta = k as f32 / sides as f32 * std::f32::consts::TAU;
-                let e = corner(across[i], axis[i], k);
+                let theta = k as f32 / count as f32 * std::f32::consts::TAU;
+                let e = corner(across[i], axis[i], k, count);
                 if root_buttress {
-                    let lobe = 0.5 + 0.5 * (5.0 * theta + flare_phase).cos();
+                    // A peak on every other corner of the trunk's ten.
+                    let lobe = 0.5 + 0.5 * (FLARE_LOBES * theta).cos();
                     let r_flare = r * (1.08 + 0.32 * lobe);
                     let sink = Vec3::NEG_Y * (0.08 + 0.06 * lobe);
                     (
@@ -363,10 +392,12 @@ fn tubes(
         let u_tiles = (std::f32::consts::TAU * mean_r * 0.85).round().max(1.0);
         let v0 = dist[p] * 0.85;
         let v1 = dist[i] * 0.85;
-        for k in 0..sides as usize {
-            let l = (k + 1) % sides as usize;
-            let u0 = (k as f32 / sides as f32) * u_tiles;
-            let u1 = ((k + 1) as f32 / sides as f32) * u_tiles;
+        let count = sides_of(i) as usize;
+        debug_assert_eq!((start.len(), end.len()), (count, count));
+        for k in 0..count {
+            let l = (k + 1) % count;
+            let u0 = (k as f32 / count as f32) * u_tiles;
+            let u1 = ((k + 1) as f32 / count as f32) * u_tiles;
             let (p0, p1, q0, q1) = (start[k], start[l], end[k], end[l]);
             smooth_triangle_uv(
                 mesh,
@@ -387,10 +418,10 @@ fn tubes(
             // Closed by a cone half its radius long.
             let tip = g.nodes[i].pos + axis[i] * g.nodes[i].radius * 0.5;
             let v_tip = v1 + g.nodes[i].radius * 0.5;
-            for k in 0..sides as usize {
-                let l = (k + 1) % sides as usize;
-                let u0 = (k as f32 / sides as f32) * u_tiles;
-                let u1 = ((k + 1) as f32 / sides as f32) * u_tiles;
+            for k in 0..count {
+                let l = (k + 1) % count;
+                let u0 = (k as f32 / count as f32) * u_tiles;
+                let u1 = ((k + 1) as f32 / count as f32) * u_tiles;
                 let n0 = (end[k].1 + axis[i]).normalize();
                 let n1 = (end[l].1 + axis[i]).normalize();
                 smooth_triangle_uv(
@@ -1287,17 +1318,29 @@ mod tests {
                         way_on[p] = i;
                     }
                 }
-                let starts = (0..nodes.len())
+                let starts: Vec<usize> = (0..nodes.len())
                     .filter(|&i| drawn(i))
                     .filter(|&i| {
                         let p = nodes[i].parent as usize;
                         !(drawn(p) && way_on[p] == i && along(p).dot(along(i)) > 0.0)
                     })
-                    .count();
+                    .collect();
+                // Each start's ring: a trunk's of its own sides (#433).
+                let edges_at_starts: usize = starts
+                    .iter()
+                    .map(|&i| {
+                        if nodes[i].order == 0 {
+                            TRUNK_SIDES
+                        } else {
+                            LIMB_SIDES
+                        }
+                    } as usize)
+                    .sum();
                 assert!(
-                    open <= starts * LIMB_SIDES as usize,
-                    "{} {k}: {open} open edges, {starts} axes' starts",
-                    s.id
+                    open <= edges_at_starts,
+                    "{} {k}: {open} open edges, {} axes' starts",
+                    s.id,
+                    starts.len()
                 );
             }
         }

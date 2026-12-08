@@ -257,8 +257,8 @@ decision is waiting (none is 🟡).
 - **A plant's scale** (#380): the engine has a scale per axis (`add_instance_scaled`); city-plan
   still uses the old call.
 - **The trunks' feet** (#425): widened, and planted on their ground since 2026-12-08 (a street's
-  or a block's at the walking level, the open land's at 0), the flare above the paving. Its five
-  lobes on a seven-sided trunk come out as an uneven oval (#433).
+  or a block's at the walking level, the open land's at 0), the flare above the paving, its five
+  lobes on the corners of a ten-sided trunk (#433; on seven they made an uneven oval).
 
 **Known faults of the latest commits:** the blinds seen from inside (#424), fixed the same evening.
 
