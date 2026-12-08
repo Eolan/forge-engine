@@ -4453,9 +4453,13 @@ LampPlace lamp_place(Frame* f, ProbeField* probes, float3 world, float3 n, float
         // 0.5 m round it (a window's reveal is its room's), takes the outside's lamps, as the
         // regions would give it. Not at night: a lit room's light through its door and windows
         // on the pavement, which the atlas lets through, is the night's.
+        // A point in a room takes that room's region, whose lamps and those whose doorways open
+        // into it light it, as the probes' regions give it: not the next rooms' through the walls.
         bool known;
-        if (!cube_in_room(f[0].reflection_cubes, world, LAMP_ROOM_MARGIN, known) && known)
-            place.region = REGION_OUTSIDE;
+        uint room;
+        bool inside = cube_in_room(f[0].reflection_cubes, world, LAMP_ROOM_MARGIN, known, room);
+        if (known)
+            place.region = inside ? room : REGION_OUTSIDE;
     }
     place.runs = lamp_runs(f, place.region, place.other, world, true);
     return place;

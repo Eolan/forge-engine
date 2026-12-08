@@ -1806,7 +1806,7 @@ impl Gallery {
                 rooms
                     .into_iter()
                     .zip(openings)
-                    .map(|((_, room), openings)| room.lit_through(openings))
+                    .map(|((region, room), openings)| room.lit_through(openings).in_region(region))
                     .collect::<Vec<_>>()
             }));
             volumes

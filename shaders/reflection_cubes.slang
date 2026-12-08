@@ -125,9 +125,11 @@ uint2 cube_cell(CubeSet* set, float3 p, out bool whole)
 }
 
 // Whether `p` stands in a listed room's box, or within `margin` of it (#427), where the list can
-// tell: `known` false past the reach within which every room's cube is listed.
-public bool cube_in_room(CubeSet* set, float3 p, float margin, out bool known)
+// tell: `known` false past the reach within which every room's cube is listed. `region`: that
+// room's (`Cube::tile.w` less one, `CubeVolume::region`), 0xFFFFFFFF where its cube names none.
+public bool cube_in_room(CubeSet* set, float3 p, float margin, out bool known, out uint region)
 {
+    region = 0xFFFFFFFFu;
     known = set != nullptr && length(p - set[0].reach.xyz) < set[0].reach.w;
     if (!known)
         return false;
@@ -144,7 +146,10 @@ public bool cube_in_room(CubeSet* set, float3 p, float margin, out bool known)
             continue;
         float3 q = cube_turned(c, p);
         if (all(q >= c.lo.xyz - margin) && all(q <= c.hi.xyz + margin))
+        {
+            region = c.tile.w >= 2u ? c.tile.w - 1u : 0xFFFFFFFFu;
             return true;
+        }
     }
     return false;
 }

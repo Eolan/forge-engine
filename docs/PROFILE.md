@@ -3191,7 +3191,7 @@ Video memory in use: 1.3 to 1.7 GiB of a 7.1 GiB budget in these views, the same
 
 What is left of the room's extra cost: the openings' light (`r.gi.portals`, 1.0 ms) and the lamps' atlas (`shadow/lamp rays`, 2.2 ms).
 
-**By day the rooms' lamps leave the street (#427, 2026-12-08).** Without rays a street's pixels took the lit rooms' lamps behind the facades (no regions without probes) and paid their shadows: the house front at 15:00 took 15.75 ms, 10.30 with `--no-lamps`. A point in no room's box now takes the outside's lamps while the key light is over 10 000 lux: 12.90 ms, `shading/standard` 6.56 → 5.15, `shadow/lamp rays` 1.77 → 0.76, `shadow/lamp filter` 0.67 → 0.40; the image the same to the pixel, the night untouched.
+**By day the rooms' lamps leave the street (#427, 2026-12-08).** Without rays a street's pixels took the lit rooms' lamps behind the facades (no regions without probes) and paid their shadows: the house front at 15:00 took 15.75 ms, 10.30 with `--no-lamps`. A point in no room's box now takes the outside's lamps while the key light is over 10 000 lux: 12.90 ms, `shading/standard` 6.56 → 5.15, `shadow/lamp rays` 1.77 → 0.76, `shadow/lamp filter` 0.67 → 0.40; the image the same to the pixel, the night untouched. With each room's cube carrying its region, a point in a room takes its room's lamps alone by day: the room at 15:00 16.73 → 13.67 ms (`shading/standard` 7.74 → 5.99, `shadow/lamp rays` 2.23 → 1.03), the house front 12.56.
 
 The light the city leaves a surface (D-108, step 6, `r.gi.heights`). RTX 5060 Laptop GPU, 1600 x 900, the anti-aliasing off, milliseconds of GPU time per frame over 298 frames, `--set r.rays=0`; the passes from one run, the frame from two, which differ by up to 0.8 ms:
 

@@ -163,6 +163,9 @@ pub struct CubeVolume {
     pub axis: Vec2,
     /// The openings its room is lit through ([`CubeVolume::lit_through`]); none by default.
     pub portals: [CubePortal; CUBE_PORTALS],
+    /// Its room's region (D-068, [`CubeVolume::in_region`]), whose lamps light a point in its box
+    /// without probes (#427); `u32::MAX`: not known.
+    pub region: u32,
 }
 
 impl CubeVolume {
@@ -174,11 +177,20 @@ impl CubeVolume {
             max,
             axis: Vec2::X,
             portals: [CubePortal::default(); CUBE_PORTALS],
+            region: u32::MAX,
         }
     }
 
     /// The volume with `portals` as the openings its room is lit through: the largest
     /// [`CUBE_PORTALS`] of them.
+    /// The volume of the room of region `region` (D-068): a point in its box takes that room's
+    /// lamps where there are no probes (#427).
+    pub fn in_region(mut self, region: u32) -> Self {
+        self.region = region;
+        self
+    }
+
+    /// The volume lit through `portals`, its room's openings (#417).
     pub fn lit_through(mut self, mut portals: Vec<CubePortal>) -> Self {
         portals.retain(|p| p.half.min_element() > 0.0);
         portals.sort_by(|a, b| (b.half.x * b.half.y).total_cmp(&(a.half.x * a.half.y)));
@@ -270,6 +282,7 @@ impl CubeVolume {
             max: Vec3::ZERO,
             axis,
             portals: [CubePortal::default(); CUBE_PORTALS],
+            region: u32::MAX,
         };
         let turned = corners.map(|c| v.turned(Vec3::new(c.x, 0.0, c.y)));
         let lo = turned.iter().fold(Vec3::splat(f32::MAX), |a, b| a.min(*b));
@@ -809,7 +822,14 @@ impl CubeSet {
                     slot.tile[0],
                     slot.tile[1],
                     u32::from(slot.whole),
-                    u32::from(!self.street[i]),
+                    // 0 a street's, 1 a room of no known region, else its region and 1 (#427).
+                    if self.street[i] {
+                        0
+                    } else if v.region == u32::MAX {
+                        1
+                    } else {
+                        v.region + 1
+                    },
                 ],
             };
             set.total += 1;
