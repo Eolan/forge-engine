@@ -1521,6 +1521,16 @@ captures are those of the previous build; mesh and fallback stay at 0 pixels apa
 2 m radius: 0.085 ms at 1600×900, 0.463 → 0.554 ms.
 *(research: lighting-gi.md §8; issue #48; demo: city-blocks)*
 
+**Amended 2026-12-09: on leaf cards, the occlusion over 3 × 3 pixels (#414).** GTAO's noise from
+frame to frame on the leaf cards is a third of the forests' flicker under FSR, which DLAA hides.
+The resolve reads a leaf card's occlusion as the mean of its 3 × 3 pixels (`shade_pixel`). The
+village's forest (`--view=142.23,15.20,24.54,172.5,2.4`, 15:00, turning 2 px a frame, the pixels
+changing by more than 2 levels in the image's middle strip): FSR 2.20 → 2.11 %, DLAA 0.81 → 0.80 %
+(in November, before the flicker's other causes were cut, FSR 3.9 → 2.9 %). It softens the dark
+gaps between the leaf clumps in a still frame, in every mode: the owner's choice ("keep it anyway",
+2026-12-09). `shading/standard` the same within the runs' spread (3.50 → 3.57 ms with DLAA, 3.36 →
+3.37 with FSR, RTX 5060 Laptop). Images: `reports/2026-12-08-leaf-occlusion/`.
+
 ## D-031 — Reflections start with the sky: Fresnel-weighted, from the sky-view table ✅ (2026-09-25)
 
 Research step (4) is hybrid reflections: rays on the RTX tiers (SSR first, then rays on a

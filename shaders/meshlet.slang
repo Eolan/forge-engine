@@ -9431,6 +9431,18 @@ uint shade_pixel<let SHADOWS : int>(uint class_index, uint2 pixel, uint vis)
     s.ao = resolve_push.ao_image != 0xFFFFFFFFu
         ? g_sampled_images_r[NonUniformResourceIndex(resolve_push.ao_image)].Load(int3(pixel, 0))
         : -1.0;
+    // A leaf card's occlusion over its 3 x 3 pixels (#414): GTAO's noise from frame to frame on
+    // the leaf cards was a third of the forests' flicker under FSR, which DLAA hides. It softens
+    // the gaps between the leaf clumps a little (the owner's choice, 2026-12-09).
+    if (s.ao >= 0.0 && !grass && (mat.flags & MATERIAL_FLAG_FOLIAGE) != 0)
+    {
+        int2 last = int2(int(resolve_push.width), int(resolve_push.height)) - 1;
+        float sum = 0.0;
+        for (int y = -1; y <= 1; y++)
+            for (int x = -1; x <= 1; x++)
+                sum += g_sampled_images_r[NonUniformResourceIndex(resolve_push.ao_image)].Load(int3(clamp(int2(pixel) + int2(x, y), int2(0, 0), last), 0));
+        s.ao = sum / 9.0;
+    }
     s.probes = resolve_push.probes; // read under a sky only
     s.shore = resolve_push.shore;
     bool mirror_ray = wants_mirror_ray<SHADOWS>(f, mat);
