@@ -13827,7 +13827,7 @@ Measured on the city flight (2026-11-11, after the hull rule and the played run'
 **Not in this decision:** what the presets set (D-081), and the tier's own quality (D-108's limits).
 
 
-## D-112 — The probes outside see a lit room: a probe's hit takes the lamps of where it stands 🟡 (proposed 2026-12-08, #432; D-065, D-068, #430)
+## D-112 — The probes outside see a lit room: a probe's hit takes the lamps of where it stands ✅ (proposed 2026-12-08, #432; accepted the same evening: the owner, "B, as recommended"; D-065, D-068, #430)
 
 **The question:** after #430 a lit house throws its ground floor's direct light onto the street
 and an open door glows on its threshold, but the street at night still reads under a path's. Before
@@ -13875,3 +13875,20 @@ doors' glow in both tiers only if the probes leave it short.
 **Not in this decision:** the tier without rays, whose street takes every lamp at night through the
 atlas and its bounce from the street cubes: its paving's median is 0.027, the same gap, a question
 of its own. The probes' street-lamp rule (#254).
+
+**Built (the same evening, B).**
+- **The stand-in flag.** `Lamp::stand_in` (forge-render's `lamps.rs`), set on the open doors'
+  glows (city-plan's `door_glows`). With the path reference on (`r.gi.reference`), city-blocks
+  leaves the stand-ins out before the frame's lamps are chosen, so no pass of the frame needs to know
+  of them. The path with regions on now reads as the path with every lamp lit everywhere: before the
+  door 0.11 against 0.10, the paving's median 0.046 and 0.046, its 99 % 0.273 and 0.269.
+- **A probe's hit takes where it stands** (`probe_hit_region` in `meshlet.slang`, in the probes'
+  trace and their bake): a probe outside whose ray meets a room's volume (2 cm off the hit) takes
+  that room's lamps; any other probe its own region's, as before.
+- **The doors' glow stays.** Without it the probes leave the threshold short: 0.05 before the door,
+  the paving's median 0.011, against 0.13 and 0.034 with it and the path's 0.10 and 0.046.
+- **Measured** (the house front at midnight, traced, against the frame before): the paving's median
+  0.029 → 0.034, its 90 % 0.128 → 0.133, its 99 % 0.256 → 0.262; the frame 26.48 → 26.36 ms, the
+  probe rays 7.22 → 7.24 (the runs' spread). At noon the picture is the same (no pixel moves by 2 %);
+  at 18:00 0.7 % of the pixels move, the light by the lit rooms; indoors (the door view) the means
+  are the same, the street seen through the front door a little lit.

@@ -89,6 +89,10 @@ pub struct Lamp {
     /// ceiling lamp hangs higher than that, and its own floor took none of its light where the
     /// surfaces' regions are known (#428).
     pub above_floor: f32,
+    /// Whether it stands in for light the path traces (D-112): an open door's glow, its hall's
+    /// bounce out through the doorway (#430). The path reference (`r.gi.reference`) leaves it out,
+    /// or counts that light twice.
+    pub stand_in: bool,
 }
 
 impl Lamp {
@@ -629,6 +633,7 @@ pub fn street_lights(lamps: &[(Vec3, f32, f32, bool)]) -> Vec<Lamp> {
                 range: None,
                 channels: 0,
                 above_floor: 0.0,
+                stand_in: false,
             });
         }
     }
@@ -800,6 +805,7 @@ pub const DARK: Lamp = Lamp {
     range: None,
     channels: 0,
     above_floor: 0.0,
+    stand_in: false,
 };
 
 /// A set of lamps in a [`LampTable`].
@@ -1508,6 +1514,7 @@ mod tests {
             range: None,
             channels: 0,
             above_floor: 0.0,
+            stand_in: false,
         };
         // 100 cd reaches about 45 m.
         assert!((reach(100.0) - 44.72).abs() < 0.01);
@@ -1551,6 +1558,7 @@ mod tests {
                 range: None,
                 channels: 0,
                 above_floor: 0.0,
+                stand_in: false,
             }
         };
         // Six hundred house lamps within 10 m (more than MAX_LAMPS), thirty street lamps 60 to
@@ -1603,6 +1611,7 @@ mod tests {
                 range: None,
                 channels: 0,
                 above_floor: 0.0,
+                stand_in: false,
             }
         };
         // A street of a hundred lamps 25 m apart and a house lamp; the camera at its start.
@@ -1660,6 +1669,7 @@ mod tests {
                 range: None,
                 channels: 0,
                 above_floor: 0.0,
+                stand_in: false,
             })
             .collect();
         let light = |camera: Vec3| {

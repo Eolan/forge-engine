@@ -8472,6 +8472,21 @@ float3 hit_lamps(Frame* f, RayHit hit, uint region, uint seed, bool probe)
     return hit_lamps_weighed(f, hit, region, seed, probe, true);
 }
 
+// The region whose lamps light a probe's ray's hit (D-112): the probe's own, but for a probe
+// outside whose ray meets a room through a door or a window, that room's. Its own region's lamps
+// are the street lamps, which a probe's ray leaves out (#254): the lit hall seen through an open
+// door was dark to every probe of the street, and the street had none of its bounce at night (the
+// paving before the village's house front 0.029 cd/m² at midnight against a path's 0.046; 0.034
+// with this). The hit's own region, 2 cm off it, by one `region_at` (0.1 to 0.2 ms of the probes'
+// rays on the RTX 5060 Laptop, on the async queue).
+uint probe_hit_region(ProbeField* field, uint region, RayHit hit)
+{
+    if (region != REGION_OUTSIDE || field[0].region_count == 0u)
+        return region;
+    RegionHit at = region_at(field, hit.position + hit.n * 0.02);
+    return at.kind != REGION_SOLID && at.region != REGION_OUTSIDE ? at.region : region;
+}
+
 // Whether triangle `primitive` of instance `instance` is a leaf's (`MATERIAL_FLAG_FOLIAGE`).
 bool hit_foliage(Frame* f, uint instance, uint primitive)
 {
@@ -11724,7 +11739,7 @@ void probe_trace_main(uint3 group : SV_GroupID, uint thread : SV_GroupThreadID)
                 lit += hit.albedo * ambient;
             }
             g_lamps_unshadowed = true;
-            lit += hit_lamps(f, hit, baked_region, probe * 0x9E3779B9u + ray, true);
+            lit += hit_lamps(f, hit, probe_hit_region(field, baked_region, hit), probe * 0x9E3779B9u + ray, true);
             g_lamps_unshadowed = false;
         }
         if (any(isnan(lit)) || any(isinf(lit)))
@@ -11792,8 +11807,9 @@ void probe_trace_main(uint3 group : SV_GroupID, uint thread : SV_GroupThreadID)
                     hit.emissive = float3(0.0);
                 hit.emissive *= f[0].ray_glow;
                 radiance = probe_push.first_update != 0 ? hit_sunlight(f, hit) : hit_radiance(f, sky, field, hit, direction, region == REGION_OUTSIDE);
-                // The lamps lighting the probe's region (all for a probe without one).
-                radiance += hit_lamps(f, hit, region, probe * 0x9E3779B9u + ray, true);
+                // The lamps lighting the probe's region (all for a probe without one), or the
+                // room's its ray meets from outside (D-112).
+                radiance += hit_lamps(f, hit, probe_hit_region(field, region, hit), probe * 0x9E3779B9u + ray, true);
             }
         }
     }

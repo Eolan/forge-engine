@@ -3826,6 +3826,13 @@ impl Demo for Gallery {
             }
             None => lamps,
         };
+        // The path reference traces the light a stand-in lamp gives (an open door's glow, D-112):
+        // it leaves them out.
+        let lamps = if self.renderer.gi_reference != 0 && lamps.iter().any(|l| l.stand_in) {
+            lamps.into_iter().filter(|l| !l.stand_in).collect()
+        } else {
+            lamps
+        };
         // ReSTIR DI's street lamps all, however far; the light lists' lamps the nearest.
         let choice = if self.args.all_lamps {
             forge_render::lamps::LampChoice::Every

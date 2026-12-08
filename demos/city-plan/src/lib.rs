@@ -3727,6 +3727,8 @@ fn door_glows(
                 range: Some(GLOW_RANGE),
                 channels: 0,
                 above_floor: 0.0,
+                // The hall's bounce, which the path reference traces itself (D-112).
+                stand_in: true,
             });
         }
     }
@@ -3929,6 +3931,7 @@ fn home_lamps(
                     // Over the floor its storey's lamps light down to: a sconce's from its
                     // furniture's floor, the others' from the storey's level.
                     above_floor: l.height as f32,
+                    stand_in: false,
                 },
                 on,
                 kind: l.kind,

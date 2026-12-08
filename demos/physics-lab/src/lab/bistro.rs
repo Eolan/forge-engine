@@ -1183,6 +1183,7 @@ fn glow_lamp(g: &Glow) -> Option<Lamp> {
         range: None,
         channels: 0,
         above_floor: 0.0,
+        stand_in: false,
     })
 }
 

@@ -3199,6 +3199,8 @@ What is left of the room's extra cost: the openings' light (`r.gi.portals`, 1.0 
 
 **Without rays, a point of no region by its column (#430, 2026-12-08).** Outside at night a point has no region and weighed every lamp of the frame's set; it takes its column of the lamps' grid (#386) now, built whatever the lamps' regions. The village's house front without rays, the picture the same to the pixel: noon 15.14 → 14.76 ms, 18:00 24.37 → 22.88 (`shading/standard` 10.63 → 9.64, `shadow/lamp rays` 3.89 → 3.31), 20:00 24.78 → 22.92.
 
+**The probes outside see a lit room (D-112, 2026-12-08).** An outside probe's hit in a room's volume looks up its region (`probe_hit_region`, one `region_at`) and takes that room's lamps. The village's house front at midnight, traced: `gi/probe rays [compute]` 7.22 → 7.24 ms on the async queue (7.03 and 7.16 in other runs: the spread), the frame 26.48 → 26.36.
+
 The light the city leaves a surface (D-108, step 6, `r.gi.heights`). RTX 5060 Laptop GPU, 1600 x 900, the anti-aliasing off, milliseconds of GPU time per frame over 298 frames, `--set r.rays=0`; the passes from one run, the frame from two, which differ by up to 0.8 ms:
 
 | Pass | The city's street, evening | Its avenue, noon | The city from above, noon | The village's street | A room of the village |

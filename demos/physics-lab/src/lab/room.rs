@@ -144,6 +144,7 @@ pub(super) fn lamps() -> Vec<forge_render::lamps::Lamp> {
         range: None,
         channels: 0,
         above_floor: 0.0,
+        stand_in: false,
     })
     .collect()
 }
