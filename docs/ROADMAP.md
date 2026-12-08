@@ -233,8 +233,8 @@ Older ideas: #12, #17, #24.
 
 ## Checkpoint 3 — 2026-12-07: where it stands
 
-A picture of `main` on this day. The decisions (`DECISIONS.md`) and the issues hold the detail; no
-decision is waiting (none is 🟡).
+A picture of `main` on this day. The decisions (`DECISIONS.md`) and the issues hold the detail. One
+decision is waiting: D-112 🟡 (#432), the probes outside seeing a lit room.
 
 **On `main` since 2026-10-31:**
 

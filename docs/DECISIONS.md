@@ -13826,3 +13826,52 @@ Measured on the city flight (2026-11-11, after the hull rule and the played run'
 
 **Not in this decision:** what the presets set (D-081), and the tier's own quality (D-108's limits).
 
+
+## D-112 — The probes outside see a lit room: a probe's hit takes the lamps of where it stands 🟡 (proposed 2026-12-08, #432; D-065, D-068, #430)
+
+**The question:** after #430 a lit house throws its ground floor's direct light onto the street
+and an open door glows on its threshold, but the street at night still reads under a path's. Before
+the village's house front at midnight the paving's median is 0.029 cd/m² traced against 0.046 in a
+path with every lamp lit everywhere (`--no-regions --set r.gi.reference=4`); it was 0.003 before
+#430. What is left is a bounce: the lit rooms seen through the openings, and what their light lands
+on, lighting the street.
+
+**Why the probes give none of it:** a probe's ray takes, at its hit, the lamps of the probe's own
+region (`hit_lamps(f, hit, region, ...)` in the probes' trace, D-065 part 3). An outside probe's
+region is the outside's, whose lamps are the street lamps, and a probe's ray leaves those out
+(`hit_lamp_weight`, #254: their bounce spread in blocks over the grass). So a ray from the street
+that passes an open door and meets the hall's lit wall finds it dark. The trace's own note records
+the alternative, looking up the hit's region, turned down for its cost (0.14 ms) when the street's
+light at night was not measured against a path.
+
+**What was measured** (the house front, `--view=77.2,1.7,-183.9,146.8,0`, midnight, 1600 x 900,
+DLSS, linear light at EV 2, cd/m², the RTX 5060 Laptop):
+
+| | Paving before the door | Further out | Paving median | 90 % | 99 % | Probe rays |
+|---|---|---|---|---|---|---|
+| Traced now (#430) | 0.12 | 0.03 | 0.029 | 0.128 | 0.256 | 7.03, 7.16 ms |
+| Prototype of B (below) | 0.13 | 0.03 | 0.034 | 0.133 | 0.262 | 7.23 ms |
+| Path, every lamp everywhere | 0.10 | 0.05 | 0.046 | 0.135 | 0.269 | |
+
+The prototype (not committed): an outside probe's hit inside a room's volume (`region_at`, 2 cm off
+the surface) takes that room's lamps. The frame was 26.51 → 26.56 ms; the probe rays run on the
+async compute queue.
+
+**The path reference counts a door twice.** An open door's glow (#430) is a lamp standing in for the
+bounce out of its hall, and the path, which traces that bounce, takes the lamp too: with regions on
+its paving median reads 0.076. Whatever is chosen below, a lamp that stands in for a bounce should
+carry a flag the path reference leaves out (`LAMP_STAND_IN` beside `LAMP_SHADOWLESS`).
+
+| | How | For | Against |
+|---|---|---|---|
+| **A. As it is** | The street's bounce from lit rooms stays out; the door's glow stands for the nearest of it. | Nothing to build. | The street a third under the path's at night, and darker the further from a door. |
+| **B. A hit takes where it stands** (recommended) | An outside probe's hit looks up its own region (one `region_at`, as the prototype) and takes that room's lamps; a hit outside keeps the outside's (none). Room probes keep their own region's lamps, which already list the rooms across their doorways. | Right by construction: a surface's light does not hang on which probe looks at it. A third of the remaining gap at 0.1 to 0.2 ms of probe rays, off the frame's critical path. The windows' bounce too, of every storey, for every house the probes reach, not only the ground floor's openings. | A second count of the threshold where a door also glows: 0.12 → 0.13 there, small; the glow could go to the tier without rays alone. The street's remaining gap (0.034 against 0.046) is the neighbourhood's windows past the throws and the probes' coarse grid. |
+| **C. More stand-ins** | Every lit ground-floor window a flush lamp like the doors. | Both tiers, no probe change. | Fakes: a few per house in every pixel near them (the doors' cost the evening frame 1.5 ms before the column grid); no light from upper rooms, no colour bleeding. |
+| **D. Deeper throws** | The throws to 12 m, every storey. | The neighbours' direct light on the street. | Every storey's lamps before a house cost twice as much (#430); the bounce stays out. |
+
+**Recommendation:** B, with the stand-in flag first. Then measure the threshold again, and keep the
+doors' glow in both tiers only if the probes leave it short.
+
+**Not in this decision:** the tier without rays, whose street takes every lamp at night through the
+atlas and its bounce from the street cubes: its paving's median is 0.027, the same gap, a question
+of its own. The probes' street-lamp rule (#254).
