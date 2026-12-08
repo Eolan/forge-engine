@@ -292,15 +292,9 @@ int RAB_TranslateLightIndex(uint index, bool current_to_previous)
 // the place's light lists, the channels, and a house lamp's storey band (`lamp_weight_in`).
 bool restir_lights(Lamp lamp, float y, uint region, uint other, uint channels)
 {
-    if (!lamp_lights(lamp, region, other) || !lamp_takes(lamp, channels))
-        return false;
-    if (lamp_storeyed(lamp) && region != REGION_NONE)
-    {
-        float dy = y - lamp.position_radius.y;
-        if (dy < -2.7 || dy > 0.8)
-            return false;
-    }
-    return true;
+    // Its storey as the light lists' (`lamp_in_storey`): down to its own floor (#428).
+    return lamp_lights(lamp, region, other) && lamp_takes(lamp, channels)
+        && lamp_in_storey(lamp, float3(0.0, y, 0.0), region);
 }
 
 // A point of flat lamp `lamp`'s rectangle (`lamp_rect_point`) by `uv`, uniform in area, seen from

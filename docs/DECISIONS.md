@@ -5282,7 +5282,9 @@ night (`--time-of-day 1.333`, 22:00), and in the lab's room.
       (`Lamp::above_floor`, the record's last flag) and lights down to 10 cm under that floor; 0
       keeps the 2.7 m. Traced at midnight, linear light at one exposure: the hall's frame 2.82 →
       2.93, the door view's 5.72 → 5.86, the living room's 13.92 → 13.96
-      (`reports/2026-12-08-night-rooms/storey-traced-*`).
+      (`reports/2026-12-08-night-rooms/storey-traced-*`). ReSTIR's light (`restir_lights`, behind
+      `--lamp-restir` and `--street-restir`) kept its own copy of the 2.7 m at first, and takes
+      the same test since (the same day).
   - Looping over the frame's 64 lamps cost 0.5 ms in a hall. Olsson's clusters stay for lamps
     outside the houses (the streets' lamps).
 - **At most five rays a pixel:** the three lamps with the most unshadowed light there get a
