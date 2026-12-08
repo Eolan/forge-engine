@@ -449,7 +449,9 @@ fn init_tracing() {
 /// Runs the demo built by `init` until the window closes, the game's menu quits (#352) or the
 /// frame limit is reached. The demo and the shell's resources are dropped before it returns, but the
 /// GPU device itself is left for the process's end to reclaim (#341), unless validating or with
-/// `FORGE_TEARDOWN=1`: a host that runs it more than once in a process sets that.
+/// `FORGE_TEARDOWN=1`: a host that runs it more than once in a process sets that. With the device
+/// left, a run that ends without an error ends the process there (`forge_gpu::end_process`,
+/// #431) and does not return.
 pub fn run<D: Demo>(
     config: AppConfig,
     init: impl FnOnce(&mut Context) -> Result<D> + 'static,
@@ -518,11 +520,19 @@ fn run_with<D: Demo>(
         // 0.4–1.9 s over it, growing with the frames run (#341), and a game's exe stayed locked
         // meanwhile. Everything else drops as before, the demo's own state first. Validation
         // runs (they report what was left undestroyed) and `FORGE_TEARDOWN=1` destroy it too.
-        if !state.config.validate && std::env::var_os("FORGE_TEARDOWN").is_none() {
+        let leaked = !state.config.validate && std::env::var_os("FORGE_TEARDOWN").is_none();
+        if leaked {
             std::mem::forget(Arc::clone(&state.ctx.device));
         }
         drop(state);
         tracing::info!(frames, "exited cleanly");
+        // With the device left, the process ends here, at once and without its libraries'
+        // unloading (#431): stopped mid-work by `main`'s return, the driver's and Streamline's
+        // threads left their libraries' unloading a torn state, and one run in thirty crashed
+        // after its clean exit.
+        if leaked && app.error.is_none() {
+            forge_gpu::end_process(0);
+        }
     }
     match app.error {
         Some(error) => Err(error),

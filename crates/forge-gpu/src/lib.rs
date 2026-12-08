@@ -31,6 +31,7 @@ mod memory_report;
 pub mod nrc;
 pub mod nrd;
 mod pipeline;
+mod process;
 mod shader;
 #[cfg(all(feature = "dlss", windows))]
 mod streamline;
@@ -69,6 +70,7 @@ pub use memory_report::{BUDGET_WARNING, HeapReport, MemoryCategory, MemoryReport
 pub use pipeline::{
     ComputePipelineDesc, FullscreenPipelineDesc, MeshPipelineDesc, Pipeline, VertexPipelineDesc,
 };
+pub use process::end_process;
 pub use shader::{ShaderCompiler, ShaderEntry, ShaderStage, WarmProgress};
 pub use swapchain::{HdrMetadata, Pacing, SurfaceMode, Swapchain};
 pub use timers::{GpuTimerSlot, GpuTimers, GpuZone, MAX_MARKS_PER_FRAME};

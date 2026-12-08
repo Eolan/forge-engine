@@ -39,4 +39,5 @@ xxhash-rust = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 # The display configuration API (issue #94): the HDR switch and the SDR white level.
-windows-sys = { version = "0.61", features = ["Win32_Devices_Display", "Win32_Foundation", "Win32_Graphics_Gdi"] }
+# The process ended at once after a run (#431).
+windows-sys = { version = "0.61", features = ["Win32_Devices_Display", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Threading"] }
