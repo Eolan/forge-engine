@@ -798,10 +798,11 @@ float lamp_weight_in(Lamp lamp, float3 world, float3 n, uint region, uint other,
 }
 
 // Whether `world` is on `lamp`'s storey (`lamp_weight_in`): always, but for a storeyed lamp seen
-// from a region.
+// from a room. The street takes a house's lamps of every storey before its openings (#430): an
+// upper room's light falls through its window onto the street.
 bool lamp_in_storey(Lamp lamp, float3 world, uint region)
 {
-    if (lamp_storeyed(lamp) && region != REGION_NONE)
+    if (lamp_storeyed(lamp) && region != REGION_NONE && region != REGION_OUTSIDE)
     {
         // Down to its own floor where the lamp says how high it hangs over it: a hall's ceiling
         // lamp hangs higher than 2.7 m, and its floor took none of its light (#428).
@@ -4440,11 +4441,15 @@ LampPlace lamp_place(Frame* f, ProbeField* probes, float3 world, float3 n, float
         // the frame, and its own room's ones fell to the picked rest in streaks. Still in the
         // body (a thin side face set into the wall), the side it is seen from, 30 cm towards
         // the camera (`region_open`).
-        RegionHit at = region_open(probes, world + n * 0.02, world + n * 0.15, world + view * 0.3);
+        // Outside, before a house's openings (#430): the house's lamps as its other region, whose
+        // light the shadow rays let through the doors and windows alone. Its region alone, the
+        // street took no house lamp, and a lit door threw no light on the path.
+        uint thrown;
+        RegionHit at = region_open_thrown(probes, world + n * 0.02, world + n * 0.15, world + view * 0.3, thrown);
         if (at.kind != REGION_SOLID)
         {
             place.region = at.region;
-            place.other = at.other;
+            place.other = thrown != REGION_NONE ? thrown : at.other;
         }
     }
     else if (probes == nullptr && f[0].reflection_cubes != nullptr)

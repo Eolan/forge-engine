@@ -121,7 +121,7 @@ pub use nrc::{NrcCache, NrcLight};
 pub use particles::{Burst, DrawKind, Effect, Emitter, ParticleParams, ParticleStats, Particles};
 pub use probes::{
     ProbeLight, ProbeParams, Probes, RegionCapacity, RegionHit, RegionKind, RegionSetId,
-    RegionVolume, RoomGridParams, region_at,
+    RegionVolume, RoomGridParams, region_at, region_thrown,
 };
 pub use reflection_history::{ReflectionHistory, ReflectionHistoryFrame};
 pub use restir::{LampDenoiser, LampRestir, RestirLight, RestirParams, RestirSettings};

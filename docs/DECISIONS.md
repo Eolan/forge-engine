@@ -5390,7 +5390,8 @@ again (`demos/physics-lab.md`).
   - If wide penumbrae still crawl under TAA (the fire's floor), the note's upgrades: an à-trous
     pass on the windows that mix lit and shadowed pixels, or SIGMA's translucency route fed with
     the same ratio (it needs closest-hit rays and the owner's word, given §3's patents).
-  - The light through windows onto the street.
+  - The light through windows onto the street: the ground floor's, and the open doors' glow,
+    since 2026-12-08 (#430, the amendment at this entry's end).
   - The streets' lamps: lit since 2026-10-18 (below, after the glass). The far ones are lit by
     ReSTIR behind `--street-restir` until a denoiser; Olsson's clusters stay the other way, after
     a look at AMD's Forward+ patents (US 10,803,655 B2).
@@ -6105,6 +6106,59 @@ fixed step), with the frame's runs interleaved over 4 × 4 blocks.
     (at most 0.002 % of pixels against the run before).
 - **Cost:** "shadow/lamp spread" 0.14 ms at 1707 × 960 in the bar (`docs/PROFILE.md`). The rays
   and the filter are unchanged.
+
+**Amended 2026-12-08: a lit house's light on the street (#430).** The owner: "door light does not
+seem to be emitted outside the house", then "door on the left is not emitting light on the floor
+like the windows do". Built on the owner's choice of the issue's way (a), and the door's glow
+after.
+- **With rays, none left the house.** A house lamp lists its room's region and those across its
+  storey's doorways, not the street's (step 2's lists, above), and the street took the street lamps
+  alone, its probes too. Without rays at night every lamp in reach lights the street and the atlas
+  lets the openings' light through: the windows threw their bands there, not with rays.
+- **Before a ground floor's opening, that storey's lamps.** Each house has a region of its own,
+  after its rooms (city-plan's `probe_regions`, `facade`), which its ground floor's lamps list.
+  Before each ground-floor opening into a room stands a throw (`RegionKind::Throw`, kind 4 in
+  `probes.slang`): a prism from the wall's face out to 6 m, widening a metre a side per metre, down
+  to the ground, its `region` the outside's and its `other` the house's. `region_at` and the probes
+  pass it by. The lamps' lookup (`region_open_thrown`, a fourth turn of `region_open`'s rolled loop,
+  no other copy of the lookup in the resolve, #355) takes it for a point outside, which then takes
+  the street's lamps and the house's, and the shadow rays let the house's through its openings
+  alone. Outside, a house lamp lights every height (`lamp_in_storey`): its light falls out of a
+  window onto the street below the floor.
+  - Every storey's lamps first: the street before a house cost twice as much (0.7 to 1.7 ms of the
+    resolve on the RTX 5060 Laptop), for an upper window's light that lands far out and faint.
+- **An open door's glow.** The paving at a door's threshold is lit by the hall's floor and walls
+  seen through the doorway, a bounce neither the probes outside nor the atlas carry: 0.01 to 0.02
+  cd/m² in both tiers at midnight, against 0.09 in a path with every lamp lit everywhere
+  (`--no-regions --set r.gi.reference=4`). Each open door of a drawn house whose room is lit is a
+  lamp of the outside (`door_glows`): at the doorway, facing out, flush (`Emission::flush`, a flat
+  diffuser's lumens and its fall to nothing at 90°), without a shadow, to 6 m. Its luminance is
+  its room's mean: the room's lamps' lumens (a quarter of those shining into it through a
+  doorway) over π and the room's surfaces' area, a reflectance of one half and its bounces. 38
+  doors glow in the village at midnight.
+  - A flat light (`Emission::flat`) first, with shadows: the same patch, at three times the cost
+    (1.1 ms of the resolve without rays), its exact rectangle in every pixel of its reach.
+- **Measured:** the 600 m village's house front at midnight (`--view=77.2,1.7,-183.9,146.8,0`,
+  1600 x 900, DLSS, linear light at one exposure, EV 2), cd/m²: the paving at the door, a metre or
+  two out, and the paving before the house's percentiles:
+
+  | | At the door | 1 to 2 m out | Median | 90 % | 99 % |
+  |---|---|---|---|---|---|
+  | Traced, before | 0.00 | 0.00 | 0.003 | 0.005 | 0.014 |
+  | Traced, now | 0.34 | 0.12 | 0.029 | 0.128 | 0.256 |
+  | Without rays, before | 0.02 | 0.07 | 0.004 | 0.074 | 0.146 |
+  | Without rays, now | 0.34 | 0.14 | 0.027 | 0.131 | 0.261 |
+  | Path, every lamp everywhere | 0.09 | 0.10 | 0.046 | 0.135 | 0.269 |
+
+  The doorstep reads brighter than the path's, which sees the hall's floor at a grazing angle. The
+  rooms are as before (the door view traced: 5.86, the same). Images:
+  `reports/2026-12-08-door-light/`.
+- **What is left:** the street's own glow, the neighbourhood's windows and their bounces (the
+  median a third under the path's). The probes outside see no lit room (D-068).
+- **Cost** (RTX 5060 Laptop, midnight, 1600 x 900, DLSS, two runs each way; `PROFILE.md`): the
+  house front traced 25.3 → 26.5 and 27.1 ms (`shading/standard` +0.95, `shadow/lamp rays` +0.4),
+  without rays 17.6 and 18.2 → 18.4 and 18.3 ms (+0.3, +0.1); the junction from 12 m up traced
+  +0.3 ms, without rays the same.
 
 ## D-066 — Pieces with sockets: one connector schema for generation, the anomaly check and player building ✅ (proposed 2026-10-16 on the owner's walk of #266; the owner's go the same evening)
 

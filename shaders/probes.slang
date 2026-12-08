@@ -143,6 +143,7 @@ public static const uint REGION_ROOM = 0u;
 public static const uint REGION_RECESS = 1u;
 public static const uint REGION_DOORWAY = 2u;
 public static const uint REGION_SOLID = 3u; // a house's body outside its rooms: its walls, its slabs; no probe's, lit by all
+public static const uint REGION_THROW = 4u; // outside, before a house's openings: `other` the house's own region, whose lamps light it (#430); the lamps' lookup alone reads it
 
 // What `region_at` found: a region, a doorway's other side and how far across it the point
 // stands (0 at `region`'s face, 1 at `other`'s), and the volume's kind.
@@ -358,8 +359,14 @@ uint2 region_top_run(ProbeField* field, float2 p)
 }
 
 // The region at `p` (scene frame): the first volume holding it, in their order; outside them all,
-// REGION_OUTSIDE.
+// REGION_OUTSIDE. The throws (REGION_THROW) are passed by.
 public RegionHit region_at(ProbeField* field, float3 p)
+{
+    return region_at_kinds(field, p, false);
+}
+
+// `region_at` among the volumes that are throws (`throws`), or among the others.
+RegionHit region_at_kinds(ProbeField* field, float3 p, bool throws)
 {
     RegionHit hit;
     hit.region = REGION_OUTSIDE;
@@ -390,7 +397,7 @@ public RegionHit region_at(ProbeField* field, float3 p)
         {
             uint index = field[0].region_indices[range.x + i];
             RegionVolume v = field[0].region_volumes[index];
-            if (q.y < v.floor || q.y > v.ceiling)
+            if ((v.kind == REGION_THROW) != throws || q.y < v.floor || q.y > v.ceiling)
                 continue;
             bool inside = true;
             for (uint k = 0u; k < 4u; k++)
@@ -439,6 +446,37 @@ public RegionHit region_open(ProbeField* field, float3 a, float3 b, float3 c)
         hit = region_at(field, k == 0u ? a : (k == 1u ? b : c));
         if (hit.kind != REGION_SOLID)
             break;
+    }
+    return hit;
+}
+
+// `region_open`, and where it finds the outside, in `thrown` the house whose lamps light that
+// point through its openings (#430, REGION_THROW's `other`), else REGION_NONE. The throws are
+// looked up in the same rolled loop, a fourth turn: no other copy of `region_at` in the resolve.
+public RegionHit region_open_thrown(ProbeField* field, float3 a, float3 b, float3 c, out uint thrown)
+{
+    RegionHit hit = {};
+    thrown = REGION_NONE;
+    float3 q = a;
+    [loop]
+    for (uint k = 0u; k < 4u; k++)
+    {
+        bool throws = k == 3u;
+        if (!throws)
+            q = k == 0u ? a : (k == 1u ? b : c);
+        RegionHit h = region_at_kinds(field, q, throws);
+        if (throws)
+        {
+            if (h.kind == REGION_THROW)
+                thrown = h.other;
+            break;
+        }
+        hit = h;
+        if (hit.kind == REGION_SOLID)
+            continue;
+        if (hit.region != REGION_OUTSIDE || hit.kind != REGION_ROOM)
+            break;
+        k = 2u; // outside: the throws at the same point next
     }
     return hit;
 }

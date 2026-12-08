@@ -179,6 +179,11 @@ pub enum RegionKind {
     /// lit by every probe, as without regions (a face whose point 2 cm off it missed its room's
     /// outline: a corner, a ceiling's edge), and no probe of any region stands in it.
     Solid,
+    /// Outside, before a house's openings (#430): `region` the outside's, `other` the house's
+    /// own region, which its lamps list, so that the light of its lit rooms reaches the street
+    /// through its doors and windows. Only the lamps' lookup reads it (`region_open_thrown` in
+    /// `probes.slang`); [`region_at`] and the probes pass it by.
+    Throw,
 }
 
 /// A volume of a scene that knows its rooms (D-068): a prism over a convex quadrilateral, in the
@@ -232,11 +237,11 @@ impl RegionHit {
 /// The region at `p` (scene frame) among `volumes`, as the probes' lookup finds it
 /// (`region_at` in `probes.slang`, for tests and tools): the first volume holding it in the
 /// lookup's order, recesses and doorways, then rooms, then the houses' bodies; outside them
-/// all, region 0.
+/// all, region 0. A throw ([`RegionKind::Throw`]) is passed by.
 pub fn region_at(volumes: &[RegionVolume], p: Vec3) -> RegionHit {
     let xz = glam::Vec2::new(p.x, p.z);
     for v in ordered(volumes) {
-        if p.y < v.floor || p.y > v.ceiling {
+        if v.kind == 4 || p.y < v.floor || p.y > v.ceiling {
             continue;
         }
         let c = v.corners.map(glam::Vec2::from);
@@ -275,6 +280,30 @@ pub fn region_at(volumes: &[RegionVolume], p: Vec3) -> RegionHit {
         other: 0,
         ramp: 0.0,
     }
+}
+
+/// The house whose lamps light `p` (scene frame) through its openings, among `volumes` (#430,
+/// `region_open_thrown` in `probes.slang`, for tests and tools): the `other` of the first throw
+/// holding it, where [`region_at`] finds it outside.
+pub fn region_thrown(volumes: &[RegionVolume], p: Vec3) -> Option<u32> {
+    let hit = region_at(volumes, p);
+    if hit.region != 0 || hit.kind == RegionKind::Solid {
+        return None;
+    }
+    let xz = glam::Vec2::new(p.x, p.z);
+    volumes
+        .iter()
+        .filter(|v| v.kind == RegionKind::Throw && p.y >= v.floor && p.y <= v.ceiling)
+        .find(|v| {
+            let c = v.corners;
+            let sign = if regions::turned(v) { -1.0 } else { 1.0 };
+            (0..4).all(|k| {
+                let e = c[(k + 1) % 4] - c[k];
+                let d = xz - c[k];
+                sign * (e.x * d.y - e.y * d.x) >= 0.0
+            })
+        })
+        .map(|v| v.other)
 }
 
 /// Mirrors `ProbeTracePush` in `meshlet.slang`.
@@ -1652,6 +1681,21 @@ mod tests {
                 other: 1,
                 kind: RegionKind::Recess,
             },
+            // Before the window, the house's own light (#430), clockwise: the lookup turns it
+            // round and keeps its sides.
+            RegionVolume {
+                corners: [
+                    Vec2::new(2.0, -0.3),
+                    Vec2::new(5.0, -3.3),
+                    Vec2::new(-2.0, -3.3),
+                    Vec2::new(1.0, -0.3),
+                ],
+                floor: -1.0,
+                ceiling: 2.6,
+                region: 0,
+                other: 3,
+                kind: RegionKind::Throw,
+            },
         ]
     }
 
@@ -1667,6 +1711,7 @@ mod tests {
                 RegionKind::Recess => 1,
                 RegionKind::Doorway => 2,
                 RegionKind::Solid => 3,
+                RegionKind::Throw => 4,
             };
             let record = &table[place[i] as usize];
             assert_eq!(record.kind, kind);
@@ -1749,6 +1794,30 @@ mod tests {
         }
     }
 
+    /// Before a house's opening (#430): the region lookup passes the throw by, outside; the
+    /// lamps' finds the house's region there, and nowhere a room or the body stands.
+    #[test]
+    fn a_throw_gives_the_street_before_an_opening_its_house() {
+        let v = little_house();
+        let before = Vec3::new(1.5, 0.2, -1.5);
+        let hit = region_at(&v, before);
+        assert_eq!((hit.kind, hit.region), (RegionKind::Room, 0), "{hit:?}");
+        assert_eq!(region_thrown(&v, before), Some(3));
+        // Kept its sides when turned round.
+        assert!(turned(v.last().unwrap()));
+        let throw = ordered(&v).into_iter().find(|g| g.kind == 4).unwrap();
+        assert_eq!((throw.region, throw.other), (0, 3));
+        // In its room, in the house's body, beside it, behind the house: none.
+        for p in [
+            Vec3::new(2.0, 1.5, 2.0),
+            Vec3::new(1.5, 1.5, -0.25),
+            Vec3::new(7.0, 0.2, -1.5),
+            Vec3::new(1.5, 0.2, 6.0),
+        ] {
+            assert_eq!(region_thrown(&v, p), None, "{p}");
+        }
+    }
+
     /// The grid the shader walks finds what the plain lookup finds: each volume listed in every
     /// cell it covers.
     #[test]
@@ -1783,6 +1852,7 @@ mod tests {
                                     RegionKind::Recess,
                                     RegionKind::Doorway,
                                     RegionKind::Solid,
+                                    RegionKind::Throw,
                                 ][g.kind as usize],
                             }
                         })

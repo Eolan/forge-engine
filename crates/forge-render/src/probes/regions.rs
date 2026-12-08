@@ -208,10 +208,11 @@ pub(super) fn ordered(volumes: &[RegionVolume]) -> Vec<GpuRegionVolume> {
         .iter()
         .map(|v| {
             let c = v.corners;
-            let (corners, region, other) = if turned(v) {
-                ([c[3], c[2], c[1], c[0]], v.other, v.region)
-            } else {
-                (c, v.region, v.other)
+            // A doorway turned round swaps its sides; a throw keeps the outside as its region.
+            let (corners, region, other) = match (turned(v), v.kind) {
+                (true, RegionKind::Doorway) => ([c[3], c[2], c[1], c[0]], v.other, v.region),
+                (true, _) => ([c[3], c[2], c[1], c[0]], v.region, v.other),
+                (false, _) => (c, v.region, v.other),
             };
             GpuRegionVolume {
                 corners: corners.map(|p| p.to_array()),
@@ -224,16 +225,18 @@ pub(super) fn ordered(volumes: &[RegionVolume]) -> Vec<GpuRegionVolume> {
                     RegionKind::Recess => 1,
                     RegionKind::Doorway => 2,
                     RegionKind::Solid => 3,
+                    RegionKind::Throw => 4,
                 },
                 pad: 0,
             }
         })
         .collect();
-    // Recesses and doorways, then the rooms, then the houses' bodies.
+    // Recesses and doorways, then the rooms, then the houses' bodies, then the throws.
     out.sort_by_key(|v| match v.kind {
         1 | 2 => 0,
         0 => 1,
-        _ => 2,
+        3 => 2,
+        _ => 3,
     });
     out
 }
@@ -244,6 +247,7 @@ pub(super) fn places(volumes: &[RegionVolume]) -> Vec<u32> {
         RegionKind::Recess | RegionKind::Doorway => 0,
         RegionKind::Room => 1,
         RegionKind::Solid => 2,
+        RegionKind::Throw => 3,
     };
     let mut order: Vec<usize> = (0..volumes.len()).collect();
     order.sort_by_key(|&i| rank(volumes[i].kind));

@@ -1841,6 +1841,12 @@ impl PlanScenario {
         if !home_lamps.is_empty() {
             eprintln!("the houses' lamps: {} on", home_lamps.len());
         }
+        // The open doors of the lit halls glow onto the street (#430).
+        let glows = door_glows(size, masses, &structures, &halls, &placed);
+        if !glows.is_empty() {
+            eprintln!("the open doors' glow: {} lit", glows.len());
+        }
+        home_lamps.extend(glows);
         // And the street lamps' after dark, as the residents' lamps go on (D-065).
         if detail.and_then(|d| d.lit_hour).is_some_and(street_lamps_on) {
             let street = forge_render::lamps::street_lights(&lamps);
@@ -3505,6 +3511,10 @@ fn probe_regions(
             });
             next += 1;
         }
+        // The house's own region, after its rooms (`home_lamps`' `facade`): its ground floor's
+        // lamps list it, and the throws before that storey's openings name it (#430).
+        let facade = next;
+        next += 1;
         // The region holding a point of storey `k`: a room of it, else the hall, else outside.
         let region_of = |p: DVec2, k: usize| -> u32 {
             rooms
@@ -3583,12 +3593,147 @@ fn probe_regions(
                     other: inside,
                     kind: RegionKind::Doorway,
                 }),
-                OpeningKind::Passage => {}
+                OpeningKind::Passage => continue,
+            }
+            // Before a ground floor's opening, out to THROW_DEPTH and widening as it goes: the
+            // street there takes the ground floor's lamps, whose light the shadow rays let through
+            // the openings alone (#430). An upper window throws its light far out and faint, and
+            // with every storey's lamps the street before a house cost twice as much (0.7 to
+            // 1.7 ms of the resolve on the RTX 5060 Laptop). An opening into no room throws
+            // nothing.
+            if inside != 0 && o.storey == 0 {
+                let wide = THROW_SPREAD * THROW_DEPTH;
+                out.push(RegionVolume {
+                    corners: [
+                        at(lo, -0.01),
+                        at(hi, -0.01),
+                        at(hi + wide, -THROW_DEPTH),
+                        at(lo - wide, -THROW_DEPTH),
+                    ]
+                    .map(corner),
+                    floor: floor(0) - 1.0,
+                    ceiling: head + 0.5,
+                    region: 0,
+                    other: facade,
+                    kind: RegionKind::Throw,
+                });
             }
         }
     }
     (out, halls)
 }
+
+/// An open, lit door's glow on the street before it (#430): a flat light in the doorway facing
+/// out, as bright as the room behind it looks. The lamps' own light through the door falls
+/// further out (`probe_regions`' throws); the patch of paving at the threshold is the room's lit
+/// floor and walls seen through the opening, a bounce that neither the probes outside nor the
+/// atlas carry (0.01 to 0.02 cd/m² there at midnight against a path's 0.09). Its luminance is the
+/// room's mean, its lamps' lumens over π and its surfaces' area (a reflectance of one half and its
+/// bounces): the village's hall gives some 2 cd/m², a path's doorway 2.3.
+fn door_glows(
+    size: f64,
+    masses: &[Mass],
+    structures: &[Structure],
+    halls: &[(usize, u32)],
+    placed: &[PlacedLamp],
+) -> Vec<forge_render::lamps::Lamp> {
+    use forge_render::lamps::{Emission, LAMP_REGIONS, Lamp, NO_REGION, REGION_OUTSIDE};
+    let mut out = Vec::new();
+    for &(i, hall) in halls {
+        let (m, s) = (&masses[i], &structures[i]);
+        let Some(inner) = interior::house(m, s) else {
+            continue;
+        };
+        let Some(ground) = s.storeys.first() else {
+            continue;
+        };
+        let height = ground.clear();
+        // The ground floor's region holding `p`, and its outline, as `probe_regions` numbers them.
+        let region_of = |p: DVec2| -> Option<(u32, [DVec2; 4])> {
+            inner
+                .rooms
+                .iter()
+                .enumerate()
+                .find(|(_, r)| r.storey == 0 && geom::contains(&r.outline, p))
+                .map(|(k, r)| (hall + 1 + k as u32, r.outline))
+                .or_else(|| geom::contains(&inner.hall, p).then_some((hall, inner.hall)))
+        };
+        for o in s
+            .openings
+            .iter()
+            .filter(|o| o.kind == OpeningKind::Door && o.storey == 0)
+        {
+            let wall = &s.walls[o.wall];
+            let t = (wall.b - wall.a).normalize_or_zero();
+            let inward = DVec2::new(-t.y, t.x);
+            let at = |along: f64, depth: f64| wall.a + t * along + inward * depth;
+            let (lo, hi) = o.span();
+            let mid = (lo + hi) * 0.5;
+            let Some((region, outline)) = region_of(at(mid, wall.thickness + 0.15)) else {
+                continue;
+            };
+            // Its light: its own lamps', and a quarter of those whose doorways open into it.
+            let lumens: f64 = placed
+                .iter()
+                .filter(|l| l.on && l.lamp.regions.contains(&region))
+                .map(|l| {
+                    let share = if l.lamp.regions[0] == region {
+                        1.0
+                    } else {
+                        0.25
+                    };
+                    share * f64::from(l.lamp.candela) * 4.0 * std::f64::consts::PI
+                })
+                .sum();
+            if lumens <= 0.0 {
+                continue;
+            }
+            let area = geom::signed_area(&outline).abs();
+            let perimeter: f64 = (0..4)
+                .map(|k| outline[k].distance(outline[(k + 1) % 4]))
+                .sum();
+            let surfaces = 2.0 * area + perimeter * height;
+            let luminance = lumens / (std::f64::consts::PI * surfaces.max(1.0));
+            let level = ground.level;
+            let (width, tall) = (hi - lo, o.head);
+            let middle = level + tall * 0.5;
+            let face = world(size, at(mid, -0.03), middle);
+            let axis = world(size, at(mid, -1.0), middle) - world(size, at(mid, 0.0), middle);
+            let kelvin = placed
+                .iter()
+                .find(|l| l.on && l.lamp.regions[0] == region)
+                .map_or(3000.0, |l| l.lamp.kelvin);
+            let mut regions = [NO_REGION; LAMP_REGIONS];
+            regions[0] = REGION_OUTSIDE;
+            out.push(Lamp {
+                position: face,
+                radius: ((width * tall) / std::f64::consts::PI).sqrt() as f32,
+                candela: (luminance * width * tall) as f32,
+                kelvin,
+                tint: Vec3::ONE,
+                regions,
+                emission: Emission::flush(axis),
+                shadows: false,
+                fog: 1.0,
+                range: Some(GLOW_RANGE),
+                channels: 0,
+                above_floor: 0.0,
+            });
+        }
+    }
+    out
+}
+
+/// How far an open door's glow reaches (#430, [`door_glows`]), metres: past it, under the street's
+/// own glow.
+const GLOW_RANGE: f32 = 6.0;
+
+/// How far before a house's opening the street takes its lamps (#430, `probe_regions`' throws),
+/// metres: a hall's ceiling lamp throws its front door's light some 4 m out, onto the path.
+const THROW_DEPTH: f64 = 6.0;
+/// How much a throw widens, metres sideways a side per metre out: a lamp's light through an opening
+/// spreads as it leaves.
+const THROW_SPREAD: f64 = 1.0;
 
 /// A house's lamp as the scene has it (D-065 step 2, #270): the renderer's lamp in the world
 /// frame, whether its household has it on, and what draws it.
@@ -3688,6 +3833,9 @@ fn home_lamps(
         };
         let pieces = forge_procgen::city::walk::furnished(m, s, &inner);
         let region_of = |room: Option<usize>| room.map_or(hall, |r| hall + 1 + r as u32);
+        // The house's own region (`probe_regions`' `facade`), after its rooms: the street before
+        // its ground floor's openings takes that storey's lamps (#430).
+        let facade = hall + 1 + inner.rooms.len() as u32;
         // Whether room `r` of the house is lit: its window's rule, its own draw.
         let lit = |r: usize| {
             let room = &inner.rooms[r];
@@ -3720,6 +3868,9 @@ fn home_lamps(
                 if across != 0 && !lights.contains(&across) {
                     lights.push(across);
                 }
+            }
+            if l.storey == 0 && lights.len() < LAMP_REGIONS {
+                lights.push(facade);
             }
             let mut slots = [NO_REGION; LAMP_REGIONS];
             for (slot, r) in slots.iter_mut().zip(&lights) {
@@ -11129,7 +11280,7 @@ mod tests {
                     assert!((hit.share(r.other) - 0.5).abs() < 0.05, "{p}: {hit:?}");
                     doorways += 1;
                 }
-                RegionKind::Solid => {}
+                RegionKind::Solid | RegionKind::Throw => {}
             }
         }
         assert!(
@@ -11137,6 +11288,40 @@ mod tests {
             "{rooms} {reveals} {doorways}"
         );
         assert_eq!(outer, reveals, "each window its outer reveal");
+    }
+
+    #[test]
+    fn the_street_before_a_village_houses_opening_takes_its_lamps() {
+        use forge_render::{RegionKind, region_at, region_thrown};
+        let size = 600.0;
+        let site = example::site(size, 10.0);
+        let v = forge_procgen::city::village::village(
+            &site,
+            &forge_procgen::city::village::params(size),
+            1,
+        );
+        let structures = structure::structures(&v.plan, &v.masses);
+        let near: Vec<usize> = (0..v.masses.len()).collect();
+        let (volumes, _) = probe_regions(size, &v.masses, &structures, &near);
+        let (mut throws, mut theirs) = (0, 0);
+        for t in volumes.iter().filter(|t| t.kind == RegionKind::Throw) {
+            // A metre out from the opening's middle, half a metre over the throw's floor's
+            // ground: outside, and in its house's light.
+            let wall = (t.corners[0] + t.corners[1]) * 0.5;
+            let out = ((t.corners[2] + t.corners[3]) * 0.5 - wall).normalize();
+            let at = wall + out;
+            let p = glam::Vec3::new(at.x, t.floor + 1.5, at.y);
+            throws += 1;
+            if region_at(&volumes, p).region == 0 && region_thrown(&volumes, p) == Some(t.other) {
+                theirs += 1;
+            }
+            assert_ne!(t.other, 0, "a throw of no house at {p}");
+        }
+        // A few stand before another house's wing or overlap a neighbour's.
+        assert!(
+            throws > 300 && theirs * 10 > throws * 9,
+            "{theirs} of {throws}"
+        );
     }
 
     #[test]
