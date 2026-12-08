@@ -1428,7 +1428,21 @@ impl PlanScenario {
             on
         };
         // Each turned and given its model by its place: by its index in a list, dropping one
-        // (here, or in the plan's) turned every tree after it.
+        // (here, or in the plan's) turned every tree after it. Planted on the ground it stands
+        // on: the street ground's level, or a block's (the walking level, its lawns and paving),
+        // or the open land's, 0 (#425). At 0 everywhere a street tree's and a garden's first
+        // 0.30 m stood under the ground, its root flare buried; at the walking level everywhere
+        // the open land's shrubs and trees stood 0.30 m over it.
+        let ground_at = |p: DVec2| {
+            if plan.ground.on_street_ground(p)
+                || plan.blocks.iter().any(|b| geom::contains(&b.polygon, p))
+            {
+                plan.ground.level_at(p)
+            } else {
+                0.0
+            }
+        };
+        let planted = |t: &Tree| world(size, t.pos, ground_at(t.pos));
         let trees: Vec<(usize, &Tree)> = trees
             .iter()
             .map(|t| {
@@ -1436,7 +1450,7 @@ impl PlanScenario {
                 (mix(key) as usize, t)
             })
             .filter(|(_, t)| {
-                let w = world(size, t.pos, 0.0);
+                let w = planted(t);
                 !stop_grid.any_within(t.pos, 30.0, |k| {
                     let l = stops[k as usize].transform_point3(w);
                     !((-6.0..PLATFORM + 6.0).contains(&l.x) && (-6.0..2.3 + 6.0).contains(&l.z))
@@ -1458,7 +1472,7 @@ impl PlanScenario {
                 let species = t.species?;
                 let turn = (i >> 8 & 0xFFFF) as f32 / 65535.0 * std::f32::consts::TAU;
                 Some((
-                    world(size, t.pos, 0.0),
+                    planted(t),
                     t.height as f32,
                     t.crown as f32,
                     turn,
@@ -1473,7 +1487,7 @@ impl PlanScenario {
             .map(|&(i, t)| {
                 let turn = (i >> 8 & 0xFFFF) as f32 / 65535.0 * std::f32::consts::TAU;
                 (
-                    world(size, t.pos, 0.0),
+                    planted(t),
                     Vec3::new(
                         (t.crown / 4.2) as f32,
                         (t.height / 10.0) as f32,

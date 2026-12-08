@@ -1016,6 +1016,21 @@ impl GroundMap {
         })
     }
 
+    /// Whether `p` lies on the street ground: its walking ground, a carriageway, a crossing, a
+    /// raised table or a dropped kerb. Off it lie the blocks, at the walking level, the water and
+    /// the open ground, at 0 (#425).
+    pub fn on_street_ground(&self, p: DVec2) -> bool {
+        self.tile_at(p).is_some_and(|t| {
+            inside(&t.walk, p)
+                || inside(&t.carriageway, p)
+                || inside(&t.crossings, p)
+                || inside(&t.stripes, p)
+                || inside(&t.raised, p)
+                || inside(&t.raised_stripes, p)
+                || t.ramps.iter().any(|(_, shapes)| inside(shapes, p))
+        })
+    }
+
     /// The ground's level at `p`: a carriageway's, a dropped kerb's or the walking level (the
     /// blocks lie at it too).
     pub fn level_at(&self, p: DVec2) -> f64 {
@@ -1509,6 +1524,11 @@ mod tests {
         let foot = map.level_at(r.kerb + r.inward * 0.05);
         assert!((foot - (ROAD_LEVEL + DROPPED)).abs() < 0.01, "foot {foot}");
         assert_eq!(map.level_at(DVec2::new(150.0, 150.0)), WALK_LEVEL);
+        // On the street ground: the carriageway, a pavement, a ramp; off it, a block (#425).
+        assert!(map.on_street_ground(DVec2::new(130.0, 100.0)));
+        assert!(map.on_street_ground(DVec2::new(130.0, 109.0)));
+        assert!(map.on_street_ground(r.kerb + r.inward * 0.05));
+        assert!(!map.on_street_ground(DVec2::new(150.0, 150.0)));
         // The kerbs run along the carriageway's outline, the carriageway on their left.
         assert!(!t.kerbs.is_empty());
         for [a, b] in &t.kerbs {

@@ -256,7 +256,9 @@ decision is waiting (none is 🟡).
   crowns; the proposal, crowns as volumes of leaves, needs a design and a patent check first.
 - **A plant's scale** (#380): the engine has a scale per axis (`add_instance_scaled`); city-plan
   still uses the old call.
-- **The trunks' feet** (#425): widened, and buried by how the village plants its trees.
+- **The trunks' feet** (#425): widened, and planted on their ground since 2026-12-08 (a street's
+  or a block's at the walking level, the open land's at 0), the flare above the paving. Its five
+  lobes on a seven-sided trunk come out as an uneven oval (#433).
 
 **Known faults of the latest commits:** the blinds seen from inside (#424), fixed the same evening.
 
