@@ -384,6 +384,10 @@ pub struct GpuCubeSet {
     /// past their walls), [`CUBE_GRID`] cells a side: its first cell's corner (x, z), 1 / a cell's
     /// side, and 1 where it is laid (0: a point looks through the whole list).
     pub grid: [f32; 4],
+    /// Where the camera stood (xyz) and how near it every room's cube is listed (w): a point
+    /// nearer than that stands in a room only if a listed room's box holds it (#427). Past the
+    /// first room left out of the list, or a room still waiting for its tile, nothing is known.
+    pub reach: [f32; 4],
     /// Per cell, two words: the listed cubes whose footprint reaches it, a byte each in the list's
     /// order, 0xFF after the last; a first byte of 0xFE, more than [`CUBE_CELL_MOST`] (the whole
     /// list). A point in the room it stands in loops over a cube or two, not the 32 nearest: in a
@@ -495,6 +499,8 @@ pub struct CubeSet {
     free: Vec<[u32; 2]>,
     /// Nearest first, the frame's order.
     near: Vec<usize>,
+    /// Where the camera stood for the frame's order.
+    camera: Vec3,
 }
 
 impl CubeSet {
@@ -665,6 +671,7 @@ impl CubeSet {
             }
         }
         self.near = order;
+        self.camera = camera;
         let mut plan = CubePlan::default();
         let mut settled = Vec::new();
         let mut left = budget;
@@ -761,6 +768,7 @@ impl CubeSet {
             cubes: [GpuCube::zeroed(); CUBE_CAPACITY],
             patches: [[0.0; 4]; 4 * CUBE_PATCHES * CUBE_CAPACITY],
             grid: [0.0; 4],
+            reach: [0.0; 4],
             cells: [[u32::MAX; 4]; CUBE_GRID * CUBE_GRID / 2],
         };
         let mut listed = Vec::with_capacity(CUBE_LIST);
@@ -808,6 +816,21 @@ impl CubeSet {
         }
         set.count = set.total.min(CUBE_LIST as u32);
         lay_grid(&mut set, &listed);
+        // The nearest room the list leaves out bounds where it tells a room from outside.
+        let listed_ids: Vec<usize> = self
+            .near
+            .iter()
+            .copied()
+            .filter(|&i| self.slots[i].is_some())
+            .take(CUBE_LIST)
+            .collect();
+        let first_left = self
+            .near
+            .iter()
+            .copied()
+            .find(|i| !self.street[*i] && !listed_ids.contains(i))
+            .map_or(f32::MAX, |i| self.volumes[i].distance(self.camera));
+        set.reach = self.camera.extend(first_left).to_array();
         set
     }
 }
@@ -1444,8 +1467,27 @@ mod tests {
         // The record the shading reads, as `CubeSet` in `reflection_cubes.slang`.
         assert_eq!(
             std::mem::size_of::<GpuCubeSet>(),
-            16 + 64 * 64 + 2048 * 16 + 16 + 8192 * 4
+            16 + 64 * 64 + 2048 * 16 + 32 + 8192 * 4
         );
+    }
+
+    #[test]
+    fn the_list_tells_a_room_from_outside_as_near_as_every_room_is_listed() {
+        // Forty rooms in a row, 10 m apart: the 32 nearest the camera listed, the next not.
+        let mut c = CubeSet::new();
+        c.set_volumes((0..40).map(|k| room(10.0 * k as f32)).collect());
+        for _ in 0..40 {
+            c.plan(Vec3::new(0.0, 1.5, 0.0), Vec3::Y, &[], 6 * 64, true);
+        }
+        let set = c.table(0);
+        assert_eq!(set.count, CUBE_LIST as u32);
+        // The 33rd room's box starts 317 m off (its centre 320, 3 m half a side).
+        assert!((set.reach[3] - 317.0).abs() < 1e-3, "{:?}", set.reach);
+        // With every room listed, nothing bounds it.
+        let mut few = CubeSet::new();
+        few.set_volumes(vec![room(0.0), room(10.0)]);
+        few.plan(Vec3::new(0.0, 1.5, 0.0), Vec3::Y, &[], 12, true);
+        assert_eq!(few.table(0).reach[3], f32::MAX);
     }
 
     #[test]

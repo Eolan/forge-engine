@@ -4414,6 +4414,16 @@ struct LampPlace
     LampRuns runs;
 };
 
+// How far round a room's box a point is still the room's for its lamps, without regions (#427):
+// past a window's inner reveal, short of the street.
+static const float LAMP_ROOM_MARGIN = 0.5;
+// The key light's illuminance, lux, over which the rooms' lamps leave the street to the daylight
+// without rays (#427): their light through a door or a window moved a street by day 279 px at
+// most 6 levels in 1.4 M. The moon's is under a lux. Ten thousand, the sun some 8 to 10 degrees
+// up, so that at dusk their light on the pavement comes back where it is a hundredth of the
+// daylight and its return does not show.
+static const float LAMP_ROOMS_DAYLIGHT = 10000.0;
+
 LampPlace lamp_place(Frame* f, ProbeField* probes, float3 world, float3 n, float3 view, uint channels)
 {
     LampPlace place;
@@ -4433,6 +4443,19 @@ LampPlace lamp_place(Frame* f, ProbeField* probes, float3 world, float3 n, float
             place.region = at.region;
             place.other = at.other;
         }
+    }
+    else if (probes == nullptr && f[0].reflection_cubes != nullptr && f[0].sun_illuminance > LAMP_ROOMS_DAYLIGHT)
+    {
+        // No probes and so no regions (the tier without rays, D-108): every lamp in reach lit
+        // every surface, and the rooms' lamps by day cost the street their shadows through the
+        // atlas, which the walls stopped (3 of 16 ms at 1600 x 900 in front of the village's
+        // houses, #427). By day, where the reflection cubes can tell, a point in no room's box, or
+        // 0.5 m round it (a window's reveal is its room's), takes the outside's lamps, as the
+        // regions would give it. Not at night: a lit room's light through its door and windows
+        // on the pavement, which the atlas lets through, is the night's.
+        bool known;
+        if (!cube_in_room(f[0].reflection_cubes, world, LAMP_ROOM_MARGIN, known) && known)
+            place.region = REGION_OUTSIDE;
     }
     place.runs = lamp_runs(f, place.region, place.other, world, true);
     return place;

@@ -35,6 +35,8 @@ public struct CubeSet
     // cell's side, 1 where it is laid; per cell two words, the cubes whose reach meets it, a byte
     // each in the list's order, 0xFF after the last, a first byte of 0xFE for the whole list.
     public float4 grid;
+    // xyz: where the camera stood; w: how near it every room's cube is listed (#427).
+    public float4 reach;
     public uint4 cells[2048]; // CUBE_GRID x CUBE_GRID cells, two words each, two cells a record
 };
 
@@ -101,6 +103,52 @@ public float2 cube_in_tile(float3 d, uint level)
     return float2(inset) + p * (1.0 - 2.0 * inset);
 }
 
+// The cubes the grid cell of `p` names, a byte each in the list's order (0xFF after the last), or
+// `whole`: the whole list (no grid, or more than CUBE_CELL_MOST there). None outside the grid,
+// where no cube reaches.
+uint2 cube_cell(CubeSet* set, float3 p, out bool whole)
+{
+    uint2 named = uint2(0xFFFFFFFFu);
+    whole = set[0].grid.w == 0.0;
+    if (!whole)
+    {
+        float2 at = (p.xz - set[0].grid.xy) * set[0].grid.z;
+        if (all(at >= 0.0) && all(at < float(CUBE_GRID)))
+        {
+            uint k = uint(at.y) * CUBE_GRID + uint(at.x);
+            uint4 pair = set[0].cells[k >> 1u];
+            named = (k & 1u) != 0u ? pair.zw : pair.xy;
+            whole = (named.x & 0xFFu) == 0xFEu;
+        }
+    }
+    return named;
+}
+
+// Whether `p` stands in a listed room's box, or within `margin` of it (#427), where the list can
+// tell: `known` false past the reach within which every room's cube is listed.
+public bool cube_in_room(CubeSet* set, float3 p, float margin, out bool known)
+{
+    known = set != nullptr && length(p - set[0].reach.xyz) < set[0].reach.w;
+    if (!known)
+        return false;
+    bool whole;
+    uint2 named = cube_cell(set, p, whole);
+    uint looked = whole ? set[0].count : CUBE_CELL_MOST;
+    for (uint j = 0u; j < looked; j++)
+    {
+        uint i = whole ? j : ((j < 4u ? named.x : named.y) >> (8u * (j & 3u))) & 0xFFu;
+        if (i == 0xFFu)
+            break;
+        Cube c = set[0].cubes[i];
+        if (c.tile.w == 0u)
+            continue;
+        float3 q = cube_turned(c, p);
+        if (all(q >= c.lo.xyz - margin) && all(q <= c.hi.xyz + margin))
+            return true;
+    }
+    return false;
+}
+
 // The cubes point `p` is deepest in, up to CUBE_PICKED, and their weights: a room's before a
 // street's whatever their order, so that the room it is in counts most across a wall shared by two.
 // It reaches past its walls a little, for what hangs on them or stands in a doorway. A cube's
@@ -135,19 +183,8 @@ public void cube_pick_among(CubeSet* set, float3 p, float3 facing, bool face, bo
     }
     // The cubes the point's grid cell names, in the list's order, or the whole list: those whose
     // reach the cell does not meet cover nothing there.
-    uint2 named = uint2(0xFFFFFFFFu);
-    bool whole = set[0].grid.w == 0.0;
-    if (!whole)
-    {
-        float2 at = (p.xz - set[0].grid.xy) * set[0].grid.z;
-        if (all(at >= 0.0) && all(at < float(CUBE_GRID)))
-        {
-            uint k = uint(at.y) * CUBE_GRID + uint(at.x);
-            uint4 pair = set[0].cells[k >> 1u];
-            named = (k & 1u) != 0u ? pair.zw : pair.xy;
-            whole = (named.x & 0xFFu) == 0xFEu;
-        }
-    }
+    bool whole;
+    uint2 named = cube_cell(set, p, whole);
     uint looked = whole ? set[0].count : CUBE_CELL_MOST;
     for (uint j = 0u; j < looked; j++)
     {
