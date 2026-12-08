@@ -93,6 +93,9 @@ public float3 cube_unturned(Cube c, float3 p)
 // looks away from the room and takes none of it.
 static const float CUBE_SIDEWAYS_REACH = 0.5;
 static const float CUBE_LOOKS_AWAY = 0.4;
+// How far outside a room's box a point still stands in the room (`cube_pick_among`), metres: the
+// boxes are the rooms' prisms, fitted to the walls' faces.
+static const float CUBE_IN_BOX = 0.05;
 
 // Where direction `d` falls in a tile, as fractions of the tile, the level's texel and a half kept
 // clear of its edge. `cube_prefilter_main` has the same.
@@ -175,7 +178,9 @@ public void cube_pick(CubeSet* set, float3 p, float3 facing, bool face, out uint
 // in the air. Beyond a room's box its cube lights what looks into the room over its whole reach,
 // what looks sideways over a wall's thickness, and nothing that looks away (#415): a wall is
 // thinner than CUBE_PAST_ITS_WALLS, so a house's outer face lay in its rooms' reach and took their
-// light looking outwards, and the village's fronts were black without rays.
+// light looking outwards, and the village's fronts were black without rays. That reach is for a
+// point in no room's box (a jamb, a reveal, a doorway, the house's outside): one in a room takes
+// the rooms whose box holds it.
 public void cube_pick_among(CubeSet* set, float3 p, float3 facing, bool face, bool rooms_only, out uint found[CUBE_PICKED], out float weight[CUBE_PICKED], out float cover)
 {
     cover = 0.0;
@@ -191,6 +196,22 @@ public void cube_pick_among(CubeSet* set, float3 p, float3 facing, bool face, bo
     bool whole;
     uint2 named = cube_cell(set, p, whole);
     uint looked = whole ? set[0].count : CUBE_CELL_MOST;
+    // Inside a room's box, the rooms whose box holds it are the point's light, and no other room's
+    // reach past its walls: the hall's floor and ceiling beside a room's wall look sideways to that
+    // room, within the half metre its jambs take, and took its light, a bright strip along the
+    // wall's foot and head where the room's lamp hung (#429).
+    bool in_a_room = false;
+    for (uint j = 0u; j < looked && !in_a_room; j++)
+    {
+        uint i = whole ? j : ((j < 4u ? named.x : named.y) >> (8u * (j & 3u))) & 0xFFu;
+        if (i == 0xFFu)
+            break;
+        Cube c = set[0].cubes[i];
+        if (c.tile.w == 0u)
+            continue;
+        float3 q = cube_turned(c, p);
+        in_a_room = all(q >= c.lo.xyz - CUBE_IN_BOX) && all(q <= c.hi.xyz + CUBE_IN_BOX);
+    }
     for (uint j = 0u; j < looked; j++)
     {
         uint i = whole ? j : ((j < 4u ? named.x : named.y) >> (8u * (j & 3u))) & 0xFFu;
@@ -206,6 +227,8 @@ public void cube_pick_among(CubeSet* set, float3 p, float3 facing, bool face, bo
         float3 inside = within + float3(CUBE_PAST_ITS_WALLS);
         float edge = min(inside.x, min(inside.y, inside.z));
         bool room = c.tile.w != 0u;
+        if (room && in_a_room && any(within < -CUBE_IN_BOX))
+            continue;
         float keep = 1.0;
         if (room && any(within < 0.0) && any(facing != 0.0))
         {
