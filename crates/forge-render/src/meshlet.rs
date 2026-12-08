@@ -4813,7 +4813,8 @@ impl MeshletScene {
                         cell: crate::lamps::NEAR_CELL,
                         side: crate::lamps::NEAR_SIDE,
                         count: grid.count,
-                        pad: [0; 3],
+                        regions: u32::from(grid.regions),
+                        pad: [0; 2],
                     };
                     bytes[..std::mem::size_of::<crate::lamps::GpuNearLamps>()]
                         .copy_from_slice(bytemuck::bytes_of(&record));

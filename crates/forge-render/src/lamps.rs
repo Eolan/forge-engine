@@ -1045,7 +1045,9 @@ pub(crate) struct GpuNearLamps {
     pub cell: f32,
     pub side: u32,
     pub count: u32,
-    pub pad: [u32; 3],
+    /// 1 when a lamp of the frame has regions: then only a point of no region takes its column.
+    pub regions: u32,
+    pub pad: [u32; 2],
 }
 
 const _: () = assert!(std::mem::size_of::<GpuNearLamps>() == 48);
@@ -1053,12 +1055,14 @@ const _: () = assert!(std::mem::size_of::<GpuNearLamps>() == 48);
 /// The frame's lamps, all of every region ([`EVERY_REGION`]), by the columns of a grid of
 /// [`NEAR_SIDE`] × [`NEAR_SIDE`] columns of [`NEAR_CELL`] metres round the camera (#386): each
 /// column lists, in increasing order, the lamps whose reach (`colour_reach.w`, as the shader lets
-/// a lamp go) meets it across the ground. Made only when no lamp of the frame has regions, so
-/// every lamp is under the lists' REGION_ANY: a mirror ray's hit and a pixel's lamp place (the
-/// light lists, ReSTIR's candidates) take their column's lamps rather than the frame's every one,
-/// an authored district's hundreds, most of them beyond reach. A lamp beyond its
-/// reach weighs nothing, and the distance across the ground is never more than the distance, so
-/// a column leaves out no lamp that lights a point in it, and the sums and picks are the same.
+/// a lamp go) meets it across the ground. Where no lamp of the frame has regions, every lamp is
+/// under the lists' REGION_ANY: a mirror ray's hit and a pixel's lamp place (the light lists,
+/// ReSTIR's candidates) take their column's lamps rather than the frame's every one, an authored
+/// district's hundreds, most of them beyond reach. Where some have regions ([`Self::regions`]),
+/// only a point of no region takes its column, as it took every lamp: the village without rays,
+/// outside at night (#430). A lamp beyond its reach weighs nothing, and the distance across the
+/// ground is never more than the distance, so a column leaves out no lamp that lights a point in
+/// it, and the sums and picks are the same.
 pub(crate) struct NearLamps {
     /// The grid's corner (x, z) in the scene frame, a whole number of columns.
     pub origin: Vec2,
@@ -1066,17 +1070,20 @@ pub(crate) struct NearLamps {
     pub columns: Vec<[u32; 2]>,
     /// The lamps' indices in the frame's list, column after column.
     pub indices: Vec<u32>,
-    /// The lamps gridded: the frame's lamps of every region.
+    /// The lamps gridded: the frame's lamps.
     pub count: u32,
+    /// Whether one of them has regions: then the light lists are for a point of a region, and the
+    /// grid for one of none.
+    pub regions: bool,
 }
 
 impl NearLamps {
-    /// The grid of `kept`'s lamps round `camera` (the scene frame); `None` when one of them has
-    /// regions (the light lists then), or there are none.
+    /// The grid of `kept`'s lamps round `camera` (the scene frame); `None` when there are none.
     pub(crate) fn new(kept: &[GpuLamp], camera: Vec3) -> Option<Self> {
-        if kept.is_empty() || kept.iter().any(|l| l.regions != EVERY_REGION) {
+        if kept.is_empty() {
             return None;
         }
+        let regions = kept.iter().any(|l| l.regions != EVERY_REGION);
         let half = NEAR_SIDE as f32 * 0.5;
         let origin = ((Vec2::new(camera.x, camera.z) / NEAR_CELL).floor() - half) * NEAR_CELL;
         let side = NEAR_SIDE as i32;
@@ -1120,6 +1127,7 @@ impl NearLamps {
             columns,
             indices,
             count,
+            regions,
         })
     }
 
@@ -1326,12 +1334,15 @@ mod tests {
             });
         }
         let camera = Vec3::new(13.0, 2.0, -40.0);
+        let mixed = NearLamps::new(&kept, camera).expect("lamps with regions too");
         assert!(
-            NearLamps::new(&kept, camera).is_none(),
-            "lamps with regions: the lists"
+            mixed.regions,
+            "lamps with regions: the lists, but for a point of none"
         );
+        assert_eq!(mixed.count, kept.len() as u32);
         kept.retain(|l| l.regions == EVERY_REGION);
         let grid = NearLamps::new(&kept, camera).expect("every lamp of every region");
+        assert!(!grid.regions);
         assert_eq!(
             grid.count,
             kept.iter().filter(|l| l.regions == EVERY_REGION).count() as u32

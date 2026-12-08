@@ -1841,14 +1841,18 @@ impl PlanScenario {
         if !home_lamps.is_empty() {
             eprintln!("the houses' lamps: {} on", home_lamps.len());
         }
-        // The open doors of the lit halls glow onto the street (#430).
-        let glows = door_glows(size, masses, &structures, &halls, &placed);
-        if !glows.is_empty() {
-            eprintln!("the open doors' glow: {} lit", glows.len());
+        let dark = detail.and_then(|d| d.lit_hour).is_some_and(street_lamps_on);
+        // The open doors of the lit halls glow onto the street after dark (#430): by day their
+        // light is lost in the daylight, and 80 doors cost the noon frame 1.6 ms without rays.
+        if dark {
+            let glows = door_glows(size, masses, &structures, &halls, &placed);
+            if !glows.is_empty() {
+                eprintln!("the open doors' glow: {} lit", glows.len());
+            }
+            home_lamps.extend(glows);
         }
-        home_lamps.extend(glows);
         // And the street lamps' after dark, as the residents' lamps go on (D-065).
-        if detail.and_then(|d| d.lit_hour).is_some_and(street_lamps_on) {
+        if dark {
             let street = forge_render::lamps::street_lights(&lamps);
             eprintln!("the street lamps: {} on", street.len());
             home_lamps.extend(street);
@@ -3623,8 +3627,8 @@ fn probe_regions(
     (out, halls)
 }
 
-/// An open, lit door's glow on the street before it (#430): a flat light in the doorway facing
-/// out, as bright as the room behind it looks. The lamps' own light through the door falls
+/// An open, lit door's glow on the street before it (#430): a light in the doorway facing out, as
+/// bright as the room behind it looks, of the house's own region. The lamps' own light through the door falls
 /// further out (`probe_regions`' throws); the patch of paving at the threshold is the room's lit
 /// floor and walls seen through the opening, a bounce that neither the probes outside nor the
 /// atlas carry (0.01 to 0.02 cd/m² there at midnight against a path's 0.09). Its luminance is the
@@ -3637,7 +3641,7 @@ fn door_glows(
     halls: &[(usize, u32)],
     placed: &[PlacedLamp],
 ) -> Vec<forge_render::lamps::Lamp> {
-    use forge_render::lamps::{Emission, LAMP_REGIONS, Lamp, NO_REGION, REGION_OUTSIDE};
+    use forge_render::lamps::{Emission, LAMP_REGIONS, Lamp, NO_REGION};
     let mut out = Vec::new();
     for &(i, hall) in halls {
         let (m, s) = (&masses[i], &structures[i]);
@@ -3648,6 +3652,9 @@ fn door_glows(
             continue;
         };
         let height = ground.clear();
+        // The house's own region (`probe_regions`' `facade`): the street before its ground floor's
+        // openings, where the throws give it.
+        let facade = hall + 1 + inner.rooms.len() as u32;
         // The ground floor's region holding `p`, and its outline, as `probe_regions` numbers them.
         let region_of = |p: DVec2| -> Option<(u32, [DVec2; 4])> {
             inner
@@ -3703,8 +3710,10 @@ fn door_glows(
                 .iter()
                 .find(|l| l.on && l.lamp.regions[0] == region)
                 .map_or(3000.0, |l| l.lamp.kelvin);
+            // The house's region, not the street's: a street lamp would join the far ones' grid
+            // and the street lamps' share of the frame, and every point outside would weigh it.
             let mut regions = [NO_REGION; LAMP_REGIONS];
-            regions[0] = REGION_OUTSIDE;
+            regions[0] = facade;
             out.push(Lamp {
                 position: face,
                 radius: ((width * tall) / std::f64::consts::PI).sqrt() as f32,

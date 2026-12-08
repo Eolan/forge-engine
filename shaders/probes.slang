@@ -451,9 +451,10 @@ public RegionHit region_open(ProbeField* field, float3 a, float3 b, float3 c)
 }
 
 // `region_open`, and where it finds the outside, in `thrown` the house whose lamps light that
-// point through its openings (#430, REGION_THROW's `other`), else REGION_NONE. The throws are
-// looked up in the same rolled loop, a fourth turn: no other copy of `region_at` in the resolve.
-public RegionHit region_open_thrown(ProbeField* field, float3 a, float3 b, float3 c, out uint thrown)
+// point through its openings (#430, REGION_THROW's `other`), else REGION_NONE; with `throws`
+// false, REGION_NONE always. The throws are looked up in the same rolled loop, a fourth turn: no
+// other copy of `region_at` in the resolve.
+public RegionHit region_open_thrown(ProbeField* field, float3 a, float3 b, float3 c, bool throws_wanted, out uint thrown)
 {
     RegionHit hit = {};
     thrown = REGION_NONE;
@@ -474,7 +475,7 @@ public RegionHit region_open_thrown(ProbeField* field, float3 a, float3 b, float
         hit = h;
         if (hit.kind == REGION_SOLID)
             continue;
-        if (hit.region != REGION_OUTSIDE || hit.kind != REGION_ROOM)
+        if (!throws_wanted || hit.region != REGION_OUTSIDE || hit.kind != REGION_ROOM)
             break;
         k = 2u; // outside: the throws at the same point next
     }

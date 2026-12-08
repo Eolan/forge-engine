@@ -6131,7 +6131,7 @@ after.
   seen through the doorway, a bounce neither the probes outside nor the atlas carry: 0.01 to 0.02
   cd/m² in both tiers at midnight, against 0.09 in a path with every lamp lit everywhere
   (`--no-regions --set r.gi.reference=4`). Each open door of a drawn house whose room is lit is a
-  lamp of the outside (`door_glows`): at the doorway, facing out, flush (`Emission::flush`, a flat
+  lamp (`door_glows`): at the doorway, facing out, flush (`Emission::flush`, a flat
   diffuser's lumens and its fall to nothing at 90°), without a shadow, to 6 m. Its luminance is
   its room's mean: the room's lamps' lumens (a quarter of those shining into it through a
   doorway) over π and the room's surfaces' area, a reflectance of one half and its bounces. 38
@@ -6159,6 +6159,29 @@ after.
   house front traced 25.3 → 26.5 and 27.1 ms (`shading/standard` +0.95, `shadow/lamp rays` +0.4),
   without rays 17.6 and 18.2 → 18.4 and 18.3 ms (+0.3, +0.1); the junction from 12 m up traced
   +0.3 ms, without rays the same.
+
+*The same evening, by day and at dusk.* The check at noon, 18:00 and 20:00 found the door's light
+dear where it is not seen: at noon, invisible in the daylight, the house front took 3.4 ms more
+traced and 1.6 ms more without rays, and at 18:00 and 20:00 3.2 and 1.5 to 1.8 ms.
+- **After dark alone.** The throws count while the key light is under 10 000 lux (`lamp_place`, as
+  #427's rooms by day, `region_open_thrown`'s `throws_wanted`), and the doors glow when the street
+  lamps are on (city-plan's `street_lamps_on`): 80 lit halls by day had glowed for nothing.
+- **A glow is its house's.** A glow listed the outside's region, a street lamp: it joined the far
+  street lamps' grid (#284) and the street lamps' share of the frame's set, and every point outside
+  weighed it. It lists its house's own region (`facade`) now: traced, the points before that
+  house's openings take it, as the throws give them; without rays at night every point outside
+  does, as it takes every lamp.
+- **A point of no region by its column.** Without rays at night a point outside has no region and
+  took every lamp of the frame's set, a few hundred, each weighed for its reach: 118 glows at 20:00
+  were 1.5 ms of it. The column grid of #386 (`NearLamps`), made only where no lamp has regions, is
+  made always now, with a flag (`regions`); where lamps have regions only a point of no region
+  takes its column (`lamp_runs`), which holds the lamps whose reach meets it. The picture is the
+  same to the pixel at noon, 18:00 and 20:00 without rays, and the traced one unchanged; the frame
+  without rays 15.14 → 14.76 ms at noon, 24.37 → 22.88 at 18:00, 24.78 → 22.92 at 20:00.
+- **Now** (the house front, against the frame without the door's light, one run each): at noon
+  the same (traced 22.16 and 22.38 ms, without rays 14.76 and 15.20, the pictures the same); traced
+  at 18:00, 20:00 and midnight +1.0 ms (`shading/standard` +0.6, `shadow/lamp rays` +0.3); without
+  rays +0.2 to +0.4 ms. Without rays the evening's frame is 1.1 to 1.5 ms under the morning's.
 
 ## D-066 — Pieces with sockets: one connector schema for generation, the anomaly check and player building ✅ (proposed 2026-10-16 on the owner's walk of #266; the owner's go the same evening)
 

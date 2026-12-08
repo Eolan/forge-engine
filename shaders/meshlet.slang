@@ -497,8 +497,8 @@ public struct NearLamps
     public float2 origin;   // the grid's corner (x, z), the scene frame
     public float cell;      // a column's side, metres
     public uint side;       // columns along x and along z
-    public uint count;      // the lamps gridded: the frame's lamps of every region
-    public uint pad0;
+    public uint count;      // the lamps gridded: the frame's lamps
+    public uint regions;    // 1 when a lamp has regions: the column for a point of no region alone
     public uint pad1;
     public uint pad2;
 };
@@ -636,7 +636,7 @@ public struct Frame
     public uint grass_depth;        // its cells along z
     public uint show_input;         // a debug view of a standard row's shading input (D-086, `r.show.input`, `shading_input`); 0: none
     public uint gi_reference;       // D-088's reference for the diffuse light (`r.gi.reference`, `near_field_reference`); 0: the probes
-    public NearLamps* near_lamps;   // the frame's lamps by columns round the camera when none has regions (#386), null: none
+    public NearLamps* near_lamps;   // the frame's lamps by columns round the camera (#386; with regions, for a point of none, #430), null: none
     public float ray_glow;          // what a diffuse ray meets of a glow, times this (`MeshletRenderer::ray_glow`)
     public uint hollow_backs;       // not 0: a traced ray's back-face hit takes the probes' light (`set_hollow_backs`), a world of open shells
     public uint ring_mover_first;   // a shadow ring's draw (OPTION_RING, D-108): the movers' first instance
@@ -723,7 +723,7 @@ uint2 lamp_run(Frame* f, uint key)
 // of the light lists, the lamps of every region's, `region`'s and `other`'s (`lamp_runs`); without
 // a region (REGION_NONE) or lists, every lamp of the frame, `direct`. A lamp under both `region`
 // and `other` counts under `region` only (`lamp_counted`). With `columns`, within the grid of
-// `Frame::near_lamps` (#386, made when no lamp has regions, so every lamp is under REGION_ANY),
+// `Frame::near_lamps` (#386; where a lamp has regions, for a point of no region alone, #430),
 // every lamp is that of the point at `world`'s column, marked LAMP_COLUMN: a lamp beyond its
 // reach weighs nothing, so an exact weighing's sums and picks are the same (a mirror ray's hit,
 // the light lists' pixels) without an authored district's hundreds of lamps weighed at each, and
@@ -745,11 +745,12 @@ LampRuns lamp_runs(Frame* f, uint region, uint other, float3 world, bool columns
 {
     LampRuns r;
     r.region = region;
-    // Every lamp, by the point's column where the grid reaches it (the lists' REGION_ANY run, the
-    // regions' runs empty: no lamp has regions when the grid is made), before the lists' searches,
-    // which walk the REGION_ANY run's every entry.
+    // Every lamp, by the point's column where the grid reaches it, before the lists' searches,
+    // which walk the REGION_ANY run's every entry: where no lamp has regions (the lists' REGION_ANY
+    // run, the regions' runs empty), and for a point of no region, which takes every lamp (the
+    // tier without rays outside at night, #430).
     NearLamps* g = f[0].near_lamps;
-    if (columns && g != nullptr && g[0].count == f[0].lamp_count)
+    if (columns && g != nullptr && g[0].count == f[0].lamp_count && (g[0].regions == 0u || region == REGION_NONE))
     {
         float2 c = floor((world.xz - g[0].origin) / g[0].cell);
         if (all(c >= 0.0) && all(c < float(g[0].side)))
@@ -4443,9 +4444,10 @@ LampPlace lamp_place(Frame* f, ProbeField* probes, float3 world, float3 n, float
         // the camera (`region_open`).
         // Outside, before a house's openings (#430): the house's lamps as its other region, whose
         // light the shadow rays let through the doors and windows alone. Its region alone, the
-        // street took no house lamp, and a lit door threw no light on the path.
+        // street took no house lamp, and a lit door threw no light on the path. Not by day, where
+        // that light is lost in the daylight: the noon frame took 1.2 ms more of shadow rays.
         uint thrown;
-        RegionHit at = region_open_thrown(probes, world + n * 0.02, world + n * 0.15, world + view * 0.3, thrown);
+        RegionHit at = region_open_thrown(probes, world + n * 0.02, world + n * 0.15, world + view * 0.3, f[0].sun_illuminance <= LAMP_ROOMS_DAYLIGHT, thrown);
         if (at.kind != REGION_SOLID)
         {
             place.region = at.region;
