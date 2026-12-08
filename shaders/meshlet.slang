@@ -4447,7 +4447,7 @@ LampPlace lamp_place(Frame* f, ProbeField* probes, float3 world, float3 n, float
             place.other = at.other;
         }
     }
-    else if (probes == nullptr && f[0].reflection_cubes != nullptr && f[0].sun_illuminance > LAMP_ROOMS_DAYLIGHT)
+    else if (probes == nullptr && f[0].reflection_cubes != nullptr)
     {
         // No probes and so no regions (the tier without rays, D-108): every lamp in reach lit
         // every surface, and the rooms' lamps by day cost the street their shadows through the
@@ -4458,11 +4458,15 @@ LampPlace lamp_place(Frame* f, ProbeField* probes, float3 world, float3 n, float
         // on the pavement, which the atlas lets through, is the night's.
         // A point in a room takes that room's region, whose lamps and those whose doorways open
         // into it light it, as the probes' regions give it: not the next rooms' through the walls.
+        // By night too: the same light, and 1.5 to 1.8 ms less in the village's rooms at midnight
+        // on the RTX 5060 Laptop (#427).
         bool known;
         uint room;
         bool inside = cube_in_room(f[0].reflection_cubes, world, LAMP_ROOM_MARGIN, known, room);
-        if (known)
-            place.region = inside ? room : REGION_OUTSIDE;
+        if (known && inside)
+            place.region = room;
+        else if (known && f[0].sun_illuminance > LAMP_ROOMS_DAYLIGHT)
+            place.region = REGION_OUTSIDE;
     }
     place.runs = lamp_runs(f, place.region, place.other, world, true);
     return place;
