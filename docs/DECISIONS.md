@@ -7133,6 +7133,13 @@ and the slow ease back (0.004 stops a frame) kept it so for about 40 s. Every ne
 - **The price, to watch:** going into the dark, DLSS doesn't see most of the rise, as before #354, in a lit room left for a night street too (6
   stops up, not tried). One frame at the bar's doors at the 30 Hz step shows no cross-hatch; the owner's eye is the real check, and the 5,000-frame walk's times are unchanged (p50 20.7 ms, p99 26.4 ms).
 
+**Amended 2026-12-09: RCAS stays at 0.5 (#414).** Measured again in the village's forest
+(`--view=142.23,15.20,24.54,172.5,2.4`, 15:00, turning 2 px a frame, the pixels changing by more than 2
+levels between two frames in a strip of the image), with the leaf cards' occlusion over 3 × 3
+pixels (D-030): FSR's flicker at sharpness 0.5 is 2.11 %, at 0.25 1.95 %, at 0 1.87 %, without RCAS
+1.67 %; DLAA 0.80 %. Without RCAS the leaves' edges are softer and flatter still. The owner keeps
+0.5 ("Keep 0.5"). Images: `reports/2026-12-09-fsr-sharpness/`.
+
 **Next:** FSR 4, once there is an RDNA 4 card to test on and its SDK has a Vulkan path.
 
 ## D-071 — The day check and the night's full batch ✅ (2026-10-18, #286, the owner's choice)
