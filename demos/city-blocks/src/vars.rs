@@ -21,6 +21,7 @@ pub(crate) struct RenderVars {
     fsr_mode: Var<usize>,
     fsr_sharpen: Var<bool>,
     fsr_sharpness: Var<f64>,
+    fsr_velocity_factor: Var<f64>,
     tonemap: Var<usize>,
     bloom: Var<bool>,
     bloom_strength: Var<f64>,
@@ -297,6 +298,7 @@ impl Gallery {
             fsr_mode: s.add(rs::fsr_mode(FsrMode::NativeAa)),
             fsr_sharpen: s.add(rs::fsr_sharpen(rs::FSR_SHARPEN)),
             fsr_sharpness: s.add(rs::fsr_sharpness(rs::FSR_SHARPNESS)),
+            fsr_velocity_factor: s.add(rs::fsr_velocity_factor(rs::FSR_VELOCITY_FACTOR)),
             tonemap,
             bloom: s.add_from(rs::bloom(true), true, self.bloom_on),
             // A look's own as the setting's default (`--set` and forge.cfg win over it), written as in decimal.
@@ -774,6 +776,13 @@ impl Gallery {
             }
             if let Some(ffx) = self.ffx.as_mut() {
                 ffx.sharpness = sharpness;
+            }
+        }
+        if s.changed_since(v.aa, seen) || s.changed_since(v.fsr_velocity_factor, seen) {
+            // How soon Forge's FSR lets go of its history on moving pixels (D-070, #414). AMD's
+            // DLLs keep their default: it is set through `ffxConfigure`, which Forge does not load.
+            if let Some(fsr) = self.fsr.as_mut() {
+                fsr.velocity_factor = s.get(v.fsr_velocity_factor) as f32;
             }
         }
         if s.changed_since(v.tonemap, seen) {

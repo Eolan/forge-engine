@@ -284,6 +284,10 @@ pub struct FsrUpscaler {
     mode: FsrMode,
     /// RCAS after the accumulation, 0 (none) to 1 (AMD's strongest), or none at all.
     pub sharpness: Option<f32>,
+    /// AMD's velocity factor, 0 to 1: at 1 a pixel moving more than half a 4K pixel a frame
+    /// keeps only 0.15 of its history (sharp but flickering foliage in a turn), at 0 all of it
+    /// (steadier, softer). [`crate::settings::FSR_VELOCITY_FACTOR`] by default (#414).
+    pub velocity_factor: f32,
     /// Where its passes show (the frame's anti-aliasing by default).
     pub group: FsrGroup,
     /// The constants kept from the last frame (sizes, jitter, the jitter's length, the index).
@@ -378,6 +382,7 @@ impl FsrUpscaler {
             frames,
             mode,
             sharpness: None,
+            velocity_factor: crate::settings::FSR_VELOCITY_FACTOR as f32,
             group: FsrGroup::Temporal,
             last: FsrFrame::default(),
             parity: 0,
@@ -939,7 +944,7 @@ impl FsrUpscaler {
             } else {
                 self.last.frame_index + 1.0
             },
-            velocity_factor: 1.0,
+            velocity_factor: self.velocity_factor.clamp(0.0, 1.0),
             reactiveness_scale: 1.0,
             shading_change_scale: 1.0,
             accumulation_added_per_frame: ACCUMULATION_ADDED_PER_FRAME,

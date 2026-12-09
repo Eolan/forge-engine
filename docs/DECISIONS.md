@@ -7140,6 +7140,33 @@ pixels (D-030): FSR's flicker at sharpness 0.5 is 2.11 %, at 0.25 1.95 %, at 0 1
 1.67 %; DLAA 0.80 %. Without RCAS the leaves' edges are softer and flatter still. The owner keeps
 0.5 ("Keep 0.5"). Images: `reports/2026-12-09-fsr-sharpness/`.
 
+**Amended 2026-12-09: FSR's velocity factor at 0.1 (#414).** AMD's accumulation caps a pixel's
+history at 0.15 of its weight once it moves more than half a 4K pixel a frame, times the velocity
+factor (1 by AMD's default): in a turn each frame shows mostly its own jittered samples, sharp but
+aliased. `r.fsr.velocity_factor` (0 to 1) sets it for Forge's FSR. The same forest turning 2 px a
+frame, with the detail left as the mean luma step between neighbouring pixels (a near bush while
+turning, a near crown while sliding sideways at 2 m/s):
+
+| Velocity factor | Flicker, turning | Bush, turning | Crown, sliding |
+|---|---|---|---|
+| 1 (AMD's) | 2.11 % | 6.19 | 5.91 |
+| 0.5, 0.25 | 2.11 % | 6.19 | |
+| **0.1** | **1.37 %** | **5.65** | **5.16** |
+| 0 | 0.93 % | 4.46 | 4.80 |
+| 0, RCAS 1 | 1.38 % | 5.59 | |
+| DLAA | 0.80 % | 6.58 | 4.58 |
+
+- **The owner's choice, 0.1 ("0.1, the middle"):** a third less flicker for a tenth of the bush's
+  detail in the turn. It beats RCAS off on both (1.67 %, 5.41). Its effect fades in faster turns
+  (it reaches AMD's cap at 2.6 px a frame at 2000 px wide), where the flicker is harder to see.
+- **0 is nearly DLAA's steadiness** but visibly softens what moves a fraction of a pixel a frame
+  in a turn (the bush, 2.3 px a frame): the history is resampled each frame. Sliding, it is no
+  softer than DLAA. A still camera is unchanged at any value.
+- **No ghosting seen** at a crown's trailing edge while sliding, at any value.
+- **AMD's DLLs (#361) keep AMD's default:** their velocity factor is set through `ffxConfigure`,
+  which Forge does not load, and this machine has no DLLs to test it.
+- Images: `reports/2026-12-09-fsr-motion/` (left to right: 1, 0.1, 0, DLAA).
+
 **Next:** FSR 4, once there is an RDNA 4 card to test on and its SDK has a Vulkan path.
 
 ## D-071 — The day check and the night's full batch ✅ (2026-10-18, #286, the owner's choice)

@@ -15,6 +15,7 @@ pub(crate) struct PlanetVars {
     aa: Var<usize>,
     fsr_sharpen: Var<bool>,
     fsr_sharpness: Var<f64>,
+    fsr_velocity_factor: Var<f64>,
     tonemap: Var<usize>,
     bloom: Var<bool>,
     bloom_strength: Var<f64>,
@@ -69,6 +70,7 @@ impl PlanetDemo {
             aa: s.add_from(rs::aa(aa_default), aa_default, aa_now),
             fsr_sharpen: s.add(rs::fsr_sharpen(rs::FSR_SHARPEN)),
             fsr_sharpness: s.add(rs::fsr_sharpness(rs::FSR_SHARPNESS)),
+            fsr_velocity_factor: s.add(rs::fsr_velocity_factor(rs::FSR_VELOCITY_FACTOR)),
             tonemap: s.add_from(
                 rs::tonemap(Tonemap::AgXPunchy),
                 rs::tonemap_index(Tonemap::AgXPunchy),
@@ -156,6 +158,12 @@ impl PlanetDemo {
                 .then_some(s.get(v.fsr_sharpness) as f32);
             if let Some(fsr) = self.fsr.as_mut() {
                 fsr.sharpness = sharpness;
+            }
+        }
+        if s.changed_since(v.aa, seen) || s.changed_since(v.fsr_velocity_factor, seen) {
+            // How soon FSR lets go of its history on moving pixels (D-070, #414).
+            if let Some(fsr) = self.fsr.as_mut() {
+                fsr.velocity_factor = s.get(v.fsr_velocity_factor) as f32;
             }
         }
         if s.changed_since(v.tonemap, seen) {

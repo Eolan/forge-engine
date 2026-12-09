@@ -104,6 +104,23 @@ pub const FSR_SHARPEN: bool = true;
 /// shimmers more (D-070).
 pub const FSR_SHARPNESS: f64 = 0.5;
 
+/// [`fsr_velocity_factor`]'s default in every demo (the owner, 2026-12-09, #414): the forest
+/// turning 2 px a frame flickers on 1.37 % of its pixels against 2.11 % at AMD's 1 (DLAA 0.80 %),
+/// for a tenth of a near bush's detail in the turn; 0 steadies it to 0.93 % but softens it by
+/// more than a quarter (D-070).
+pub const FSR_VELOCITY_FACTOR: f64 = 0.1;
+
+/// How soon FSR's accumulation lets go of its history on moving pixels (D-070, #414).
+pub fn fsr_velocity_factor(default: f64) -> Spec<f64> {
+    Spec::float(
+        "r.fsr.velocity_factor",
+        default,
+        0.0..=1.0,
+        "How soon FSR lets go of its history where the image moves, AMD's scale: 1 (AMD's \
+         default) keeps moving foliage sharp but flickering, 0 steadiest but softer in a turn.",
+    )
+}
+
 /// FSR's image sharpened by AMD's RCAS after the accumulation (D-070).
 pub fn fsr_sharpen(default: bool) -> Spec<bool> {
     Spec::bool(
