@@ -61,7 +61,7 @@ struct Fog
     uint cull;               // 1: froxels behind every surface in view are not lit (fog_culled)
     uint bound;              // storage index of each column's last slice lit (fog_bound_main)
     uint bound_sampled;      // its sampled index (fog_culled)
-    uint pad0;
+    uint froxels;            // 1: the froxels hold fog and fog_apply_main lays them; 0: the distance fog alone
     uint pad1;
     // The distance fog (D-101, `DistanceFog` in fog.rs; distance_phase.y 0: none).
     float4 distance_range;   // x: its start (m), y: where its colour is the far one (m), z: the height its layers are given at (the scene frame), w: the elevation its cover of the sky ends at (radians; 0: the layers' own)
@@ -715,7 +715,8 @@ void fog_apply_main(uint3 id : SV_DispatchThreadID)
         float4 relative = mul(g[0].inv_view_proj, float4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0));
         distance = length(relative.xyz / relative.w);
     }
-    float4 fog = fog_at(g, uv, distance);
+    // The froxels' fog, none when only the distance fog runs (their passes skipped, D-113).
+    float4 fog = g[0].froxels != 0 ? fog_at(g, uv, distance) : float4(0.0, 0.0, 0.0, 1.0);
     RWTexture2D<float4> color = g_storage_images_rgba16f[NonUniformResourceIndex(g[0].color)];
     float4 c = color[id.xy];
     if (g[0].distance_phase.y > 0.0)

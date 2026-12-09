@@ -3016,6 +3016,11 @@ tile). The load: 2.7 → 2.9 s warm.
 geometry. From the air, without the surroundings and with: 26.78 → 29.73 ms, about 0.3 ms over the
 ground alone (`shading/standard` 7.24 → 7.42: the canopy's stochastic tiling).
 
+**The haze** (step 3, 2026-12-10): D-101's distance fog, `fog/apply` 0.19 ms; its froxels' passes no
+longer run for a distance fog alone (`fog/light` was 0.31 ms for an empty volume). The three steps
+together, without the surroundings and with: from the air 26.71 → 29.72 ms, the main street 30.39
+→ 31.60, the green 28.37 → 29.01.
+
 ## Small meshes' pages shared (#387, 2026-11-01)
 
 The scene builder packs every mesh whose pages hold at most 64 KiB together (up to eight pages)

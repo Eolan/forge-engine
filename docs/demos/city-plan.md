@@ -3111,10 +3111,13 @@ plan (`src/surround.rs`, `--no-surround` to compare), out to about 6 km:
   the plan's wood carried 60 to 260 m past its edge where it reaches it, patches on the hills from
   a kilometre out, fields between.
 
-From the air the hills close the north and the sea opens to the east, wooded in patches; at eye
-level on the plan's edge the ground goes on without a seam, and the far woods read as a soft green
-mass without trees' silhouettes. Still to come (D-113's step 3): the haze. Cost on the RTX 5060
-Laptop at 2000 × 1125: about 2.6 ms from the air, 0.35 to 0.5 ms in the streets.
+- **The haze** (step 3): D-101's distance fog from 500 m, thinning with height, bluish white, lit
+  by the sun and the sky (`VILLAGE_HAZE`).
+
+From the air the hills close the north and the sea opens to the east, wooded in patches, the far
+hills pale in the haze; at eye level on the plan's edge the ground goes on without a seam, and the
+far woods read as a soft green mass without trees' silhouettes. Cost on the RTX 5060 Laptop at
+2000 × 1125, the three steps: 3.0 ms from the air, 0.6 to 1.2 ms in the streets.
 
 ![The air view: without the woods, with them](../../reports/2026-12-09-village-edge/air-woods-before-after.png)
 

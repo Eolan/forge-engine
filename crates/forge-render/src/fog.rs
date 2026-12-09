@@ -207,7 +207,10 @@ struct GpuFog {
     /// Each column's last slice lit (storage, then sampled).
     bound: u32,
     bound_sampled: u32,
-    pad: [u32; 2],
+    /// 1: the froxels hold fog (a box's, the fog everywhere's) and `fog/apply` lays them; 0: the
+    /// distance fog alone, the froxels' passes not run.
+    froxels: u32,
+    pad: u32,
     /// The distance fog ([`DistanceFog`]): its range and height, layers, near colour and the
     /// sun's scale, far colour and the sky's, phase and on (`distance_*` in `fog.slang`).
     distance: [[f32; 4]; 5],
@@ -510,6 +513,16 @@ impl FogVolume {
             self.last.set(None);
             return;
         }
+        // The distance fog alone (a scene's haze with no box and no fog everywhere): the froxels
+        // would hold none, and lighting them cost the village's frame 0.31 ms (D-113). Only
+        // `fog/apply` runs, laying the distance fog; the history starts afresh when froxels come.
+        if !global_fog && !near.iter().any(|(_, b)| b.density > 0.0) {
+            self.last.set(None);
+            if let Some(d) = distance {
+                self.draw_distance_alone(graph, slot, &params, d, depth, color, extent);
+            }
+            return;
+        }
         near.sort_by(|a, b| gap(a.1).total_cmp(&gap(b.1)));
         near.truncate(MAX_FOG_BOXES);
         near.sort_by(|a, b| a.1.priority.total_cmp(&b.1.priority).then(a.0.cmp(&b.0)));
@@ -761,26 +774,9 @@ impl FogVolume {
                 cull: u32::from(params.cull),
                 bound: 0,
                 bound_sampled: 0,
-                pad: [0; 2],
-                distance: distance.map_or([[0.0; 4]; 5], |d| {
-                    [
-                        [d.start.max(params.far), d.far, d.height, d.sky_end.max(0.0)],
-                        [
-                            d.layers[0][0],
-                            d.layers[0][1],
-                            d.layers[1][0],
-                            d.layers[1][1],
-                        ],
-                        d.near_color.extend(d.light_scales[0].max(0.0)).to_array(),
-                        d.far_color
-                            .extend(
-                                d.light_scales[1].max(0.0) * params.sun_illuminance
-                                    / std::f32::consts::TAU,
-                            )
-                            .to_array(),
-                        [d.anisotropy.clamp(-0.95, 0.95), 1.0, 0.0, 0.0],
-                    ]
-                }),
+                froxels: 1,
+                pad: 0,
+                distance: distance.map_or([[0.0; 4]; 5], |d| distance_record(&d, &params)),
                 rings: crate::SunRings::address(params.sun_rings),
                 rings_pad: [0; 2],
             }],
@@ -833,6 +829,91 @@ impl FogVolume {
             Ok(())
         });
     }
+
+    /// The distance fog `d` alone over `color` (the froxels empty): `fog/apply` without the
+    /// volume, its record the camera's, the sun's, the sky's and the fog's own.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_distance_alone<'f>(
+        &'f self,
+        graph: &mut FrameGraph<'f>,
+        slot: FrameSlot,
+        params: &FogParams,
+        d: DistanceFog,
+        depth: ImageHandle,
+        color: ImageHandle,
+        extent: vk::Extent2D,
+    ) {
+        let compute = vk::PipelineStageFlags2::COMPUTE_SHADER;
+        let buffer: &'f Buffer = &self.params[slot.index];
+        let address = buffer.address();
+        let sky = params.sky.filter(|_| d.light_scales[1] > 0.0);
+        buffer.write(
+            0,
+            &[GpuFog {
+                inv_view_proj: params.view_proj.inverse().to_cols_array(),
+                camera: params.camera.extend(params.far).to_array(),
+                sun: params
+                    .sun_dir
+                    .normalize_or(Vec3::Y)
+                    .extend(params.sun_illuminance)
+                    .to_array(),
+                sun_color: params
+                    .sun_color
+                    .extend(params.anisotropy.clamp(-0.95, 0.95))
+                    .to_array(),
+                sky: sky.map_or(0, |s| s.address),
+                width: extent.width,
+                height: extent.height,
+                exposure: params.exposure,
+                froxels: 0,
+                history_read: u32::MAX,
+                distance: distance_record(&d, params),
+                rings: crate::SunRings::address(params.sun_rings),
+                ..Zeroable::zeroed()
+            }],
+        );
+        let pipeline = &self.apply;
+        let mut pass = graph
+            .pass("fog/apply")
+            .image(depth, ImageAccess::Sampled(compute))
+            .image(color, ImageAccess::StorageReadWrite(compute));
+        if let Some(sky) = sky {
+            pass = pass.buffer(sky.buffer, BufferAccess::ShaderRead(compute));
+        }
+        pass.run(move |resources, commands| {
+            buffer.write(
+                std::mem::offset_of!(GpuFog, depth) as u64,
+                &[resources.sampled(depth).0, resources.storage(color, 0).0],
+            );
+            commands.bind_pipeline(pipeline);
+            commands.push_constants(pipeline, &address);
+            commands.dispatch(
+                extent.width.div_ceil(GROUP),
+                extent.height.div_ceil(GROUP),
+                1,
+            );
+            Ok(())
+        });
+    }
+}
+
+/// The distance fog's part of the fog's record (`distance_*` in `fog.slang`): its range and height,
+/// layers, near colour and the sun's scale, far colour and the sky's, phase and on.
+fn distance_record(d: &DistanceFog, params: &FogParams) -> [[f32; 4]; 5] {
+    [
+        [d.start.max(params.far), d.far, d.height, d.sky_end.max(0.0)],
+        [
+            d.layers[0][0],
+            d.layers[0][1],
+            d.layers[1][0],
+            d.layers[1][1],
+        ],
+        d.near_color.extend(d.light_scales[0].max(0.0)).to_array(),
+        d.far_color
+            .extend(d.light_scales[1].max(0.0) * params.sun_illuminance / std::f32::consts::TAU)
+            .to_array(),
+        [d.anisotropy.clamp(-0.95, 0.95), 1.0, 0.0, 0.0],
+    ]
 }
 
 #[cfg(test)]

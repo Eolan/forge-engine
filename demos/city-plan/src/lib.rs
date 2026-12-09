@@ -6792,6 +6792,23 @@ fn tile_meshes(tile: &Tile) -> impl Iterator<Item = (&TriMesh, usize, f32, &'sta
     .filter(|(mesh, ..)| !mesh.indices.is_empty())
 }
 
+/// The haze over the village's surroundings (D-113 step 3, D-101's distance fog): from 500 m, so
+/// the village itself stays clear; two layers thinning with height, so the hilltops stand out of
+/// it; across the 6 km to the ridge about half the light kept at the ground, and the open sea gone
+/// into it well before its end at 40 km, with the sky's horizon to 6°. Bluish white, lit by the
+/// sun through a forward phase and by the sky: it follows the hour.
+const VILLAGE_HAZE: forge_render::DistanceFog = forge_render::DistanceFog {
+    start: 500.0,
+    far: 8000.0,
+    height: 0.0,
+    layers: [[2.0e-4, 1.0 / 900.0], [2.0e-5, 1.0 / 2500.0]],
+    near_color: Vec3::new(0.85, 0.88, 0.95),
+    far_color: Vec3::new(0.80, 0.86, 0.97),
+    light_scales: [1.0, 1.0],
+    anisotropy: 0.6,
+    sky_end: 0.1,
+};
+
 /// How far past the plan the probes' rays meet the surroundings (D-113), metres.
 const SURROUND_PROBES: f64 = 1000.0;
 
@@ -8533,6 +8550,7 @@ impl Scenario for PlanScenario {
             scene,
             Box::new(PlanRunning {
                 title: self.title.clone(),
+                haze: (!self.surround.is_empty()).then_some(VILLAGE_HAZE),
                 trams: self.trams.clone(),
                 boats: self.boats.clone(),
                 clock: self.clock,
@@ -8612,6 +8630,8 @@ impl Scenario for PlanScenario {
 /// The plan's scene while it runs: the trams run their timetables.
 struct PlanRunning {
     title: String,
+    /// The haze over the village's surroundings (D-113 step 3), none without them.
+    haze: Option<forge_render::DistanceFog>,
     trams: Vec<TramRun>,
     boats: Vec<BoatRun>,
     /// The service's clock, seconds.
@@ -8875,6 +8895,19 @@ impl PromoteRun {
 impl Running for PlanRunning {
     fn probe_regions(&self) -> Vec<forge_render::RegionVolume> {
         self.regions.clone()
+    }
+
+    fn fog_environment(&self) -> Option<city_blocks::scenario::FogEnvironment> {
+        // The surroundings' haze alone (D-113 step 3): no fog everywhere, the sun's and the
+        // lamps' light whole in it.
+        let distance = self.haze?;
+        Some(city_blocks::scenario::FogEnvironment {
+            global: None,
+            light_scales: [1.0, 1.0],
+            ambient_scales: [1.0, 1.0],
+            anisotropy: distance.anisotropy,
+            distance: Some(distance),
+        })
     }
 
     fn lamps(&mut self, _time: f32) -> Vec<forge_render::lamps::Lamp> {

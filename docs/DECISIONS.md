@@ -12324,6 +12324,13 @@ the distance fog.
   - **Elsewhere:** 0 and a share of 1 are exact: the sky's light, the clouds, the fog and the steam
     read as before where a scene sets neither.
 
+*Amended 2026-12-10 (D-113's haze):* a distance fog with no box of fog and no fog everywhere runs
+`fog/apply` alone. The froxels' passes (`fog/tiles`, `fog/bound`, `fog/light`, `fog/integrate`)
+ran before to fill an empty volume: 0.31 ms of `fog/light` in the village's frame for nothing. The
+record's `froxels` flag tells `fog_apply_main` to lay the distance fog without reading the volume;
+the history starts afresh when froxels come back. The village's views: 0 px against the passes
+run in four, 10 scattered pixels of the foliage's run-to-run noise in the fifth.
+
 ## D-102 — A lamp's channels: an authored scene's lamps light the objects of their zone ✅ (the owner's go 2026-11-06: "go for the per-object lighting zones"; D-065, D-083)
 
 **The need.** A shipped open-world city game groups its interior lamps by zone. A static light carries a
@@ -14063,3 +14070,20 @@ Images: `reports/2026-12-09-village-edge/` (the air view; the river, the sea and
   edge. From the ground, a few hundred metres off, the canopy reads as a soft green mass with a
   faint mottling: it has no silhouette of trees. Where the woods come near the plan, trees standing
   at their edge (impostors) would give one: left for later, with its cost.
+
+**Step 3 built (2026-12-10): the haze.** The village takes D-101's distance fog with its
+surroundings (`VILLAGE_HAZE` in city-plan): from 500 m, so the village itself stays clear; two
+layers thinning with height (2e-4 a metre at the ground falling by e every 900 m, and 2e-5 every
+2.5 km), about a third of the light kept across the 6 km to the ridge at the ground, more on the
+hilltops; bluish white, lit by the sun through a forward phase (g 0.6) and by the sky, so it follows
+the hour; over the sky's horizon to 6°. At half that density the far hills kept nearly all their
+green. The far hills pale into it, the open sea goes into it before its end at 40 km, and at 18:00
+and midnight it takes the evening's and the moon's light. With it D-101's distance fog alone runs
+`fog/apply` without the froxels' passes (D-101's amendment of the same day).
+- **Measured, the three steps together** (RTX 5060 Laptop, 2000 × 1125, DLSS, 15:00, without the
+  surroundings and with, three alternating runs each, medians): from the air 26.71 → 29.72 ms, the
+  main street 30.39 → 31.60, the green 28.37 → 29.01. The haze is `fog/apply`, 0.19 ms everywhere.
+- **Against the budget:** 3.0 ms from the air and 0.6 to 1.2 ms in the streets, against the 1 ms
+  this decision gave the three steps. The ground drawn where the sky was, a third of the start
+  view's pixels, is most of it; a cheaper shading of the far ground (no probes, lamps or decals
+  there) is the lever left.
