@@ -14096,3 +14096,13 @@ and midnight it takes the evening's and the moon's light. With it D-101's distan
   turned and warped a little, each a pasture in the open land's green (45 %), dry grass (35 %) or
   bare earth (20 %), two more rows of the grass's texture tinted. All one green, they read from the
   air as a lawn round the woods. No more geometry or cost.
+- **Trees on the woods' slopes near the plan** (2026-12-10): where the canopy rises from the plan's
+  edge, within 130 m of it, plants of the plan's own species stand on the ground under it, each a
+  copy of a plant at the plan's nearest edge (its height and crown within 15 %), on a jittered grid
+  of 6 m, every other place: 674 at 600 m, after the plan's own 24,451 (their ids kept). Their
+  crowns break the canopy's slope, which from the plan's edge read as a soft green band; from the
+  air the plan's wood runs on into the canopy through a fringe of trees. Out to 300 m (the
+  canopy's far slope too, which hides behind its top from the ground) there were 1,451. Not timed
+  cleanly: the laptop's GPU ran under a software power cap that night (every run 38 to 46 ms where
+  the day's were 27 to 30); in those runs the 1,451 took about 0.4 ms of geometry and 0.35 ms of
+  impostors more from the air, hence 130 m. The pop check: 0 pops.

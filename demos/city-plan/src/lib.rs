@@ -2378,12 +2378,29 @@ impl PlanScenario {
         let start = std::time::Instant::now();
         let shore = ground_shore(site);
         let half = self.size * 0.5;
-        let plants: Vec<DVec2> = self
+        let plants: Vec<(DVec2, u16, f32, f32)> = self
             .flora
             .iter()
-            .map(|&(at, ..)| DVec2::new(f64::from(at.x) + half, f64::from(at.z) + half))
+            .map(|&(at, height, crown, _, sp, _)| {
+                let p = DVec2::new(f64::from(at.x) + half, f64::from(at.z) + half);
+                (p, sp, height, crown)
+            })
             .collect();
-        self.surround = surround::Surround::new(self.size, &shore, &plants).tiles(cores());
+        let surroundings = surround::Surround::new(self.size, &shore, &plants);
+        self.surround = surroundings.tiles(cores());
+        // Trees on the woods' slopes near the plan, after the plan's own (their ids kept).
+        let edge = surroundings.edge_plants();
+        let edge_count = edge.len();
+        self.flora.extend(edge.into_iter().map(|e| {
+            (
+                world(self.size, e.at, e.ground),
+                e.height,
+                e.crown,
+                e.turn,
+                e.species,
+                e.pick,
+            )
+        }));
         let triangles: usize = self
             .surround
             .iter()
@@ -2392,6 +2409,7 @@ impl PlanScenario {
         tracing::info!(
             tiles = self.surround.len(),
             triangles,
+            edge_plants = edge_count,
             ms = start.elapsed().as_millis(),
             "the village's surroundings (D-113)"
         );

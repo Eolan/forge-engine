@@ -257,8 +257,8 @@ decision is waiting (none is 🟡).
 - **A plant's scale** (#380): since 2026-12-09 the village's plants, their proxies and their
   impostors take their scale per axis (`add_instance_scaled`): each stands at its planned height.
 - **The village's surroundings** (D-113, #434): the ground and the water past the plan, the
-  woods as a canopy and the haze, built on 2026-12-09 and 10. Left: trees standing at the woods'
-  edges near the plan, and a cheaper shading of the far ground (3.0 ms from the air).
+  woods as a canopy with trees on its slopes by the plan, the fields and the haze, built on
+  2026-12-09 and 10. Left: a cheaper shading of the far ground (3.0 ms from the air).
 - **The trunks' feet** (#425): widened, and planted on their ground since 2026-12-08 (a street's
   or a block's at the walking level, the open land's at 0), the flare above the paving, its five
   lobes on the corners of a ten-sided trunk (#433; on seven they made an uneven oval).

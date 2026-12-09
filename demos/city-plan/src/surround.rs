@@ -46,8 +46,25 @@ const CANOPY: f64 = 11.0;
 const WOOD_CELL: f64 = 10.0;
 /// The fields' parcels' side, metres, on a grid turned and warped a little.
 const PARCEL: f64 = 220.0;
+/// How far past the plan trees stand on the woods' slopes, metres (the canopy's rise from the
+/// plan: its far slope hides behind its top from the ground), and their grid's spacing.
+const EDGE_PLANTS_REACH: f64 = 130.0;
+const EDGE_PLANT_SPACING: f64 = 6.0;
 /// The noise's seed.
 const SEED: u64 = 0x0113;
+
+/// A tree past the plan on the woods' slope ([`Surround::edge_plants`]).
+pub(crate) struct EdgePlant {
+    /// Its place (the plan's frame) and the ground's height there, under the canopy.
+    pub(crate) at: DVec2,
+    pub(crate) ground: f64,
+    /// The plan's species, its height and crown's radius, metres, its turn and its pick.
+    pub(crate) species: u16,
+    pub(crate) height: f32,
+    pub(crate) crown: f32,
+    pub(crate) turn: f32,
+    pub(crate) pick: u8,
+}
 
 /// `0` at `a`, `1` at `b`, smooth between.
 fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
@@ -62,27 +79,32 @@ pub(crate) struct Surround<'a> {
     shore: &'a Shore,
     /// The river's centreline from upstream past the tiles to the sea, ordered by x.
     river: Vec<DVec2>,
-    /// The plan's cells of [`WOOD_CELL`] that hold a plant, row by row.
-    wood: Vec<bool>,
+    /// The plan's cells of [`WOOD_CELL`], row by row: the first plant each holds, its species,
+    /// height and crown's radius.
+    wood: Vec<Option<(u16, f32, f32)>>,
     /// Cells a side of `wood`.
     wood_side: usize,
 }
 
 impl<'a> Surround<'a> {
     /// The surroundings of a plan of side `size` whose shore is `shore` (`ground_shore`), its
-    /// wood's plants standing at `plants` (the plan's frame).
-    pub(crate) fn new(size: f64, shore: &'a Shore, plants: &[DVec2]) -> Self {
+    /// wood's plants at `plants`: each one's place (the plan's frame), species, height and crown's
+    /// radius.
+    pub(crate) fn new(size: f64, shore: &'a Shore, plants: &[(DVec2, u16, f32, f32)]) -> Self {
         // Sixty points a frame's width as the site's own, from past the tiles' west edge.
         let upstream = (-RING_CORNER / (0.86 * size)).ceil() as i32 + 1;
         let river = (-upstream * 60..=60)
             .map(|i| example::river_at(size, f64::from(i) / 60.0))
             .collect();
         let wood_side = (size / WOOD_CELL).ceil().max(1.0) as usize;
-        let mut wood = vec![false; wood_side * wood_side];
-        for p in plants {
+        let mut wood = vec![None; wood_side * wood_side];
+        for &(p, species, height, crown) in plants {
             let (x, y) = ((p.x / WOOD_CELL).floor(), (p.y / WOOD_CELL).floor());
             if x >= 0.0 && y >= 0.0 && (x as usize) < wood_side && (y as usize) < wood_side {
-                wood[y as usize * wood_side + x as usize] = true;
+                let cell = &mut wood[y as usize * wood_side + x as usize];
+                if cell.is_none() {
+                    *cell = Some((species, height, crown));
+                }
             }
         }
         Self {
@@ -108,7 +130,7 @@ impl<'a> Surround<'a> {
                     continue;
                 }
                 cells += 1;
-                held += usize::from(self.wood[(y * side + x) as usize]);
+                held += usize::from(self.wood[(y * side + x) as usize].is_some());
             }
         }
         if cells == 0 {
@@ -154,6 +176,78 @@ impl<'a> Surround<'a> {
     /// How far the woods cover `p`, 0 to 1 (D-113 step 2).
     pub(crate) fn cover(&self, p: DVec2) -> f64 {
         self.ground(p).1
+    }
+
+    /// The ground's height at `p` under the woods' canopy.
+    fn bare_height(&self, p: DVec2) -> f64 {
+        let (h, cover) = self.ground(p);
+        h - CANOPY * smoothstep(0.15, 0.85, cover)
+    }
+
+    /// Trees standing where the woods' canopy rises or falls within [`EDGE_PLANTS_REACH`] of the
+    /// plan (D-113): its slope seen from the plan read as a soft green band, no tree's outline in
+    /// it. Each takes the species of a plant at the plan's nearest edge, its height and crown
+    /// within 15 %, on a jittered grid of [`EDGE_PLANT_SPACING`], every other place; standing on
+    /// the ground under the canopy, so only their crowns show over its slope.
+    pub(crate) fn edge_plants(&self) -> Vec<EdgePlant> {
+        let reach = EDGE_PLANTS_REACH;
+        let side = ((self.size + 2.0 * reach) / EDGE_PLANT_SPACING).ceil() as i32;
+        let mut plants = Vec::new();
+        for j in 0..side {
+            for i in 0..side {
+                let h = forge_core::hash::hash_cell2(SEED + 10, i, j);
+                let unit = |k: u32| forge_core::hash::unit_f32(h.rotate_left(k)) as f64;
+                if unit(0) > 0.5 {
+                    continue;
+                }
+                let p = DVec2::new(
+                    -reach + (f64::from(i) + 0.1 + 0.8 * unit(13)) * EDGE_PLANT_SPACING,
+                    -reach + (f64::from(j) + 0.1 + 0.8 * unit(29)) * EDGE_PLANT_SPACING,
+                );
+                let q = self.plan_distance(p);
+                if !(8.0..=reach).contains(&q) {
+                    continue;
+                }
+                let cover = self.cover(p);
+                if !(0.2..=0.85).contains(&cover) {
+                    continue;
+                }
+                let Some((species, height, crown)) =
+                    self.wood_at(p.clamp(DVec2::ZERO, DVec2::splat(self.size)))
+                else {
+                    continue;
+                };
+                let scale = (0.85 + 0.3 * unit(41)) as f32;
+                plants.push(EdgePlant {
+                    at: p,
+                    ground: self.bare_height(p),
+                    species,
+                    height: height * scale,
+                    crown: crown * scale,
+                    turn: (unit(53) * std::f64::consts::TAU) as f32,
+                    pick: (h >> 56) as u8,
+                });
+            }
+        }
+        plants
+    }
+
+    /// A plant of the plan's cells within 20 m of `e` (on the plan): its species, height and crown.
+    fn wood_at(&self, e: DVec2) -> Option<(u16, f32, f32)> {
+        let (cx, cy) = (
+            (e.x / WOOD_CELL).floor() as i64,
+            (e.y / WOOD_CELL).floor() as i64,
+        );
+        let side = self.wood_side as i64;
+        (0..=2i64).find_map(|r| {
+            (cy - r..=cy + r).find_map(|y| {
+                (cx - r..=cx + r).find_map(|x| {
+                    (x >= 0 && y >= 0 && x < side && y < side)
+                        .then(|| self.wood[(y * side + x) as usize])
+                        .flatten()
+                })
+            })
+        })
     }
 
     /// The height at `p` with the canopy on it, and the woods' cover there.
@@ -518,10 +612,12 @@ mod tests {
     fn the_woods_cover_the_hills_and_carry_the_plans_wood_on() {
         let (_, shore) = site_and_shore();
         // A wood along the plan's north edge, from its west corner to its middle.
-        let plants: Vec<DVec2> = (0..30)
+        let plants: Vec<(DVec2, u16, f32, f32)> = (0..30)
             .flat_map(|x| {
-                (0..4)
-                    .map(move |y| DVec2::new(f64::from(x) * 10.0 + 5.0, f64::from(y) * 10.0 + 5.0))
+                (0..4).map(move |y| {
+                    let p = DVec2::new(f64::from(x) * 10.0 + 5.0, f64::from(y) * 10.0 + 5.0);
+                    (p, 3, 10.0, 3.0)
+                })
             })
             .collect();
         let s = Surround::new(600.0, &shore, &plants);
@@ -555,6 +651,16 @@ mod tests {
         assert!(most(500.0) < 0.5, "{}", most(500.0));
         // Not on the edge itself.
         assert!(s.cover(DVec2::new(150.0, -1.0)) < 0.05);
+        // Trees on the carried wood's slopes, of the edge's species, off the plan, standing under
+        // the canopy; none past the bare stretch.
+        let edge = s.edge_plants();
+        assert!(edge.len() > 50 && edge.len() < 5000, "{}", edge.len());
+        for e in &edge {
+            assert_eq!(e.species, 3);
+            assert!(s.plan_distance(e.at) >= 8.0);
+            assert!(e.ground <= s.height(e.at) + 1e-9);
+            assert!(e.at.x < 420.0, "a tree past the bare edge at {}", e.at);
+        }
     }
 
     /// No land of the surroundings stands on the plan, and where a fine tile meets a coarser one
