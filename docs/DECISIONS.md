@@ -13949,3 +13949,63 @@ of its own. The probes' street-lamp rule (#254).
   probe rays 7.22 → 7.24 (the runs' spread). At noon the picture is the same (no pixel moves by 2 %);
   at 18:00 0.7 % of the pixels move, the light by the lit rooms; indoors (the door view) the means
   are the same, the street seen through the front door a little lit.
+
+## D-113 — The village's surroundings: its site carried on past the plan, the sea open and wooded hills behind 🟡 (proposed 2026-12-09, #434; the owner chose the task, not yet the design; D-062, D-075, D-101)
+
+**The question.** The village ends at its 600 m plan. Past it there is no geometry, and below the
+horizon the sky model draws its own planet's ground: a flat beige plane lit by the sun, out to a
+hard horizon, black at night. The start view (110 m up by the plan's south edge, 24° down) looks
+across it, and every flight in crosses it. From the ground it shows less: over the river and the
+sea a beige band lies on the horizon, and the sea's mesh stops in a straight dark line; past the
+woods it shows through the gaps between trunks.
+
+**What the plan is today.** `example::site` makes a flat square: a coast curving across the
+south-east corner (`p.x + p.y > 1.55 − 0.08 sin 7 p.y`, the plan's side as 1), and a river 90 m wide
+from the west edge to the sea. The ground and the water are flat meshes in the plan's tiles (the
+water 0.6 m under the land, the scrub and the wood on the open land); the sea, the lagoons and the
+river are those meshes, not the island's water clipmap (D-083), which reaches 262 km. The wood's
+trees step from cards to shells to impostors (D-075), 1.2 to 1.4 ms of impostors from the air on
+the RTX 5060 Laptop for its 24,451 plants. The village has no distance fog of its own (D-101 is the
+authored scenes').
+
+**How far a surround must reach.** From the start view, ground 3 km out lies 2° under the horizon,
+6 km out 1°, 12 km out half a degree: a ring of 6 km (from the plan's middle) leaves a sliver at
+the horizon for the haze to close. From the ground the eye sees past the plan only over the water
+and through the woods' gaps.
+
+| | How | For | Against |
+|---|---|---|---|
+| **A. The site carried on** (recommended) | The site's own rules evaluated past the plan, on a coarse grid out to 6 km: the coast's curve goes on (the sea fills the south-east to the horizon), the river goes on upstream to the west, the land stays level by the plan and rises into hills of 150 to 400 m from 1.5 to 2 km out to the north and west. The wood goes on over it: whole plants near the plan, a canopy beyond. The haze closes the rest. | A Mediterranean setting that follows the plan's own geography: a river mouth with wooded hills behind, the sea in front. Every view's edge is real ground or water, lit as the plan is. Built in steps, each measured. | The most to build: the ring's ground and water, the canopy, the seam with the plan. The woods' cost must be bounded (the plan's density, 68,000 plants a km², over the ring's land would be millions of plants). |
+| **B. An islet** | The plan's land edges become a beach, the sea all round to the horizon. | The cheapest: one ring of water. | The plan changes: a river 90 m wide on a 600 m island has no source, so the site would become an islet with a lagoon; the houses and gardens by the edges move; every map check view changes. No hills to close the north. |
+| **C. A backdrop** | One coarse plane of the scrub's ground past the plan, the sea and the river as flat quads, a ring of far hills as a painted silhouette, and the haze. | Cheap and quick. | From 110 m up the plane is flat and bare and the silhouette is a picture; it reads as a set. |
+| **D. The island's world** | The village cut into the island's generated terrain (`forge-terrain`): its eroded hills, its rivers, its clipmap sea. | The finest ground there is, already built and measured. | The village's plan is flat on its own site: the site would have to come from a flat, river-mouthed spot of the island, and the layout would change everywhere. A project, not a surround. |
+
+**Recommendation: A, in three steps,** each measured before the next, the three together under
+1 ms from the air on the laptop.
+
+1. **The ground and the water past the plan.** A ring of tiles from the plan's edge to 6 km: the
+   site's coast and river rules on a grid of 8 m by the plan, coarser outward (the clusters' LOD
+   does the rest); the land level at the plan's edge, rising by noise into the hills inland; the
+   scrub's ground texture; the sea and the river as the plan's water at its level, the sea out to
+   the ring's edge and a single far quad beyond. The seam: the ring's first row takes the plan's
+   edge heights and materials exactly. Out of the probes' rays past their cascades, in the far
+   shadows. Checked: the air, the river and the sea views, the map check (only the edge moves).
+2. **The woods on it.** The plan's wood rule carried 200 m past the edge as whole plants (the same
+   ladder as the plan's); beyond, the hills' wooded parts as a canopy: a shell over the ground at
+   the trees' height, its texture and normals from the impostors' bakes of the wood's species,
+   where a single tree is under 2 px. The fade between the two at 200 m by the ladder's noise.
+3. **The haze.** The village takes D-101's distance fog, tuned by hour so the far hills meet the
+   sky's horizon colour, and the planet's ground no longer shows.
+
+**For the owner to choose:**
+- **The option:** A (recommended), B, C or D.
+- **In A, the setting:** the sea where the site's coast puts it (the south-east) and wooded hills
+  inland, or other land (farmland, open scrub, a higher range)?
+- **How far:** 6 km and the haze (recommended), or 3 km with a thicker haze.
+
+**Not in this decision:** where the walker may go past the plan (it stays on the plan), the
+city's own edge (its 4 km plan has the same void), the island.
+
+**Patents:** none met. Terrain rings, far canopy layers and distance fog are long published.
+
+Images: `reports/2026-12-09-village-edge/` (the air view; the river, the sea and the green facing the edge).
