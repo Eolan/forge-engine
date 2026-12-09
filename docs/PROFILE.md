@@ -3012,6 +3012,10 @@ the probes' rays meet the tiles within a kilometre of the plan alone (0.27 ms of
 past 150 m the grass is drawn without its stochastic tiling (0.27 ms of shading with it on every
 tile). The load: 2.7 → 2.9 s warm.
 
+**The woods** (step 2, the same day): the ground raised by a canopy in its own row, no more
+geometry. From the air, without the surroundings and with: 26.78 → 29.73 ms, about 0.3 ms over the
+ground alone (`shading/standard` 7.24 → 7.42: the canopy's stochastic tiling).
+
 ## Small meshes' pages shared (#387, 2026-11-01)
 
 The scene builder packs every mesh whose pages hold at most 64 KiB together (up to eight pages)

@@ -14040,3 +14040,26 @@ Images: `reports/2026-12-09-village-edge/` (the air view; the river, the sea and
 - **Seen:** from the air the hills close the north and the sea opens to the east; at eye level on
   the plan's north edge the ground goes on without a seam, but the wood stops at the plan's edge
   (step 2). The far hills are as green and as sharp as the near land until the haze (step 3).
+
+**Step 2 built (2026-12-09): the woods, as a canopy alone.**
+- **Changed from the plan above:** no whole plants past the plan. The plan's density over even a
+  200 m band is some 70,000 plants, three times the wood's 24,451, and step 1 had already spent
+  the budget. The woods are the ground raised by a canopy of 11 m and drawn in its own row
+  instead: no more geometry, another material.
+- **Where:** the plan's own wood carried 60 to 260 m past its edge wherever its plants reach it
+  (the plan's cells of 10 m that hold a plant, within 20 m of the edge), so it no longer stops on
+  the plan's straight edge; patches on the hills by a noise from a kilometre out, fields between;
+  none on the beach and the coastal flats' first 300 m, nor on the river's flood plain. The canopy
+  rises over 110 m from the plan's edge, where its own trees stand: risen in 26 m it stood behind
+  them as a wall, its texture streaked down its face.
+- **Its texture:** `textures::canopy`, 24 closed crowns a repeat of 160 m, about 7 m each, the
+  greens of holm oak, pine and olive close together, soft shade where they part; its stochastic
+  tiling on, its normals at a third. Tried and changed: the island's scrub (7 shrubs a repeat, grey
+  soil between) read as rows of grey dots, a vineyard; the canopy's first greens far apart and its
+  gaps near black read, edge on from the ground, as cobbles.
+- **Measured** (as step 1, from the air, without the surroundings and with): 26.78 → 29.73 ms, about
+  0.3 ms over step 1 (`shading/standard` 7.24 → 7.42 with the woods).
+- **Seen:** from the air the hills are wooded in patches and the plan's wood goes on past its north
+  edge. From the ground, a few hundred metres off, the canopy reads as a soft green mass with a
+  faint mottling: it has no silhouette of trees. Where the woods come near the plan, trees standing
+  at their edge (impostors) would give one: left for later, with its cost.

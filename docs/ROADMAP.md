@@ -256,8 +256,9 @@ decision is waiting (none is 🟡).
   crowns; the proposal, crowns as volumes of leaves, needs a design and a patent check first.
 - **A plant's scale** (#380): since 2026-12-09 the village's plants, their proxies and their
   impostors take their scale per axis (`add_instance_scaled`): each stands at its planned height.
-- **The village's surroundings** (D-113, #434): the ground and the water past the plan built on
-  2026-12-09 (step 1); the woods on the hills (step 2) and the haze (step 3) to come.
+- **The village's surroundings** (D-113, #434): the ground and the water past the plan, and the
+  woods as a canopy, built on 2026-12-09 (steps 1 and 2); the haze (step 3) to come, and trees
+  standing at the woods' edges near the plan later.
 - **The trunks' feet** (#425): widened, and planted on their ground since 2026-12-08 (a street's
   or a block's at the walking level, the open land's at 0), the flare above the paving, its five
   lobes on the corners of a ten-sided trunk (#433; on seven they made an uneven oval).

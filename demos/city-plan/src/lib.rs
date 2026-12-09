@@ -82,6 +82,9 @@ const MIRROR: u8 = 9;
 /// The surroundings' land past the plan (D-113): the open land's grass without its stochastic
 /// tiling, which a far, minified texture does not need and which cost the far ground's pixels.
 const FAR_GROUND: u8 = 10;
+/// The surroundings' woods (D-113 step 2): their canopy seen from afar (`textures::canopy`), its
+/// crowns at a tree's size, its tiling stochastic so its repeat does not show in rows.
+const FAR_WOOD: u8 = 11;
 /// Mass sections: four wall tints, the shop band, three roofs.
 const WALL: u8 = 0;
 const TINTS: u8 = 4;
@@ -2370,7 +2373,13 @@ impl PlanScenario {
     pub fn with_surround(mut self, site: &Site) -> Self {
         let start = std::time::Instant::now();
         let shore = ground_shore(site);
-        self.surround = surround::Surround::new(self.size, &shore).tiles(cores());
+        let half = self.size * 0.5;
+        let plants: Vec<DVec2> = self
+            .flora
+            .iter()
+            .map(|&(at, ..)| DVec2::new(f64::from(at.x) + half, f64::from(at.z) + half))
+            .collect();
+        self.surround = surround::Surround::new(self.size, &shore, &plants).tiles(cores());
         let triangles: usize = self
             .surround
             .iter()
@@ -7149,6 +7158,8 @@ impl Scenario for PlanScenario {
         let grass = ground(textures::grass(32, 512))?;
         let paving = ground(textures::paving(33, 1024))?;
         let asphalt = ground(textures::asphalt(34, 1024))?;
+        // The surroundings' woods' canopy (D-113): 24 crowns a repeat of 160 m, about 7 m each.
+        let canopy = ground(textures::canopy(35, 1024))?;
         laps.mark("ground textures");
         let textured = |layer: RenderLayer,
                         (albedo, normal): (TextureId, TextureId),
@@ -7208,6 +7219,15 @@ impl Scenario for PlanScenario {
                 (
                     "plan far ground".into(),
                     textured(colour([2.4, 2.5, 1.7], 6.0, 0.02), grass, 5.0, false),
+                ),
+                (
+                    "plan far wood".into(),
+                    // Its crowns' normals a third as strong: turned by the stochastic tiling's
+                    // cells, at full strength they lit the far woods in blotches like cobbles.
+                    RenderLayer {
+                        normal_strength: 0.35,
+                        ..textured(colour([2.2, 2.2, 2.1], 6.0, 0.02), canopy, 160.0, true)
+                    },
                 ),
             ],
         );

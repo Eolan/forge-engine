@@ -10,7 +10,7 @@ use forge_procgen::city::shore::Shore;
 use forge_procgen::noise;
 use glam::{DVec2, Vec3};
 
-use super::{FAR_GROUND, GROUND, Tile, WATER, WATER_LEVEL, world};
+use super::{FAR_GROUND, FAR_WOOD, GROUND, Tile, WATER, WATER_LEVEL, world};
 
 /// A tile's side, metres: sixteen of the coarsest cells.
 const RING_TILE: f64 = 512.0;
@@ -40,6 +40,10 @@ const RIVER_HALF: f64 = 0.5 * example::RIVER_WIDTH + 7.5;
 const STOCHASTIC_REACH: f64 = 150.0;
 /// How far from the river its valley's sides reach before the hills stand over them, metres.
 const VALLEY_REACH: f64 = 2000.0;
+/// The woods' canopy over the ground, metres (D-113 step 2): the wood's crowns seen as one surface.
+const CANOPY: f64 = 11.0;
+/// The plan's wood grid's cell, metres: where its plants stand, to carry the wood past its edge.
+const WOOD_CELL: f64 = 10.0;
 /// The noise's seed.
 const SEED: u64 = 0x0113;
 
@@ -56,17 +60,60 @@ pub(crate) struct Surround<'a> {
     shore: &'a Shore,
     /// The river's centreline from upstream past the tiles to the sea, ordered by x.
     river: Vec<DVec2>,
+    /// The plan's cells of [`WOOD_CELL`] that hold a plant, row by row.
+    wood: Vec<bool>,
+    /// Cells a side of `wood`.
+    wood_side: usize,
 }
 
 impl<'a> Surround<'a> {
-    /// The surroundings of a plan of side `size` whose shore is `shore` (`ground_shore`).
-    pub(crate) fn new(size: f64, shore: &'a Shore) -> Self {
+    /// The surroundings of a plan of side `size` whose shore is `shore` (`ground_shore`), its
+    /// wood's plants standing at `plants` (the plan's frame).
+    pub(crate) fn new(size: f64, shore: &'a Shore, plants: &[DVec2]) -> Self {
         // Sixty points a frame's width as the site's own, from past the tiles' west edge.
         let upstream = (-RING_CORNER / (0.86 * size)).ceil() as i32 + 1;
         let river = (-upstream * 60..=60)
             .map(|i| example::river_at(size, f64::from(i) / 60.0))
             .collect();
-        Self { size, shore, river }
+        let wood_side = (size / WOOD_CELL).ceil().max(1.0) as usize;
+        let mut wood = vec![false; wood_side * wood_side];
+        for p in plants {
+            let (x, y) = ((p.x / WOOD_CELL).floor(), (p.y / WOOD_CELL).floor());
+            if x >= 0.0 && y >= 0.0 && (x as usize) < wood_side && (y as usize) < wood_side {
+                wood[y as usize * wood_side + x as usize] = true;
+            }
+        }
+        Self {
+            size,
+            shore,
+            river,
+            wood,
+            wood_side,
+        }
+    }
+
+    /// The share of the plan's cells within 20 m of `e` (on the plan) that hold a plant.
+    fn wood_near(&self, e: DVec2) -> f64 {
+        let (cx, cy) = (
+            (e.x / WOOD_CELL).floor() as i64,
+            (e.y / WOOD_CELL).floor() as i64,
+        );
+        let side = self.wood_side as i64;
+        let (mut held, mut cells) = (0, 0);
+        for y in cy - 2..=cy + 2 {
+            for x in cx - 2..=cx + 2 {
+                if x < 0 || y < 0 || x >= side || y >= side {
+                    continue;
+                }
+                cells += 1;
+                held += usize::from(self.wood[(y * side + x) as usize]);
+            }
+        }
+        if cells == 0 {
+            0.0
+        } else {
+            held as f64 / cells as f64
+        }
     }
 
     /// How far `p` (the plan's frame) lies from the plan, metres: 0 on it.
@@ -96,13 +143,23 @@ impl<'a> Surround<'a> {
         best
     }
 
-    /// The ground's height at `p` (the plan's frame), metres: under the water's level where the
-    /// sea or the river is.
+    /// The ground's height at `p` (the plan's frame), metres, the woods' canopy on it: under the
+    /// water's level where the sea or the river is.
     pub(crate) fn height(&self, p: DVec2) -> f64 {
+        self.ground(p).0
+    }
+
+    /// How far the woods cover `p`, 0 to 1 (D-113 step 2).
+    pub(crate) fn cover(&self, p: DVec2) -> f64 {
+        self.ground(p).1
+    }
+
+    /// The height at `p` with the canopy on it, and the woods' cover there.
+    fn ground(&self, p: DVec2) -> (f64, f64) {
         let inside = p.x > 0.0 && p.y > 0.0 && p.x < self.size && p.y < self.size;
         if inside {
             // A cell across the edge of a plan whose side the cells do not divide: under its ground.
-            return -3.0;
+            return (-3.0, 0.0);
         }
         let q = self.plan_distance(p);
         // The hills: none by the plan, rising from 800 m to 3 km out, 150 to 400 m by a broad
@@ -136,17 +193,38 @@ impl<'a> Surround<'a> {
             + 2.4 * smoothstep(0.0, 25.0, off)
             + 0.004 * off.clamp(0.0, plain)
             + side * slope * (1.0 + side / 1500.0);
-        let h = land.min(shore).min(valley).max(-30.0);
-        if q >= SEAM {
-            return h;
+        let mut h = land.min(shore).min(valley).max(-30.0);
+        let e = p.clamp(DVec2::ZERO, DVec2::splat(self.size));
+        if q < SEAM {
+            // By the plan, towards its own edge: its land at 0, its water under the water's
+            // level, the shore where the plan's wetness is a half (as the plan cuts it).
+            let wet = self.shore.wetness(e);
+            let edge = (WATER_LEVEL + (0.5 - wet) * 4.0).clamp(WATER_LEVEL - 1.5, 0.0);
+            h = edge + (h - edge) * smoothstep(0.0, SEAM, q);
         }
-        // By the plan, towards its own edge: its land at 0, its water under the water's level,
-        // the shore where the plan's wetness is a half (as the plan cuts it).
-        let wet = self
-            .shore
-            .wetness(p.clamp(DVec2::ZERO, DVec2::splat(self.size)));
-        let edge = (WATER_LEVEL + (0.5 - wet) * 4.0).clamp(WATER_LEVEL - 1.5, 0.0);
-        edge + (h - edge) * smoothstep(0.0, SEAM, q)
+        // The woods (D-113 step 2): the plan's own wood carried 60 to 260 m past its edge where
+        // it reaches it (it stopped on the plan's straight edge), and patches on the hills from
+        // a kilometre out, fields between; none on the beach and the coastal flats' first 300 m,
+        // nor on the river's flood plain; rising over 110 m from the plan's edge, where its own
+        // trees stand (risen in 26 m it stood behind them as a wall, its texture streaked down it).
+        let depth = 60.0
+            + 200.0 * (0.5 + 0.5 * noise::fbm(SEED + 6, p.x / 400.0, p.y / 400.0, 3, 2.0, 0.5));
+        let carried = if q < 320.0 {
+            smoothstep(0.15, 0.45, self.wood_near(e))
+                * (1.0 - smoothstep(depth - 40.0, depth + 40.0, q))
+        } else {
+            0.0
+        };
+        let patches = smoothstep(
+            0.42,
+            0.58,
+            0.5 + 0.5 * noise::fbm(SEED + 5, p.x / 900.0, p.y / 900.0, 4, 2.0, 0.5),
+        );
+        let cover = carried.max(patches * smoothstep(600.0, 1100.0, q))
+            * smoothstep(150.0, 400.0, -sea)
+            * smoothstep(plain + 20.0, plain + 100.0, off)
+            * smoothstep(10.0, 120.0, q);
+        (h + CANOPY * smoothstep(0.15, 0.85, cover), cover)
     }
 
     /// The cell of tile `(x, y)`, metres: by how near the plan its nearest point lies.
@@ -251,11 +329,18 @@ impl<'a> Surround<'a> {
                     vertex[k]
                 };
                 let [v0, v1, v2, v3] = corners.map(|(a, b)| index(a, b));
-                // By the plan the open land's own row, its stochastic tiling and all, so the
-                // plan's ground goes on without a seam; further out the row without it, which
-                // costs less where the texture is far and small (`FAR_GROUND`).
-                let near = self.plan_distance((c0 + c1) * 0.5) < STOCHASTIC_REACH;
-                let land = if near { GROUND } else { FAR_GROUND };
+                // The woods' canopy where they cover the cell; by the plan the open land's own row,
+                // its stochastic tiling and all, so the plan's ground goes on without a seam;
+                // further out the row without it, which costs less where the texture is far and
+                // small (`FAR_GROUND`).
+                let middle = (c0 + c1) * 0.5;
+                let land = if self.cover(middle) > 0.5 {
+                    FAR_WOOD
+                } else if self.plan_distance(middle) < STOCHASTIC_REACH {
+                    GROUND
+                } else {
+                    FAR_GROUND
+                };
                 // The plan's y runs south, the world's z too: (i, j), (i, j + 1), (i + 1, j)
                 // winds anticlockwise seen from above.
                 mesh.indices.extend([v0, v3, v1, v1, v3, v2]);
@@ -350,7 +435,7 @@ mod tests {
     #[test]
     fn the_seam_takes_the_plans_edge() {
         let (_, shore) = site_and_shore();
-        let s = Surround::new(600.0, &shore);
+        let s = Surround::new(600.0, &shore, &[]);
         let mut land = 0;
         let mut wet = 0;
         for k in 0..=75 {
@@ -381,7 +466,7 @@ mod tests {
     #[test]
     fn the_sea_opens_south_east_and_the_hills_rise_inland() {
         let (_, shore) = site_and_shore();
-        let s = Surround::new(600.0, &shore);
+        let s = Surround::new(600.0, &shore, &[]);
         for p in [DVec2::new(5000.0, 5000.0), DVec2::new(3000.0, 1500.0)] {
             assert!(s.height(p) < WATER_LEVEL, "sea at {p}");
         }
@@ -399,12 +484,57 @@ mod tests {
         }
     }
 
+    /// The woods cover part of the hills, none of the sea, the beach or the river, and carry the
+    /// plan's wood past its edge where it reaches it.
+    #[test]
+    fn the_woods_cover_the_hills_and_carry_the_plans_wood_on() {
+        let (_, shore) = site_and_shore();
+        // A wood along the plan's north edge, from its west corner to its middle.
+        let plants: Vec<DVec2> = (0..30)
+            .flat_map(|x| {
+                (0..4)
+                    .map(move |y| DVec2::new(f64::from(x) * 10.0 + 5.0, f64::from(y) * 10.0 + 5.0))
+            })
+            .collect();
+        let s = Surround::new(600.0, &shore, &plants);
+        // On the hills, a share of the land wooded.
+        let mut wooded = 0;
+        let mut land = 0;
+        for y in 0..40 {
+            for x in 0..40 {
+                let p = DVec2::new(
+                    -5500.0 + f64::from(x) * 120.0,
+                    -5500.0 + f64::from(y) * 60.0,
+                );
+                if s.height(p) > 5.0 {
+                    land += 1;
+                    wooded += usize::from(s.cover(p) > 0.5);
+                }
+            }
+        }
+        let share = wooded as f64 / land as f64;
+        assert!((0.2..0.8).contains(&share), "wooded {share}");
+        // None on the sea, nor on the river.
+        assert!(s.cover(DVec2::new(4000.0, 4000.0)) < 0.01);
+        assert!(s.cover(example::river_at(600.0, -4.0)) < 0.01);
+        // Past the wooded stretch of the north edge the wood goes on; past the bare one not.
+        let most = |x: f64| {
+            (1..60)
+                .map(|k| s.cover(DVec2::new(x, -5.0 * f64::from(k))))
+                .fold(0.0, f64::max)
+        };
+        assert!(most(150.0) > 0.5, "{}", most(150.0));
+        assert!(most(500.0) < 0.5, "{}", most(500.0));
+        // Not on the edge itself.
+        assert!(s.cover(DVec2::new(150.0, -1.0)) < 0.05);
+    }
+
     /// No land of the surroundings stands on the plan, and where a fine tile meets a coarser one
     /// their edges' heights agree at every vertex of the finer.
     #[test]
     fn the_tiles_leave_the_plan_and_meet_without_cracks() {
         let (_, shore) = site_and_shore();
-        let s = Surround::new(600.0, &shore);
+        let s = Surround::new(600.0, &shore, &[]);
         let size = 600.0_f32;
         let half = size * 0.5;
         for (x, y) in [(11, 11), (12, 12), (10, 11)] {

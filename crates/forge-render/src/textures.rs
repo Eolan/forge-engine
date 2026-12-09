@@ -1096,6 +1096,56 @@ pub fn scrub(seed: u64, size: u32) -> [TextureData; 2] {
     })
 }
 
+/// A wood's canopy seen from afar (D-113, the village's surroundings): a closed cover of rounded
+/// crowns, twenty-four across a repeat, overlapping, each a near shade of a Mediterranean wood's
+/// greens (a holm oak's dark green, a pine's blue-green, an olive's grey-green), lit from its top
+/// and darker to its edge, with deep shade where the crowns part. No soil: at a tree's size the
+/// scrub's stony gaps read as grey dots in rows.
+pub fn canopy(seed: u64, size: u32) -> [TextureData; 2] {
+    kept("texture-canopy", &(seed, size), || {
+        const CROWNS: u32 = 24;
+        // The nearest crown: how far inside it a point is (1 at its heart, 0 at its edge, below 0
+        // past it) and its hash; the crowns overlap, so most points lie in one.
+        let crown = |u: f32, v: f32| {
+            let (f1, _, cell, _) = worley(seed, u, v, CROWNS);
+            let h = hash_cell2(seed ^ 0xCA90, cell.0, cell.1);
+            let radius = 0.62 + 0.28 * unit_f32(h);
+            let ragged = 0.18 * (fbm(seed ^ 0x1EAF, u, v, 96, 2) - 0.5);
+            (1.0 - f1 / (radius + ragged), h)
+        };
+        let leaves = |u: f32, v: f32| fbm(seed ^ 0x7EAF, u, v, 256, 2);
+        let heights = grid(size, |u, v| {
+            let (c, _) = crown(u, v);
+            c.max(0.0).sqrt() * (0.85 + 0.15 * leaves(u, v))
+        });
+        let colours = grid(size, |u, v| {
+            let (c, h) = crown(u, v);
+            // The species' greens close together: seen nearly edge on, from the ground a few
+            // hundred metres off, each crown's own green stretched into a wide patch, the far
+            // woods in blotches like cobbles.
+            let kind = unit_f32(h.rotate_left(11));
+            let green = if kind < 0.5 {
+                [0.031, 0.055, 0.024]
+            } else if kind < 0.8 {
+                [0.031, 0.056, 0.030]
+            } else {
+                [0.038, 0.057, 0.029]
+            };
+            let light = 0.9 + 0.2 * unit_f32(h.rotate_left(23));
+            let inner = 0.8 + 0.2 * c.max(0.0).sqrt();
+            let foliage = green.map(|g| g * light * inner * (0.85 + 0.3 * leaves(u, v)));
+            // Where the crowns part, the shade under them: soft, a little darker than the crowns.
+            // Near black, it outlined each crown, and edge on the far woods read as cobbles.
+            let shade = green.map(|g| g * 0.6);
+            mix3(shade, foliage, smoothstep(-0.15, 0.2, c))
+        });
+        [
+            albedo_texture("canopy albedo", size, colours),
+            normal_texture("canopy normal", size, &heights, size as f32 / 64.0),
+        ]
+    })
+}
+
 /// A floor to measure by (#156, the tank's bench): ten squares a repeat each way in two greys
 /// (10 cm squares at a metre a repeat), a darker line on the repeat's edges (every metre) and a
 /// fainter one through its middle; flat. Its mips keep it from shimmering at a slant.

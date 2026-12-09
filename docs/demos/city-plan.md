@@ -3107,12 +3107,16 @@ plan (`src/surround.rs`, `--no-surround` to compare), out to about 6 km:
 - **Tiles** of 512 m, cells of 8 m by the plan, 16 m to 2 km, 32 m past; the plan's grass within
   150 m, the same without its stochastic tiling further out.
 
-From the air the hills close the north and the sea opens to the east; at eye level on the plan's
-edge the ground goes on without a seam. Still to come (D-113's steps 2 and 3): the woods on the
-hills, and the haze. Cost on the RTX 5060 Laptop at 2000 × 1125: 2.3 ms from the air, 0.35 to
-0.5 ms in the streets.
+- **Woods** (step 2): the ground raised by a canopy of 11 m in its own row (`textures::canopy`),
+  the plan's wood carried 60 to 260 m past its edge where it reaches it, patches on the hills from
+  a kilometre out, fields between.
 
-![The air view, before and after](../../reports/2026-12-09-village-edge/air-before-after.png)
+From the air the hills close the north and the sea opens to the east, wooded in patches; at eye
+level on the plan's edge the ground goes on without a seam, and the far woods read as a soft green
+mass without trees' silhouettes. Still to come (D-113's step 3): the haze. Cost on the RTX 5060
+Laptop at 2000 × 1125: about 2.6 ms from the air, 0.35 to 0.5 ms in the streets.
+
+![The air view: without the woods, with them](../../reports/2026-12-09-village-edge/air-woods-before-after.png)
 
 ## Next (#245–#247)
 
