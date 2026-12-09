@@ -676,7 +676,7 @@ const _: () = assert!(std::mem::size_of::<GpuInstance>() == 96);
 /// thousandth (a turned uniform matrix's decomposition, an ulp apart) is taken as uniform. A
 /// stretched one's axes are taken as their magnitudes (no mirroring), each share at least 1e-4
 /// (a flattened axis's normals stay finite).
-fn split_scale(scale: Vec3) -> (f32, [f32; 3]) {
+pub(crate) fn split_scale(scale: Vec3) -> (f32, [f32; 3]) {
     if scale.x == scale.y && scale.y == scale.z {
         return (scale.x, [1.0; 3]);
     }
@@ -2019,6 +2019,9 @@ pub struct MeshletSceneBuilder {
     /// Instances [`MeshletSceneBuilder::add_instance_scaled`] took mirrored (a negative
     /// determinant) and drew unmirrored: logged when the scene is built.
     mirrored: u32,
+    /// Instances [`MeshletSceneBuilder::add_instance_with_material`] took with a scale per axis
+    /// and drew at the x axis's for all three: logged when the scene is built (#380).
+    squashed: u32,
     /// The first of the pages small meshes share (#387, [`Self::pack_small_meshes`]): no mesh
     /// owns them, so a dynamic scene's editor never frees them.
     shared_pages: Option<u32>,
@@ -2618,6 +2621,9 @@ impl MeshletSceneBuilder {
     /// origin ([`Self::set_origin`]), in `material`.
     pub fn add_instance_with_material(&mut self, mesh: MeshId, model: Mat4, material: MaterialId) {
         let (scale, rotation, translation) = model.to_scale_rotation_translation();
+        if (scale.y / scale.x - 1.0).abs() > 1e-3 || (scale.z / scale.x - 1.0).abs() > 1e-3 {
+            self.squashed += 1;
+        }
         let position = self.origin.offset(translation);
         self.add_instance_at(mesh, position, rotation, scale.x, material);
     }
@@ -2979,6 +2985,13 @@ impl MeshletSceneBuilder {
             tracing::warn!(
                 mirrored = self.mirrored,
                 "instances given a mirrored matrix, drawn unmirrored (add_instance_scaled)"
+            );
+        }
+        if self.squashed > 0 {
+            tracing::warn!(
+                squashed = self.squashed,
+                "instances given a scale per axis, drawn at the x axis's for all three \
+                 (add_instance_with_material; add_instance_scaled keeps them, #380)"
             );
         }
         // Small meshes share pages (#387); a dynamic scene's editor leaves the shared ones alone.

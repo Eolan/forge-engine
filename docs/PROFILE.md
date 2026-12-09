@@ -2992,6 +2992,15 @@ At most +0.04 ms (the orbit's first cluster cull, which reads every instance's r
 0.611), +1–2 % at most, under 1 % in most views. If it ever weighs, the stretch fits the 80 bytes
 as three half floats.
 
+**The village's plants per axis (2026-12-09, #380).** The plants, their proxies and their impostors
+take their scale per axis; a stretched instance keeps the cone cull (tested in its object's frame).
+The village at 600 m, 15:00, RTX 5060 Laptop at 2000 × 1125, the build before (bc836840) against it,
+both under FSR, three alternating runs each, medians (ms): from the air 22.65 → 23.44, the main
+street 24.89 → 26.01, the green 25.99 → 26.30 (within the runs' spread). What grows is the probes'
+rays (+0.2 to +0.7) and the first meshlet pass (+0.2 to +0.55): taller crowns where the plan wanted
+them, and the plants' spheres and cut errors taken on their largest axis, so their ladder steps a
+little further out. The cone cull in the object's frame won back little (from the air +1.1 → +0.8).
+
 ## Small meshes' pages shared (#387, 2026-11-01)
 
 The scene builder packs every mesh whose pages hold at most 64 KiB together (up to eight pages)

@@ -815,4 +815,71 @@ mod tests {
         eprintln!("world space: {culled} culled, {bad} wrongly");
         assert_eq!(bad, 0);
     }
+
+    /// Through a stretched instance (a scale per axis, up to 3 to 1), as the task shader tests it
+    /// (#380): in the object's frame, from the camera taken back into it. Its faces are checked
+    /// in the world, stretched.
+    #[test]
+    #[allow(clippy::neg_cmp_op_on_partial_ord)]
+    fn cone_culling_is_conservative_through_a_stretch() {
+        use glam::{Mat4, Quat, Vec3};
+        let mesh = crate::procedural::asteroid(Seed::new(700), 48, 1.0, 0.45);
+        let built = MeshletMesh::build(&mesh);
+        let mut rng = Seed::new(12).rng();
+        let (mut culled, mut bad) = (0, 0);
+        for _ in 0..48 {
+            let rotation = Quat::from_euler(
+                glam::EulerRot::XYZ,
+                rng.range_f32(0.0, std::f32::consts::TAU),
+                rng.range_f32(0.0, std::f32::consts::TAU),
+                rng.range_f32(0.0, std::f32::consts::TAU),
+            );
+            let scale = Vec3::new(
+                rng.range_f32(0.5, 1.5),
+                rng.range_f32(0.5, 1.5),
+                rng.range_f32(0.5, 1.5),
+            );
+            let translation = Vec3::new(
+                rng.range_f32(-600.0, 600.0),
+                rng.range_f32(-100.0, 100.0),
+                rng.range_f32(-300.0, 300.0),
+            );
+            let model = Mat4::from_scale_rotation_translation(scale, rotation, translation);
+            let back = model.inverse();
+            let dir = Vec3::new(
+                rng.next_f32() * 2.0 - 1.0,
+                rng.next_f32() * 2.0 - 1.0,
+                rng.next_f32() * 2.0 - 1.0,
+            )
+            .normalize_or(Vec3::X);
+            let camera = translation + dir * rng.range_f32(3.0, 80.0);
+            for m in &built.meshlets {
+                if m.cone_cutoff >= 1.0 {
+                    continue;
+                }
+                // The apex from the camera in the world, taken back into the object's frame
+                // (`instance_object_offset`).
+                let apex = model.transform_point3(Vec3::from(m.cone_apex)) - camera;
+                let seen = back.transform_vector3(apex).normalize();
+                let cull = !(seen.dot(Vec3::from(m.cone_axis)) < m.cone_cutoff);
+                if !cull {
+                    continue;
+                }
+                culled += 1;
+                let mut front = 0;
+                for t in 0..m.triangle_count as usize {
+                    let corner =
+                        |k: usize| model.transform_point3(Vec3::from(built.corner(m, t, k)));
+                    let (a, b, c) = (corner(0), corner(1), corner(2));
+                    if (b - a).cross(c - a).dot(camera - a) > 0.0 {
+                        front += 1;
+                    }
+                }
+                bad += usize::from(front > 0);
+            }
+        }
+        eprintln!("through a stretch: {culled} culled, {bad} wrongly");
+        assert!(culled > 0);
+        assert_eq!(bad, 0);
+    }
 }

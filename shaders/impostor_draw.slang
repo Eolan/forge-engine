@@ -21,7 +21,7 @@ struct Impostor
     int3 cell;           // its instance's culling sphere's middle, in the scene's cells: where
     uint kind;           // the culls measure its fade from; its atlases and fade
     float3 local;
-    float scale;         // its instance's (uniform)
+    float scale;         // its instance's largest axis's scale
     float4 rotation;     // its instance's (a quaternion)
     float3 middle;       // from the culling sphere's middle to its baked sphere's, metres
     float cull_radius;   // its instance's culling sphere: its fade's crossing
@@ -29,6 +29,8 @@ struct Impostor
     float ladder_px;     // the crossing before its meshes' fade (their ladder's), 0 for none
     float ladder_band;
     float fade_px;       // its fade's size on screen: its kind's, held to its ladder's
+    float3 stretch;      // each axis's share of `scale` (at most 1): the baked sphere drawn as
+    uint pad;            // its instance's ellipsoid (#380)
 };
 
 // Must match GpuKind in impostor.rs.
@@ -177,7 +179,7 @@ Varyings impostor_vertex_main(uint vertex : SV_VertexID, uint instance : SV_Inst
     bool drawn = t > 0.0 && length(rel) > 2.0 * radius;
     o.position = drawn ? mul(f[0].view_proj, float4(corner_at, 1.0)) : float4(2.0, 2.0, 2.0, 1.0);
     o.ray = corner_at;
-    o.eye = rotate(back, eye);
+    o.eye = normalize(rotate(back, eye) / imp.stretch);
     o.centre = rel;
     o.instance = instance;
     o.crossing = t;
@@ -343,9 +345,14 @@ Shaded shade<let RAYS : int>(Varyings v)
     // The cheap tests first: no early depth test here, as the pass writes its depth.
     // The point of the sphere's middle plane facing the camera that the pixel's ray crosses, from
     // the middle, in the baked mesh's frame.
-    float3 e = normalize(v.centre);
-    float3 local = rotate(float4(-imp.rotation.xyz, imp.rotation.w),
-        v.ray * (dot(v.centre, e) / dot(v.ray, e)) - v.centre) / imp.scale;
+    // Taken into that frame first, each axis by its own scale (#380): the plane faces the camera
+    // there, and the ray crosses it where it crosses the stretched crown's.
+    float4 back = float4(-imp.rotation.xyz, imp.rotation.w);
+    float3 size = imp.scale * imp.stretch;
+    float3 centre = rotate(back, v.centre) / size;
+    float3 ray = rotate(back, v.ray) / size;
+    float3 e = normalize(centre);
+    float3 local = ray * (dot(centre, e) / dot(ray, e)) - centre;
     Views w = views_of(kind, v.eye, local);
     float parting = v.overlapping != 0 ? ladder_fade_noise(pixel, f[0].noise_frame) : noise.x;
     if (parting >= v.crossing)
@@ -368,11 +375,15 @@ Shaded shade<let RAYS : int>(Varyings v)
     float leafy = saturate(4.0 * (baked.g - max(baked.r, baked.b)) / max(baked.g, 1e-4));
     float3 base = baked * lerp(float3(1.0), tone / max(mean, 1e-4), leafy);
     // The leaves' average normal, as long as they agree: lit by it, the average of their light.
-    float3 spread = rotate(imp.rotation, normal / coverage * 2.0 - 1.0);
+    // Out of the baked frame as a normal goes through a stretch (its inverse transpose), its
+    // length kept: how far the leaves agree.
+    float3 baked_normal = normal / coverage * 2.0 - 1.0;
+    float3 bent = baked_normal / imp.stretch;
+    float3 spread = rotate(imp.rotation, bent * (length(baked_normal) / max(length(bent), 1e-6)));
     float agree = min(length(spread), 1.0);
     float3 n = agree > 1e-4 ? spread / agree : float3(0.0, 1.0, 0.0);
     float3 seen = point / coverage;
-    float3 relative = v.centre + rotate(imp.rotation, seen * imp.scale);
+    float3 relative = v.centre + rotate(imp.rotation, seen * size);
     float3 sun = normalize(f[0].sun_dir);
     float3 view = -normalize(relative);
     float ndl = dot(n, sun) * agree;

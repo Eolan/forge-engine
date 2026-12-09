@@ -148,6 +148,19 @@ its inverse transpose (`instance_normal_frame`), the bounds and the cut's error 
 exact expressions it had (its stretch is exactly 1), so every scene before draws the same:
 `add_instance_with_material` still keeps the x axis's scale for all three (city-plan's plants,
 #380's open choice), `add_instance_scaled` (and the editor's `add_instance_stretched`) the three.
+*Amended 2026-12-09 (#380):* the village's plants take their scale per axis, their probe and far
+shadow proxies and their impostors with them, so a plant stands at its planned height (`tall`)
+and its crown is stretched by its pick (0.92 to 1.08 across, its inverse in depth). Before, all
+three axes took `across * stretch`: of the 24,451 plants at 600 m, 14,376 now stand more than 5 %
+shorter and 7,949 more than 5 % taller (0.79 to 1.28 of their height before, median 0.91), and
+the drawn height's mean miss from the plan falls from 16 % to 2.4 %. An impostor (D-075 step 4)
+takes the scale per axis too: its pixel's ray goes into the baked frame axis by axis, its point
+comes out the same way and its normal through the inverse transpose. The builder now counts the
+instances `add_instance_with_material` takes with a scale per axis and warns when it builds the
+scene (the village's were 73,353; none are left). And a stretched instance keeps the normal-cone
+cull: a face turned from a point stays turned from its image through an affine map, so the test
+runs in the object's frame, from the camera taken back into it, as exact as meshoptimizer's own
+(the village's air, main street and green: 0 px against the cull off).
 *Accepted (2026-09-26, on the 5070 Ti; the owner: keep it if it improves things with no
 issue).* `tools/origins.sh` (`reports/2026-09-27-93/`): offsets of whole cells (1 024 and
 10 240 m) give **0 px** in both demos, so nothing depends on the world position any more; at

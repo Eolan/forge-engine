@@ -8117,7 +8117,9 @@ impl Scenario for PlanScenario {
                 // to a street's room, a young umbrella pine kept a trunk of a few centimetres
                 // under a crown that seemed to float (the owner, 2026-10-24); widened past the
                 // plan, a crown reached the facades the plan kept it from (a review). Planned
-                // wider, it is never stretched past the inverse.
+                // wider, it is never stretched past the inverse. Each axis keeps its own scale
+                // (#380): before, the scene kept x's for all three, and the plant stood at
+                // `across * stretch` its model's height, not `tall`.
                 let planned = crown * 2.0 / w;
                 let tall = (height / h).min(planned / SQUEEZE);
                 let across = planned.min(tall / SQUEEZE);
@@ -8128,7 +8130,7 @@ impl Scenario for PlanScenario {
                     at,
                 );
                 let row = flora_rows[usize::from(sp)];
-                builder.add_instance_with_material(id, transform, row);
+                builder.add_instance_scaled(id, transform, row);
                 // The cards for the picture, the shadows and the mirrors; the proxy for the
                 // probes alone, and the shadow proxy for the far shadow rays alone. Out of the
                 // heights the light without rays is marched against (#418): a crown is no roof.
@@ -8149,11 +8151,11 @@ impl Scenario for PlanScenario {
                 {
                     let (scale, rotation, translation) = transform.to_scale_rotation_translation();
                     let place = origin.offset(translation).normalized();
-                    let culled = rotation * (model.centre * scale.x);
-                    // As wide as the drawn crown, not the planned one: planned wider than the
-                    // model's proportions allow, the mesh is narrower (`across`), and the impostor
-                    // stood wider than the shells it takes over from (a review).
-                    let size = across * w * stretch / baked_crown;
+                    let culled = rotation * (model.centre * scale);
+                    // As wide and as tall as the drawn crown, not the planned one: planned wider
+                    // than the model's proportions allow, the mesh is narrower (`across`), and the
+                    // impostor stood wider than the shells it takes over from (a review).
+                    let size = scale * (w / baked_crown);
                     impostor_instances.push(forge_render::impostor::ImpostorInstance {
                         kind,
                         position: forge_render::CellPos {
@@ -8163,18 +8165,18 @@ impl Scenario for PlanScenario {
                         middle: rotation * (middle * size) - culled,
                         rotation,
                         scale: size,
-                        cull_radius: model.radius * scale.x,
+                        cull_radius: model.radius * scale.max_element(),
                         id: plant as u32,
                         ladder: Some((model.ladder_px, TREE_LADDER_BAND)),
                     });
                 }
                 if let Some(proxy) = model.proxy {
-                    builder.add_instance_with_material(proxy, transform, row);
+                    builder.add_instance_scaled(proxy, transform, row);
                     let at = builder.instance_count() - 1;
                     builder.set_instance_visibility(at, forge_render::Visibility::PROBES);
                 }
                 if let Some(shadow) = model.shadow {
-                    builder.add_instance_with_material(shadow, transform, row);
+                    builder.add_instance_scaled(shadow, transform, row);
                     let at = builder.instance_count() - 1;
                     builder.set_instance_visibility(at, forge_render::Visibility::FAR_SHADOWS);
                 }

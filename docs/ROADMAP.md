@@ -254,8 +254,8 @@ decision is waiting (none is 🟡).
 - **The wood's exposure** (D-093): done, a quarter of the way.
 - **The wood's light** (#381): diagnosed, not started. The far shadows and the probes meet opaque
   crowns; the proposal, crowns as volumes of leaves, needs a design and a patent check first.
-- **A plant's scale** (#380): the engine has a scale per axis (`add_instance_scaled`); city-plan
-  still uses the old call.
+- **A plant's scale** (#380): since 2026-12-09 the village's plants, their proxies and their
+  impostors take their scale per axis (`add_instance_scaled`): each stands at its planned height.
 - **The trunks' feet** (#425): widened, and planted on their ground since 2026-12-08 (a street's
   or a block's at the walking level, the open land's at 0), the flare above the paving, its five
   lobes on the corners of a ten-sided trunk (#433; on seven they made an uneven oval).

@@ -2180,13 +2180,21 @@ ClusterVerdict cull_cluster(Frame* f, uint item, uint thread, bool streamed)
     // the axis at zero, whose normalisation is NaN and would (silently) cull the meshlet:
     // skip the test. The apex is camera-relative: the camera is the origin.
     // A double-sided cluster shows its back faces: no cone hides it (#171).
-    // A stretched instance's normals do not keep the cone: not culled by it.
+    // A stretched instance's normals do not keep the cone, but a face's side does: through an
+    // affine map with a positive determinant, a face turned from a point stays turned from its
+    // image. So the test runs in the object's frame, from the camera taken back into it (#380).
     if (visible && (f[0].flags & FLAG_CONE_CULLING) != 0 && m.cone_cutoff < 1.0
-        && (v.cutouts & MATERIAL_FLAG_DOUBLE_SIDED) == 0 && instance_uniform(inst[0]))
+        && (v.cutouts & MATERIAL_FLAG_DOUBLE_SIDED) == 0)
     {
         float3 apex = pose_point(pose, m.cone_apex);
-        float3 axis = normalize(mul(pose.frame, m.cone_axis));
-        bool cone_visible = dot(normalize(apex), axis) < m.cone_cutoff;
+        bool cone_visible;
+        if (instance_uniform(inst[0]))
+        {
+            float3 axis = normalize(mul(pose.frame, m.cone_axis));
+            cone_visible = dot(normalize(apex), axis) < m.cone_cutoff;
+        }
+        else
+            cone_visible = dot(normalize(instance_object_offset(inst[0], apex)), m.cone_axis) < m.cone_cutoff;
         if (!cone_visible && show_culled)
             v.culled_debug = true;
         else

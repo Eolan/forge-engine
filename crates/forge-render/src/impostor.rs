@@ -1038,8 +1038,11 @@ pub struct ImpostorInstance {
     pub middle: Vec3,
     /// The instance's turn.
     pub rotation: Quat,
-    /// The instance's (uniform) scale.
-    pub scale: f32,
+    /// The instance's scale per axis, as its meshes have it ([`MeshletSceneBuilder::add_instance_scaled`]):
+    /// the bake's sphere drawn as that ellipsoid (#380).
+    ///
+    /// [`MeshletSceneBuilder::add_instance_scaled`]: crate::MeshletSceneBuilder::add_instance_scaled
+    pub scale: Vec3,
     /// The instance's culling sphere's radius in the scene: what its meshes' fade measures.
     pub cull_radius: f32,
     /// The instance's id in the scene, which offsets its fade's crossing as the culls do.
@@ -1133,6 +1136,9 @@ struct GpuImpostor {
     ladder_px: f32,
     ladder_band: f32,
     fade_px: f32,
+    /// Each axis's share of `scale` (at most 1), as an instance's (`split_scale`).
+    stretch: [f32; 3],
+    pad: u32,
 }
 
 /// The size on screen at which a plant is half faded into its impostor: its kind's `fade_px`,
@@ -1194,7 +1200,7 @@ struct GpuImpostorFrame {
     rings: u64,
 }
 
-const _: () = assert!(std::mem::size_of::<GpuImpostor>() == 80);
+const _: () = assert!(std::mem::size_of::<GpuImpostor>() == 96);
 const _: () = assert!(std::mem::size_of::<GpuKind>() == 80);
 const _: () = assert!(std::mem::offset_of!(GpuImpostorFrame, instances) == 224);
 // std430's places for the fields after the pointers (a `float4` at 16 bytes).
@@ -1250,11 +1256,14 @@ impl Impostors {
             .iter()
             .map(|i| {
                 let at = i.position.normalized();
+                let (scale, stretch) = crate::meshlet::split_scale(i.scale);
                 GpuImpostor {
                     cell: at.cell.to_array(),
                     kind: i.kind,
                     local: at.local.to_array(),
-                    scale: i.scale,
+                    scale,
+                    stretch,
+                    pad: 0,
                     rotation: i.rotation.to_array(),
                     middle: i.middle.to_array(),
                     cull_radius: i.cull_radius,

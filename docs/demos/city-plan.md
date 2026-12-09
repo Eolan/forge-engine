@@ -435,7 +435,10 @@ individual an age made every mature holm oak of the wood's edge the same tree. E
 grown three times, from its own seed, the second in a breeze of 0.3 from one side on a site of
 0.8, the third in one of 0.27 from another on 0.9 (`FLORA_SEEDS`), and a plant's hash picks one
 of the three at the age nearest its height and stretches its crown by up to 8 % along its turn.
-No tree stands within 2 m of any water, the sea's and the lakes' too (on a quay's edge a trunk
+Since 2026-12-09 (#380) the stretch and the planned height reach the screen: each axis keeps its
+own scale (`add_instance_scaled`), the proxies' and the impostors' too, where all three took the
+crown's width before (14,376 of the 24,451 plants at 600 m now stand more than 5 % shorter,
+7,949 more than 5 % taller). No tree stands within 2 m of any water, the sea's and the lakes' too (on a quay's edge a trunk
 stood over the water in its reflection: "tree above water"). The wood's wild trees keep the same
 rules since 2026-10-19 (2 m from any water, 4 m clear of a river's bank): placed by their own
 point alone, two trunks stood in the river, one on either bank (the owner). Their crowns may
