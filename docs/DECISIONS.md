@@ -13950,7 +13950,7 @@ of its own. The probes' street-lamp rule (#254).
   at 18:00 0.7 % of the pixels move, the light by the lit rooms; indoors (the door view) the means
   are the same, the street seen through the front door a little lit.
 
-## D-113 — The village's surroundings: its site carried on past the plan, the sea open and wooded hills behind 🟡 (proposed 2026-12-09, #434; the owner chose the task, not yet the design; D-062, D-075, D-101)
+## D-113 — The village's surroundings: its site carried on past the plan, the sea open and wooded hills behind ✅ (proposed 2026-12-09, #434; accepted the same evening: the owner chose A, the sea to the south-east and wooded hills, 6 km and the haze, each as recommended; D-062, D-075, D-101)
 
 **The question.** The village ends at its 600 m plan. Past it there is no geometry, and below the
 horizon the sky model draws its own planet's ground: a flat beige plane lit by the sun, out to a
@@ -14009,3 +14009,34 @@ city's own edge (its 4 km plan has the same void), the island.
 **Patents:** none met. Terrain rings, far canopy layers and distance fog are long published.
 
 Images: `reports/2026-12-09-village-edge/` (the air view; the river, the sea and the green facing the edge).
+
+**Step 1 built (2026-12-09): the ground and the water past the plan.**
+- **The ground:** `demos/city-plan/src/surround.rs`, on with the village (`--no-surround` leaves it
+  out). 576 tiles of 512 m round the plan out to about 6 km, cells of 8 m within 400 m of the plan,
+  16 m to 2 km, 32 m past; where a finer tile meets a coarser, its edge's vertices lie on the
+  coarser edge's line (no crack). Its heights: the plan's own edge in its first 60 m (its land at 0,
+  its water under the water's level, the shore where the plan's wetness is a half); a gentle roll;
+  hills from 800 m to 3 km out, 150 to 400 m, and a ridge of 300 to 450 m round the edge; a
+  coastal plain 700 m deep and a beach at 1 in 40; the river's valley with a flood plain of 40 to
+  200 m and sides at 1 in 7 to 1 in 3 that steepen as they rise. The site's coast and river are
+  carried on from its own rules (`example::coast_side`, `example::river_at`, the site unchanged).
+- **The water:** the plan's water row over every cell under its level, and the open sea past the
+  tiles out to 40 km.
+- **Its rows:** the open land's grass within 150 m of the plan, so the plan's ground goes on
+  without a seam; past it the same grass without its stochastic tiling (`FAR_GROUND`), which a far,
+  small texture does not need: with the tiling on every tile the shading cost 0.27 ms more from the
+  air.
+- **The probes** meet the tiles within a kilometre of the plan alone (0.27 ms more from the air
+  otherwise); past it their rays found the sky before.
+- **Measured** (RTX 5060 Laptop, 2000 × 1125, DLSS, 15:00, without and with, three alternating
+  runs each, medians): from the air 27.14 → 29.44 ms (shading 5.64 → 7.24, the probes' rays 5.54 →
+  6.09, the sun's shadow rays 0.89 → 1.16); the main street 30.26 → 30.76 and the green 28.32 →
+  28.68 (taken with the plain row on every tile). The load 2.7 → 2.9 s; the surroundings are made
+  in 0.14 s, 521,000 triangles.
+- **Over the budget:** this step alone costs 2.3 ms from the air against the 1 ms this decision
+  gave all three. The ground now stands where the sky cost nothing: about a third of the start
+  view's pixels are shaded ground, and the probes over the near land wake to light it. The street
+  views pay 0.35 to 0.5 ms.
+- **Seen:** from the air the hills close the north and the sea opens to the east; at eye level on
+  the plan's north edge the ground goes on without a seam, but the wood stops at the plan's edge
+  (step 2). The far hills are as green and as sharp as the near land until the haze (step 3).

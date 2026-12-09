@@ -3093,6 +3093,27 @@ and goes three quarters of the way to the street cubes' colour where one stands
 
 ![The house front without rays: on 2026-12-04, now, and traced](images/city-plan-village-front-no-rays.png)
 
+## The village's surroundings (D-113, #434, 2026-12-09)
+
+Past its 600 m plan the village had no ground: the sky model's planet ground showed there, a flat
+beige plane to the horizon, and the sea stopped in a straight line. The site now goes on past the
+plan (`src/surround.rs`, `--no-surround` to compare), out to about 6 km:
+
+- **The sea** where the site's coast puts it, to the south-east, open past the tiles to 40 km.
+- **The river** upstream past the west edge, in a valley with a flood plain and sides that
+  steepen as they rise.
+- **The land** level by the plan, the plan's own edge in its first 60 m, rising into hills of 150
+  to 400 m from 800 m to 3 km out and a ridge round the edge; a coastal plain and a beach.
+- **Tiles** of 512 m, cells of 8 m by the plan, 16 m to 2 km, 32 m past; the plan's grass within
+  150 m, the same without its stochastic tiling further out.
+
+From the air the hills close the north and the sea opens to the east; at eye level on the plan's
+edge the ground goes on without a seam. Still to come (D-113's steps 2 and 3): the woods on the
+hills, and the haze. Cost on the RTX 5060 Laptop at 2000 × 1125: 2.3 ms from the air, 0.35 to
+0.5 ms in the streets.
+
+![The air view, before and after](../../reports/2026-12-09-village-edge/air-before-after.png)
+
 ## Next (#245–#247)
 
 - Squares at the radial districts' centres; the landmarks' sightlines.

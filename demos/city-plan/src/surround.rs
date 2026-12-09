@@ -1,0 +1,469 @@
+//! The village's surroundings past its plan (D-113, #434): the site's own coast and river carried
+//! on past the frame, the land level by the plan and rising into hills inland, out to about 6 km,
+//! and the sea open beyond to the horizon. A height field in tiles, finer by the plan and coarser
+//! out, each cooked and instanced after the plan's own meshes. Before it the sky model's planet
+//! ground showed past the plan, a flat beige plane to the horizon.
+
+use forge_geom::procedural::TriMesh;
+use forge_procgen::city::example;
+use forge_procgen::city::shore::Shore;
+use forge_procgen::noise;
+use glam::{DVec2, Vec3};
+
+use super::{FAR_GROUND, GROUND, Tile, WATER, WATER_LEVEL, world};
+
+/// A tile's side, metres: sixteen of the coarsest cells.
+const RING_TILE: f64 = 512.0;
+/// Tiles across.
+const RING_TILES: i32 = 24;
+/// From a tile's centre to its farthest corner, metres.
+pub(crate) const TILE_REACH: f64 = RING_TILE * std::f64::consts::FRAC_1_SQRT_2;
+/// The first tile's corner on each axis, in the plan's frame (metres from its north-west corner):
+/// a multiple of the coarsest cell, so the cells meet the plan's edge at 0 (and at its side when
+/// that is a multiple of the finest cell, as the village's 600 m is).
+const RING_CORNER: f64 = -5888.0;
+/// The cells: the finest by the plan, then twice and four times as coarse, metres.
+const CELLS: [f64; 3] = [8.0, 16.0, 32.0];
+/// How far from the plan a tile takes the finest cell, and the middle one, by its nearest point.
+const FINE_REACH: f64 = 400.0;
+const MIDDLE_REACH: f64 = 2000.0;
+/// The open sea past the tiles, out to this far from the plan's middle each way, metres: past the
+/// horizon from the start view, 110 m up (37 km).
+const FAR_SEA: f64 = 40_000.0;
+/// The band past the plan's edge in which the ground goes from the plan's own edge to the
+/// surroundings', metres.
+const SEAM: f64 = 60.0;
+/// The river's half width as the plan's shore draws it: its 90 m, and the shore's margin of three
+/// quarters of a 10 m cell each side (`ground_shore`).
+const RIVER_HALF: f64 = 0.5 * example::RIVER_WIDTH + 7.5;
+/// How far past the plan the land keeps the open land's stochastic tiling, metres.
+const STOCHASTIC_REACH: f64 = 150.0;
+/// How far from the river its valley's sides reach before the hills stand over them, metres.
+const VALLEY_REACH: f64 = 2000.0;
+/// The noise's seed.
+const SEED: u64 = 0x0113;
+
+/// `0` at `a`, `1` at `b`, smooth between.
+fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// The surroundings of a plan of side `size` on the example's site: its heights and its tiles.
+pub(crate) struct Surround<'a> {
+    size: f64,
+    /// The plan's own land and water, for the seam.
+    shore: &'a Shore,
+    /// The river's centreline from upstream past the tiles to the sea, ordered by x.
+    river: Vec<DVec2>,
+}
+
+impl<'a> Surround<'a> {
+    /// The surroundings of a plan of side `size` whose shore is `shore` (`ground_shore`).
+    pub(crate) fn new(size: f64, shore: &'a Shore) -> Self {
+        // Sixty points a frame's width as the site's own, from past the tiles' west edge.
+        let upstream = (-RING_CORNER / (0.86 * size)).ceil() as i32 + 1;
+        let river = (-upstream * 60..=60)
+            .map(|i| example::river_at(size, f64::from(i) / 60.0))
+            .collect();
+        Self { size, shore, river }
+    }
+
+    /// How far `p` (the plan's frame) lies from the plan, metres: 0 on it.
+    fn plan_distance(&self, p: DVec2) -> f64 {
+        (p - p.clamp(DVec2::ZERO, DVec2::splat(self.size))).length()
+    }
+
+    /// How far `p` lies from the river's centreline, metres, up to [`VALLEY_REACH`] and more.
+    fn river_distance(&self, p: DVec2) -> f64 {
+        // The centreline runs west to east (its x grows with its parameter): only the stretch
+        // within the reach can be nearer than it.
+        let lo = self
+            .river
+            .partition_point(|q| q.x < p.x - VALLEY_REACH)
+            .saturating_sub(1);
+        let hi = self
+            .river
+            .partition_point(|q| q.x <= p.x + VALLEY_REACH)
+            .min(self.river.len() - 1);
+        let mut best = f64::MAX;
+        for k in lo..hi {
+            let (a, b) = (self.river[k], self.river[k + 1]);
+            let ab = b - a;
+            let t = ((p - a).dot(ab) / ab.length_squared().max(1e-9)).clamp(0.0, 1.0);
+            best = best.min((p - (a + ab * t)).length());
+        }
+        best
+    }
+
+    /// The ground's height at `p` (the plan's frame), metres: under the water's level where the
+    /// sea or the river is.
+    pub(crate) fn height(&self, p: DVec2) -> f64 {
+        let inside = p.x > 0.0 && p.y > 0.0 && p.x < self.size && p.y < self.size;
+        if inside {
+            // A cell across the edge of a plan whose side the cells do not divide: under its ground.
+            return -3.0;
+        }
+        let q = self.plan_distance(p);
+        // The hills: none by the plan, rising from 800 m to 3 km out, 150 to 400 m by a broad
+        // noise, their crests sharpened; round the tiles' edge a ridge of 300 to 450 m, so
+        // nothing past them shows from the plan.
+        let broad = 0.5 + 0.5 * noise::fbm(SEED, p.x / 1800.0, p.y / 1800.0, 4, 2.0, 0.5);
+        let ridges = noise::ridged(SEED + 1, p.x / 900.0, p.y / 900.0, 3, 2.0, 0.5);
+        let hills = (150.0 + 250.0 * broad) * (0.75 + 0.25 * ridges);
+        let crest = (300.0 + 150.0 * broad) * smoothstep(4400.0, 5600.0, q);
+        // A gentle roll of the land, never under the plan's level: its hollows held water.
+        let rolling = 3.0
+            * (0.5 + 0.5 * noise::fbm(SEED + 2, p.x / 250.0, p.y / 250.0, 3, 2.0, 0.5))
+            * smoothstep(SEAM, 500.0, q);
+        let land = (hills * smoothstep(800.0, 3000.0, q)).max(crest) + rolling;
+        // A coastal plain: the hills from 700 m inland.
+        let sea = example::coast_side(self.size, p);
+        let land = land * smoothstep(0.0, 700.0, -sea);
+        // The shore: a beach into the sea at 1 in 40 and the sea's floor past it; inland of the
+        // beach's first 60 m it no longer holds the land down.
+        let shore = WATER_LEVEL - sea / 40.0 + (-sea - 60.0).max(0.0) * 10.0;
+        // The river's valley: its channel under the water, a low bank, a flood plain of 40 to
+        // 200 m, then sides that steepen as they rise, at 1 in 7 to 1 in 3 by a noise along the
+        // valley (straight sides at one slope met at the horizon in a V).
+        let off = self.river_distance(p) - RIVER_HALF;
+        let plain = 40.0
+            + 160.0 * (0.5 + 0.5 * noise::fbm(SEED + 3, p.x / 1500.0, p.y / 1500.0, 2, 2.0, 0.5));
+        let slope = 0.14
+            + 0.2 * (0.5 + 0.5 * noise::fbm(SEED + 4, p.x / 1100.0, p.y / 1100.0, 3, 2.0, 0.5));
+        let side = (off - plain).max(0.0);
+        let valley = WATER_LEVEL - 1.5
+            + 2.4 * smoothstep(0.0, 25.0, off)
+            + 0.004 * off.clamp(0.0, plain)
+            + side * slope * (1.0 + side / 1500.0);
+        let h = land.min(shore).min(valley).max(-30.0);
+        if q >= SEAM {
+            return h;
+        }
+        // By the plan, towards its own edge: its land at 0, its water under the water's level,
+        // the shore where the plan's wetness is a half (as the plan cuts it).
+        let wet = self
+            .shore
+            .wetness(p.clamp(DVec2::ZERO, DVec2::splat(self.size)));
+        let edge = (WATER_LEVEL + (0.5 - wet) * 4.0).clamp(WATER_LEVEL - 1.5, 0.0);
+        edge + (h - edge) * smoothstep(0.0, SEAM, q)
+    }
+
+    /// The cell of tile `(x, y)`, metres: by how near the plan its nearest point lies.
+    fn cell_of(&self, x: i32, y: i32) -> Option<f64> {
+        if !(0..RING_TILES).contains(&x) || !(0..RING_TILES).contains(&y) {
+            return None;
+        }
+        let lo = DVec2::new(
+            RING_CORNER + f64::from(x) * RING_TILE,
+            RING_CORNER + f64::from(y) * RING_TILE,
+        );
+        let hi = lo + DVec2::splat(RING_TILE);
+        // The nearest gap between the tile's square and the plan's, 0 where they touch.
+        let gap = DVec2::new(
+            (lo.x - self.size).max(-hi.x).max(0.0),
+            (lo.y - self.size).max(-hi.y).max(0.0),
+        )
+        .length();
+        Some(if gap < FINE_REACH {
+            CELLS[0]
+        } else if gap < MIDDLE_REACH {
+            CELLS[1]
+        } else {
+            CELLS[2]
+        })
+    }
+
+    /// Tile `(x, y)`'s mesh: its land and its water, positions from its centre; none when the
+    /// plan covers it.
+    pub(crate) fn tile(&self, x: i32, y: i32) -> Option<Tile> {
+        let cell = self.cell_of(x, y)?;
+        let lo = DVec2::new(
+            RING_CORNER + f64::from(x) * RING_TILE,
+            RING_CORNER + f64::from(y) * RING_TILE,
+        );
+        let n = (RING_TILE / cell) as usize;
+        let at = |i: usize, j: usize| lo + DVec2::new(i as f64, j as f64) * cell;
+        let mut heights: Vec<f64> = (0..(n + 1) * (n + 1))
+            .map(|k| self.height(at(k % (n + 1), k / (n + 1))))
+            .collect();
+        // Along an edge shared with a coarser tile, its vertices between the coarser one's lie on
+        // the coarser edge's line: no crack between the two.
+        let sides = [(-1, 0), (1, 0), (0, -1), (0, 1)];
+        for (dx, dy) in sides {
+            let Some(other) = self.cell_of(x + dx, y + dy) else {
+                continue;
+            };
+            if other <= cell {
+                continue;
+            }
+            let step = (other / cell) as usize;
+            for k in 0..=n {
+                let along = k % step;
+                if along == 0 {
+                    continue;
+                }
+                let (k0, k1) = (k - along, k - along + step);
+                let index = |k: usize| match (dx, dy) {
+                    (-1, 0) => k * (n + 1),
+                    (1, 0) => k * (n + 1) + n,
+                    (0, -1) => k,
+                    _ => n * (n + 1) + k,
+                };
+                let t = along as f64 / step as f64;
+                heights[index(k)] =
+                    heights[index(k0)] + (heights[index(k1)] - heights[index(k0)]) * t;
+            }
+        }
+        let h = |i: usize, j: usize| heights[j * (n + 1) + i];
+        let centre_plan = lo + DVec2::splat(RING_TILE * 0.5);
+        let centre = world(self.size, centre_plan, 0.0);
+        let mut mesh = TriMesh::default();
+        let mut vertex = vec![u32::MAX; (n + 1) * (n + 1)];
+        let mut water = TriMesh::default();
+        for j in 0..n {
+            for i in 0..n {
+                let (c0, c1) = (at(i, j), at(i + 1, j + 1));
+                // A cell the plan covers whole: the plan's own ground is there.
+                if c0.x >= 0.0 && c0.y >= 0.0 && c1.x <= self.size && c1.y <= self.size {
+                    continue;
+                }
+                let corners = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)];
+                let hs = corners.map(|(a, b)| h(a, b));
+                let low = hs.iter().copied().fold(f64::MAX, f64::min);
+                let high = hs.iter().copied().fold(f64::MIN, f64::max);
+                if low < WATER_LEVEL {
+                    let quad =
+                        corners.map(|(a, b)| world(self.size, at(a, b), WATER_LEVEL) - centre);
+                    flat_quad(&mut water, quad);
+                }
+                if high < WATER_LEVEL - 0.05 {
+                    continue;
+                }
+                let mut index = |a: usize, b: usize| {
+                    let k = b * (n + 1) + a;
+                    if vertex[k] == u32::MAX {
+                        vertex[k] = mesh.positions.len() as u32;
+                        let p = world(self.size, at(a, b), h(a, b)) - centre;
+                        mesh.positions.push(p.to_array());
+                        mesh.normals.push(self.normal(at(a, b), cell).to_array());
+                    }
+                    vertex[k]
+                };
+                let [v0, v1, v2, v3] = corners.map(|(a, b)| index(a, b));
+                // By the plan the open land's own row, its stochastic tiling and all, so the
+                // plan's ground goes on without a seam; further out the row without it, which
+                // costs less where the texture is far and small (`FAR_GROUND`).
+                let near = self.plan_distance((c0 + c1) * 0.5) < STOCHASTIC_REACH;
+                let land = if near { GROUND } else { FAR_GROUND };
+                // The plan's y runs south, the world's z too: (i, j), (i, j + 1), (i + 1, j)
+                // winds anticlockwise seen from above.
+                mesh.indices.extend([v0, v3, v1, v1, v3, v2]);
+                mesh.sections.extend([land, land]);
+            }
+        }
+        // The water after the land, one mesh: its triangles' sections the water's.
+        let base = mesh.positions.len() as u32;
+        mesh.positions.extend(water.positions);
+        mesh.normals.extend(water.normals);
+        mesh.indices.extend(water.indices.iter().map(|i| i + base));
+        mesh.sections.extend(water.sections);
+        if mesh.indices.is_empty() {
+            return None;
+        }
+        let mut tile = Tile::new(centre);
+        tile.ground = mesh;
+        Some(tile)
+    }
+
+    /// The ground's normal at `p`, from its heights `cell` metres either way.
+    fn normal(&self, p: DVec2, cell: f64) -> Vec3 {
+        let dx = self.height(p + DVec2::X * cell) - self.height(p - DVec2::X * cell);
+        let dy = self.height(p + DVec2::Y * cell) - self.height(p - DVec2::Y * cell);
+        // The plan's x is the world's x and its y the world's z.
+        Vec3::new(-dx as f32, (2.0 * cell) as f32, -dy as f32).normalize()
+    }
+
+    /// Every tile of the surroundings, then the open sea past them: on `threads` threads, in
+    /// order.
+    pub(crate) fn tiles(&self, threads: usize) -> Vec<Tile> {
+        let count = (RING_TILES * RING_TILES) as usize;
+        let mut tiles: Vec<Tile> = super::par_map(count, threads, None, |k| {
+            self.tile(k as i32 % RING_TILES, k as i32 / RING_TILES)
+        })
+        .into_iter()
+        .flatten()
+        .collect();
+        tiles.push(self.far_sea());
+        tiles
+    }
+
+    /// The sea past the tiles, out to [`FAR_SEA`] from the plan's middle: four flat bands.
+    fn far_sea(&self) -> Tile {
+        let middle = DVec2::splat(self.size * 0.5);
+        let centre = world(self.size, middle, 0.0);
+        let (far_lo, far_hi) = (middle.x - FAR_SEA, middle.x + FAR_SEA);
+        let (lo, hi) = (RING_CORNER, RING_CORNER + f64::from(RING_TILES) * RING_TILE);
+        let mut mesh = TriMesh::default();
+        for (x0, y0, x1, y1) in [
+            (far_lo, far_lo, far_hi, lo),
+            (far_lo, hi, far_hi, far_hi),
+            (far_lo, lo, lo, hi),
+            (hi, lo, far_hi, hi),
+        ] {
+            let quad = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+                .map(|(x, y)| world(self.size, DVec2::new(x, y), WATER_LEVEL) - centre);
+            flat_quad(&mut mesh, quad);
+        }
+        let mut tile = Tile::new(centre);
+        tile.ground = mesh;
+        tile
+    }
+}
+
+/// A flat quad of water facing up, its corners in the plan's turn (x east, then south).
+fn flat_quad(mesh: &mut TriMesh, quad: [Vec3; 4]) {
+    let base = mesh.positions.len() as u32;
+    for p in quad {
+        mesh.positions.push(p.to_array());
+        mesh.normals.push(Vec3::Y.to_array());
+    }
+    // As the land's cells: anticlockwise from above.
+    mesh.indices
+        .extend([base, base + 3, base + 1, base + 1, base + 3, base + 2]);
+    mesh.sections.extend([WATER, WATER]);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use forge_procgen::city::example;
+
+    fn site_and_shore() -> (forge_procgen::city::Site, Shore) {
+        let site = example::site(600.0, 10.0);
+        let shore = Shore::new(&site, 7.5);
+        (site, shore)
+    }
+
+    /// At the plan's edge the surroundings take the plan's own state: its land at 0, its water
+    /// under the water's level.
+    #[test]
+    fn the_seam_takes_the_plans_edge() {
+        let (_, shore) = site_and_shore();
+        let s = Surround::new(600.0, &shore);
+        let mut land = 0;
+        let mut wet = 0;
+        for k in 0..=75 {
+            let along = f64::from(k) * 8.0;
+            for p in [
+                DVec2::new(along, 0.0),
+                DVec2::new(along, 600.0),
+                DVec2::new(0.0, along),
+                DVec2::new(600.0, along),
+            ] {
+                let h = s.height(p);
+                let w = shore.wetness(p);
+                if w < 0.3 {
+                    assert!((h - 0.0).abs() < 1e-9, "land at {p}: {h}");
+                    land += 1;
+                } else if w > 0.6 {
+                    assert!(h < WATER_LEVEL, "water at {p}: {h}");
+                    wet += 1;
+                }
+            }
+        }
+        // The river leaves the west edge and the sea meets the south and east ones.
+        assert!(land > 200 && wet > 10, "land {land}, wet {wet}");
+    }
+
+    /// The sea opens to the south-east as far as the tiles go, the hills rise inland to the north
+    /// and west, and the river runs on upstream under the water's level.
+    #[test]
+    fn the_sea_opens_south_east_and_the_hills_rise_inland() {
+        let (_, shore) = site_and_shore();
+        let s = Surround::new(600.0, &shore);
+        for p in [DVec2::new(5000.0, 5000.0), DVec2::new(3000.0, 1500.0)] {
+            assert!(s.height(p) < WATER_LEVEL, "sea at {p}");
+        }
+        for p in [
+            DVec2::new(300.0, -5000.0),
+            DVec2::new(-5000.0, -5000.0),
+            DVec2::new(-5000.0, 300.0),
+        ] {
+            let h = s.height(p);
+            assert!(h > 150.0 && h < 500.0, "hill at {p}: {h}");
+        }
+        for t in [-2.0, -5.0, -9.0] {
+            let p = example::river_at(600.0, t);
+            assert!(s.height(p) < WATER_LEVEL, "river at {p}");
+        }
+    }
+
+    /// No land of the surroundings stands on the plan, and where a fine tile meets a coarser one
+    /// their edges' heights agree at every vertex of the finer.
+    #[test]
+    fn the_tiles_leave_the_plan_and_meet_without_cracks() {
+        let (_, shore) = site_and_shore();
+        let s = Surround::new(600.0, &shore);
+        let size = 600.0_f32;
+        let half = size * 0.5;
+        for (x, y) in [(11, 11), (12, 12), (10, 11)] {
+            let Some(tile) = s.tile(x, y) else { continue };
+            for tri in tile.ground.indices.chunks(3) {
+                let c = tri
+                    .iter()
+                    .map(|&i| tile.centre + Vec3::from(tile.ground.positions[i as usize]))
+                    .fold(Vec3::ZERO, |a, b| a + b / 3.0);
+                let (px, py) = (c.x + half, c.z + half);
+                assert!(
+                    !(px > 0.5 && py > 0.5 && px < size - 0.5 && py < size - 0.5),
+                    "a triangle on the plan at {px}, {py}"
+                );
+            }
+        }
+        // Tiles (11, 10) and (11, 9), north of the plan on dry land: the finest and the middle
+        // cell meet between them.
+        let (fine, coarse) = (s.cell_of(11, 10).unwrap(), s.cell_of(11, 9).unwrap());
+        assert!(fine < coarse, "{fine} against {coarse}");
+        let a = s.tile(11, 10).unwrap();
+        let b = s.tile(11, 9).unwrap();
+        let edge_y = RING_CORNER + 10.0 * RING_TILE;
+        let on_edge = |t: &Tile| -> Vec<(i64, f32)> {
+            let mut v: Vec<(i64, f32)> = t
+                .ground
+                .positions
+                .iter()
+                .map(|p| t.centre + Vec3::from(*p))
+                .filter(|p| {
+                    ((f64::from(p.z) + 300.0) - edge_y).abs() < 1e-3 && p.y > WATER_LEVEL as f32
+                })
+                .map(|p| ((f64::from(p.x) * 1000.0).round() as i64, p.y))
+                .collect();
+            v.sort_by_key(|e| e.0);
+            v.dedup_by_key(|e| e.0);
+            v
+        };
+        let (fa, fb) = (on_edge(&a), on_edge(&b));
+        assert!(!fb.is_empty());
+        assert!(fa.len() > fb.len(), "{} against {}", fa.len(), fb.len());
+        // Each of the fine tile's edge vertices lies on the coarse tile's edge line.
+        for &(x, y) in &fa {
+            let i = fb.partition_point(|e| e.0 < x);
+            if i == 0 || i >= fb.len() {
+                continue;
+            }
+            let (x0, y0) = fb[i - 1];
+            let (x1, y1) = fb[i];
+            let t = if x1 == x0 {
+                0.0
+            } else {
+                (x - x0) as f32 / (x1 - x0) as f32
+            };
+            let on_line = y0 + (y1 - y0) * t;
+            assert!(
+                (y - on_line).abs() < 0.02,
+                "crack at x {x}: {y} against {on_line}"
+            );
+        }
+    }
+}

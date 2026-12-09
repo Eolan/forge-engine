@@ -54,6 +54,7 @@ mod pursuers;
 mod residents;
 mod signs;
 mod sounds;
+mod surround;
 mod taxis;
 mod walk;
 
@@ -78,6 +79,9 @@ const MARKING: u8 = 8;
 /// A square's water mirror: a film of water over dark stone (the owner: "water mirrors as in
 /// Nantes").
 const MIRROR: u8 = 9;
+/// The surroundings' land past the plan (D-113): the open land's grass without its stochastic
+/// tiling, which a far, minified texture does not need and which cost the far ground's pixels.
+const FAR_GROUND: u8 = 10;
 /// Mass sections: four wall tints, the shop band, three roofs.
 const WALL: u8 = 0;
 const TINTS: u8 = 4;
@@ -563,6 +567,9 @@ fn colour(rgb: [f32; 3], power: f32, specular: f32) -> RenderLayer {
 /// A plan in 3D: its meshes, built on the CPU, cooked and drawn when the app builds the scene.
 pub struct PlanScenario {
     tiles: Vec<Tile>,
+    /// The surroundings past the plan (D-113, [`PlanScenario::with_surround`]): their tiles of
+    /// ground and water, then the open sea; none for the city.
+    surround: Vec<Tile>,
     /// Each tree's place in the world, its scale (its crown over the model's 4.2 m radius, its
     /// height over the model's 10 m up), its turn and which of the two leaf colours it uses.
     trees: Vec<(Vec3, Vec3, f32, usize)>,
@@ -2208,6 +2215,7 @@ impl PlanScenario {
             grass,
             footing,
             tiles: tiles.tiles,
+            surround: Vec::new(),
             trees,
             flora,
             lamps,
@@ -2353,6 +2361,27 @@ impl PlanScenario {
     /// The houses' furniture met by the probes' rays, as before #363: to compare its light.
     pub fn furniture_in_probes(mut self) -> Self {
         self.furniture_in_probes = true;
+        self
+    }
+
+    /// The village's surroundings past its plan (D-113, #434): the site's coast and river carried
+    /// on, the land rising into hills inland, out to about 6 km, and the sea open past them. Past
+    /// the plan the sky model's planet ground showed before, a flat beige plane to the horizon.
+    pub fn with_surround(mut self, site: &Site) -> Self {
+        let start = std::time::Instant::now();
+        let shore = ground_shore(site);
+        self.surround = surround::Surround::new(self.size, &shore).tiles(cores());
+        let triangles: usize = self
+            .surround
+            .iter()
+            .map(|t| t.ground.indices.len() / 3)
+            .sum();
+        tracing::info!(
+            tiles = self.surround.len(),
+            triangles,
+            ms = start.elapsed().as_millis(),
+            "the village's surroundings (D-113)"
+        );
         self
     }
 
@@ -6754,6 +6783,9 @@ fn tile_meshes(tile: &Tile) -> impl Iterator<Item = (&TriMesh, usize, f32, &'sta
     .filter(|(mesh, ..)| !mesh.indices.is_empty())
 }
 
+/// How far past the plan the probes' rays meet the surroundings (D-113), metres.
+const SURROUND_PROBES: f64 = 1000.0;
+
 /// The band of the trees' ladder (D-075, `--tree-ladder`): each tree crosses from its cards to
 /// its crown's shells over a quarter of the crossing's size either side of it.
 const TREE_LADDER_BAND: f32 = 0.25;
@@ -6856,6 +6888,14 @@ impl PlanScenario {
                         Cook::Mesh(&tile.insides, CookOptions::HARD_SURFACE, name)
                     }),
             )
+            .chain(self.surround.iter().enumerate().map(|(t, tile)| {
+                let options = CookOptions {
+                    normal_weight: 2.0,
+                    uv_weight: 0.0,
+                    keep_sections: 0,
+                };
+                Cook::Mesh(&tile.ground, options, format!("{scene}-surround{t}"))
+            }))
             .collect();
         // What each cooks, on all the threads: a plant grown and meshed first (a quarter of its
         // time, its cook the rest), with its height and crown.
@@ -7164,6 +7204,10 @@ impl Scenario for PlanScenario {
                 (
                     "plan water mirror".into(),
                     colour([0.03, 0.035, 0.04], 2000.0, 0.9),
+                ),
+                (
+                    "plan far ground".into(),
+                    textured(colour([2.4, 2.5, 1.7], 6.0, 0.02), grass, 5.0, false),
                 ),
             ],
         );
@@ -8363,6 +8407,33 @@ impl Scenario for PlanScenario {
             }
             let id = builder.add_mesh(&cooked.next().expect("a tile's insides cooked").0);
             builder.add_instance_with_material(id, Mat4::from_translation(tile.centre), mass_row);
+        }
+        // The surroundings past the plan (D-113), after every other static instance so each keeps
+        // its id; drawn with the plan's ground rows. The probes' rays meet the tiles within a
+        // kilometre of the plan alone: past it they found the sky before, and shading their hits
+        // there cost the probes 0.9 ms from the air.
+        let half = self.size * 0.5;
+        for (k, tile) in self.surround.iter().enumerate() {
+            let id = builder.add_mesh(&cooked.next().expect("a surrounding tile cooked").0);
+            builder.add_instance_with_material(id, Mat4::from_translation(tile.centre), ground_row);
+            let on_plan = DVec2::new(
+                f64::from(tile.centre.x) + half,
+                f64::from(tile.centre.z) + half,
+            );
+            let gap = (on_plan - on_plan.clamp(DVec2::ZERO, DVec2::splat(self.size))).length()
+                - surround::TILE_REACH;
+            // The open sea past the tiles, last, from 6 km out.
+            let far_sea = k + 1 == self.surround.len();
+            if far_sea || gap > SURROUND_PROBES {
+                let at = builder.instance_count() - 1;
+                builder.set_instance_visibility(
+                    at,
+                    forge_render::Visibility {
+                        probes: false,
+                        ..forge_render::Visibility::ALL
+                    },
+                );
+            }
         }
         debug_assert!(cooked.next().is_none(), "every cooked mesh added");
         if !tram_movers.is_empty() {

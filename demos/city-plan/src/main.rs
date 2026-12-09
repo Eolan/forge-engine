@@ -94,6 +94,10 @@ struct Cli {
     /// round their crowns' lumps (the prototype, 2026-10-31).
     #[arg(long)]
     twig_leaves: bool,
+    /// The village without its surroundings past the plan (D-113): the sky model's planet ground
+    /// there, as before, to compare.
+    #[arg(long)]
+    no_surround: bool,
     /// Board the tram nearest the camera this many seconds in (C boards and gets off by hand).
     #[arg(long)]
     ride: Option<f64>,
@@ -596,6 +600,11 @@ fn main() -> anyhow::Result<()> {
         };
         let scenario = if cli.twig_leaves {
             scenario.twig_leaves()
+        } else {
+            scenario
+        };
+        let scenario = if cli.village.is_some() && !cli.no_surround {
+            scenario.with_surround(&site)
         } else {
             scenario
         };

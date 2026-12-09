@@ -3001,6 +3001,17 @@ rays (+0.2 to +0.7) and the first meshlet pass (+0.2 to +0.55): taller crowns wh
 them, and the plants' spheres and cut errors taken on their largest axis, so their ladder steps a
 little further out. The cone cull in the object's frame won back little (from the air +1.1 → +0.8).
 
+## The village's surroundings (D-113, #434, 2026-12-09)
+
+The ground and the water past the village's plan (step 1): 576 tiles, 521,000 triangles, made in
+0.14 s. RTX 5060 Laptop, 2000 × 1125, DLSS, 15:00, without (`--no-surround`) and with, three
+alternating runs each, medians (ms): from the air 27.14 → 29.44 (`shading/standard` 5.64 → 7.24,
+`gi/probe rays` 5.54 → 6.09, `shadow/trace` 0.89 → 1.16), the main street 30.26 → 30.76, the green
+28.32 → 28.68. A third of the start view's pixels are ground where they were sky. Two levers taken:
+the probes' rays meet the tiles within a kilometre of the plan alone (0.27 ms of probe rays), and
+past 150 m the grass is drawn without its stochastic tiling (0.27 ms of shading with it on every
+tile). The load: 2.7 → 2.9 s warm.
+
 ## Small meshes' pages shared (#387, 2026-11-01)
 
 The scene builder packs every mesh whose pages hold at most 64 KiB together (up to eight pages)
