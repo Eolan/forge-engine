@@ -14085,5 +14085,14 @@ and midnight it takes the evening's and the moon's light. With it D-101's distan
   main street 30.39 → 31.60, the green 28.37 → 29.01. The haze is `fog/apply`, 0.19 ms everywhere.
 - **Against the budget:** 3.0 ms from the air and 0.6 to 1.2 ms in the streets, against the 1 ms
   this decision gave the three steps. The ground drawn where the sky was, a third of the start
-  view's pixels, is most of it; a cheaper shading of the far ground (no probes, lamps or decals
-  there) is the lever left.
+  view's pixels, is most of it; a cheaper shading of the far ground is the lever left.
+- **What the far ground's pixels pay for** (2026-12-10, the air view, the surroundings' share of
+  `shading/standard`, each feature off in turn): 1.44 ms with everything, 1.24 without the probes,
+  1.23 without the reflections, 1.30 without the micro-shadows, 1.27 without the ambient occlusion;
+  the parallax and the cubes change nothing. No one feature: it is the resolve's own work per pixel.
+  A far-ground path would skip most of `shade_pixel` for the surroundings' rows; left for later, as
+  the resolve's size has broken its ray queries before (#355).
+- **The fields** (2026-12-10): the open land past 150 m laid out in parcels of about 220 m on a grid
+  turned and warped a little, each a pasture in the open land's green (45 %), dry grass (35 %) or
+  bare earth (20 %), two more rows of the grass's texture tinted. All one green, they read from the
+  air as a lawn round the woods. No more geometry or cost.

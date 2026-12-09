@@ -3109,7 +3109,7 @@ plan (`src/surround.rs`, `--no-surround` to compare), out to about 6 km:
 
 - **Woods** (step 2): the ground raised by a canopy of 11 m in its own row (`textures::canopy`),
   the plan's wood carried 60 to 260 m past its edge where it reaches it, patches on the hills from
-  a kilometre out, fields between.
+  a kilometre out, fields between: parcels of about 220 m in pasture, dry grass or bare earth.
 
 - **The haze** (step 3): D-101's distance fog from 500 m, thinning with height, bluish white, lit
   by the sun and the sky (`VILLAGE_HAZE`).

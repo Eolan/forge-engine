@@ -85,6 +85,10 @@ const FAR_GROUND: u8 = 10;
 /// The surroundings' woods (D-113 step 2): their canopy seen from afar (`textures::canopy`), its
 /// crowns at a tree's size, its tiling stochastic so its repeat does not show in rows.
 const FAR_WOOD: u8 = 11;
+/// The surroundings' fields (D-113): a parcel of dry grass, and one of bare earth, between the
+/// pastures in the open land's green.
+const FAR_DRY: u8 = 12;
+const FAR_EARTH: u8 = 13;
 /// Mass sections: four wall tints, the shop band, three roofs.
 const WALL: u8 = 0;
 const TINTS: u8 = 4;
@@ -7245,6 +7249,14 @@ impl Scenario for PlanScenario {
                         normal_strength: 0.35,
                         ..textured(colour([2.2, 2.2, 2.1], 6.0, 0.02), canopy, 160.0, true)
                     },
+                ),
+                (
+                    "plan far dry field".into(),
+                    textured(colour([3.6, 2.9, 2.0], 6.0, 0.02), grass, 5.0, false),
+                ),
+                (
+                    "plan far bare field".into(),
+                    textured(colour([3.6, 2.4, 2.6], 6.0, 0.02), grass, 5.0, false),
                 ),
             ],
         );

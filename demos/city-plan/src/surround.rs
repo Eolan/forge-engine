@@ -10,7 +10,7 @@ use forge_procgen::city::shore::Shore;
 use forge_procgen::noise;
 use glam::{DVec2, Vec3};
 
-use super::{FAR_GROUND, FAR_WOOD, GROUND, Tile, WATER, WATER_LEVEL, world};
+use super::{FAR_DRY, FAR_EARTH, FAR_GROUND, FAR_WOOD, GROUND, Tile, WATER, WATER_LEVEL, world};
 
 /// A tile's side, metres: sixteen of the coarsest cells.
 const RING_TILE: f64 = 512.0;
@@ -44,6 +44,8 @@ const VALLEY_REACH: f64 = 2000.0;
 const CANOPY: f64 = 11.0;
 /// The plan's wood grid's cell, metres: where its plants stand, to carry the wood past its edge.
 const WOOD_CELL: f64 = 10.0;
+/// The fields' parcels' side, metres, on a grid turned and warped a little.
+const PARCEL: f64 = 220.0;
 /// The noise's seed.
 const SEED: u64 = 0x0113;
 
@@ -227,6 +229,32 @@ impl<'a> Surround<'a> {
         (h + CANOPY * smoothstep(0.15, 0.85, cover), cover)
     }
 
+    /// The open land's row at `p` past the plan: fields in parcels of about [`PARCEL`] on a grid
+    /// turned and warped a little, each a pasture in the open land's green, dry grass or bare
+    /// earth. All one green they read from the air as a lawn round the woods.
+    fn field(&self, p: DVec2) -> u8 {
+        let warp = DVec2::new(
+            noise::fbm(SEED + 7, p.x / 600.0, p.y / 600.0, 2, 2.0, 0.5),
+            noise::fbm(SEED + 8, p.x / 600.0, p.y / 600.0, 2, 2.0, 0.5),
+        ) * 60.0;
+        let (sin, cos) = (0.35f64.sin(), 0.35f64.cos());
+        let q = p + warp;
+        let turned = DVec2::new(q.x * cos - q.y * sin, q.x * sin + q.y * cos) / PARCEL;
+        let hash = forge_core::hash::hash_cell2(
+            SEED + 9,
+            turned.x.floor() as i32,
+            turned.y.floor() as i32,
+        );
+        let u = forge_core::hash::unit_f32(hash);
+        if u < 0.45 {
+            FAR_GROUND
+        } else if u < 0.8 {
+            FAR_DRY
+        } else {
+            FAR_EARTH
+        }
+    }
+
     /// The cell of tile `(x, y)`, metres: by how near the plan its nearest point lies.
     fn cell_of(&self, x: i32, y: i32) -> Option<f64> {
         if !(0..RING_TILES).contains(&x) || !(0..RING_TILES).contains(&y) {
@@ -339,7 +367,7 @@ impl<'a> Surround<'a> {
                 } else if self.plan_distance(middle) < STOCHASTIC_REACH {
                     GROUND
                 } else {
-                    FAR_GROUND
+                    self.field(middle)
                 };
                 // The plan's y runs south, the world's z too: (i, j), (i, j + 1), (i + 1, j)
                 // winds anticlockwise seen from above.
