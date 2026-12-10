@@ -14021,7 +14021,9 @@ Images: `reports/2026-12-09-village-edge/` (the air view; the river, the sea and
 - **The ground:** `demos/city-plan/src/surround.rs`, on with the village (`--no-surround` leaves it
   out). 576 tiles of 512 m round the plan out to about 6 km, cells of 8 m within 400 m of the plan,
   16 m to 2 km, 32 m past; where a finer tile meets a coarser, its edge's vertices lie on the
-  coarser edge's line (no crack). Its heights: the plan's own edge in its first 60 m (its land at 0,
+  coarser edge's line (no crack). Since 2026-12-10 the finest cell divides the plan's side (8 m at
+  600 m, 7.95 m at 700 m) and the tiles are whole numbers of it, so the cells meet every edge of a
+  plan of any size; at 700 m the east and south edges fell inside cells before. Its heights: the plan's own edge in its first 60 m (its land at 0,
   its water under the water's level, the shore where the plan's wetness is a half); a gentle roll;
   hills from 800 m to 3 km out, 150 to 400 m, and a ridge of 300 to 450 m round the edge; a
   coastal plain 700 m deep and a beach at 1 in 40; the river's valley with a flood plain of 40 to

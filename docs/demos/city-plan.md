@@ -3113,8 +3113,9 @@ plan (`src/surround.rs`, `--no-surround` to compare), out to about 6 km:
   steepen as they rise.
 - **The land** level by the plan, the plan's own edge in its first 60 m, rising into hills of 150
   to 400 m from 800 m to 3 km out and a ridge round the edge; a coastal plain and a beach.
-- **Tiles** of 512 m, cells of 8 m by the plan, 16 m to 2 km, 32 m past; the plan's grass within
-  150 m, the same without its stochastic tiling further out.
+- **Tiles** of 512 m, cells of 8 m by the plan (or a little less, so they divide the plan's side),
+  16 m to 2 km, 32 m past; the plan's grass within 150 m, the same without its stochastic tiling
+  further out.
 
 - **Woods** (step 2): the ground raised by a canopy of 11 m in its own row (`textures::canopy`),
   the plan's wood carried 60 to 260 m past its edge where it reaches it, patches on the hills from

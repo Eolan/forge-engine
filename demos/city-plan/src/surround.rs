@@ -12,18 +12,20 @@ use glam::{DVec2, Vec3};
 
 use super::{FAR_DRY, FAR_EARTH, FAR_GROUND, FAR_WOOD, GROUND, Tile, WATER, WATER_LEVEL, world};
 
-/// A tile's side, metres: sixteen of the coarsest cells.
-const RING_TILE: f64 = 512.0;
+/// A tile's side, in the finest cells: sixteen of the coarsest (512 m at the village's 600 m).
+const RING_TILE_CELLS: f64 = 64.0;
 /// Tiles across.
 const RING_TILES: i32 = 24;
-/// From a tile's centre to its farthest corner, metres.
-pub(crate) const TILE_REACH: f64 = RING_TILE * std::f64::consts::FRAC_1_SQRT_2;
-/// The first tile's corner on each axis, in the plan's frame (metres from its north-west corner):
-/// a multiple of the coarsest cell, so the cells meet the plan's edge at 0 (and at its side when
-/// that is a multiple of the finest cell, as the village's 600 m is).
-const RING_CORNER: f64 = -5888.0;
-/// The cells: the finest by the plan, then twice and four times as coarse, metres.
-const CELLS: [f64; 3] = [8.0, 16.0, 32.0];
+/// From a tile's centre to its farthest corner, metres, at most (the finest cell is 8 m or less).
+pub(crate) const TILE_REACH: f64 = RING_TILE_CELLS * FINEST * std::f64::consts::FRAC_1_SQRT_2;
+/// The first tile's corner on each axis, in the plan's frame (from its north-west corner), in the
+/// finest cells: a multiple of the coarsest, so the cells meet the plan's edge at 0 and at its side
+/// (−5,888 m at 600 m).
+const RING_CORNER_CELLS: f64 = -736.0;
+/// The finest cell, by the plan, at most, metres: the plan's side divided into whole cells of it or
+/// a little less (8 m at 600 m, 7.95 at 700), so every cell meets its edges; the middle and the
+/// coarsest cells twice and four times as wide. At 8 m flat, a side of 700 m fell inside cells.
+const FINEST: f64 = 8.0;
 /// How far from the plan a tile takes the finest cell, and the middle one, by its nearest point.
 const FINE_REACH: f64 = 400.0;
 const MIDDLE_REACH: f64 = 2000.0;
@@ -75,6 +77,8 @@ fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
 /// The surroundings of a plan of side `size` on the example's site: its heights and its tiles.
 pub(crate) struct Surround<'a> {
     size: f64,
+    /// The finest cell, metres ([`FINEST`] or a little less).
+    fine: f64,
     /// The plan's own land and water, for the seam.
     shore: &'a Shore,
     /// The river's centreline from upstream past the tiles to the sea, ordered by x.
@@ -91,8 +95,9 @@ impl<'a> Surround<'a> {
     /// wood's plants at `plants`: each one's place (the plan's frame), species, height and crown's
     /// radius.
     pub(crate) fn new(size: f64, shore: &'a Shore, plants: &[(DVec2, u16, f32, f32)]) -> Self {
+        let fine = size / (size / FINEST).ceil();
         // Sixty points a frame's width as the site's own, from past the tiles' west edge.
-        let upstream = (-RING_CORNER / (0.86 * size)).ceil() as i32 + 1;
+        let upstream = (-RING_CORNER_CELLS * fine / (0.86 * size)).ceil() as i32 + 1;
         let river = (-upstream * 60..=60)
             .map(|i| example::river_at(size, f64::from(i) / 60.0))
             .collect();
@@ -109,6 +114,7 @@ impl<'a> Surround<'a> {
         }
         Self {
             size,
+            fine,
             shore,
             river,
             wood,
@@ -138,6 +144,16 @@ impl<'a> Surround<'a> {
         } else {
             held as f64 / cells as f64
         }
+    }
+
+    /// A tile's side, metres.
+    fn tile_side(&self) -> f64 {
+        RING_TILE_CELLS * self.fine
+    }
+
+    /// The first tile's corner on each axis, metres.
+    fn corner(&self) -> f64 {
+        RING_CORNER_CELLS * self.fine
     }
 
     /// How far `p` (the plan's frame) lies from the plan, metres: 0 on it.
@@ -252,7 +268,10 @@ impl<'a> Surround<'a> {
 
     /// The height at `p` with the canopy on it, and the woods' cover there.
     fn ground(&self, p: DVec2) -> (f64, f64) {
-        let inside = p.x > 0.0 && p.y > 0.0 && p.x < self.size && p.y < self.size;
+        // A micrometre in: the cells' corners on the plan's edges, not quite whole metres where
+        // the finest cell is not, stay on them.
+        let e = 1e-6;
+        let inside = p.x > e && p.y > e && p.x < self.size - e && p.y < self.size - e;
         if inside {
             // A cell across the edge of a plan whose side the cells do not divide: under its ground.
             return (-3.0, 0.0);
@@ -355,10 +374,10 @@ impl<'a> Surround<'a> {
             return None;
         }
         let lo = DVec2::new(
-            RING_CORNER + f64::from(x) * RING_TILE,
-            RING_CORNER + f64::from(y) * RING_TILE,
+            self.corner() + f64::from(x) * self.tile_side(),
+            self.corner() + f64::from(y) * self.tile_side(),
         );
-        let hi = lo + DVec2::splat(RING_TILE);
+        let hi = lo + DVec2::splat(self.tile_side());
         // The nearest gap between the tile's square and the plan's, 0 where they touch.
         let gap = DVec2::new(
             (lo.x - self.size).max(-hi.x).max(0.0),
@@ -366,11 +385,11 @@ impl<'a> Surround<'a> {
         )
         .length();
         Some(if gap < FINE_REACH {
-            CELLS[0]
+            self.fine
         } else if gap < MIDDLE_REACH {
-            CELLS[1]
+            2.0 * self.fine
         } else {
-            CELLS[2]
+            4.0 * self.fine
         })
     }
 
@@ -379,10 +398,10 @@ impl<'a> Surround<'a> {
     pub(crate) fn tile(&self, x: i32, y: i32) -> Option<Tile> {
         let cell = self.cell_of(x, y)?;
         let lo = DVec2::new(
-            RING_CORNER + f64::from(x) * RING_TILE,
-            RING_CORNER + f64::from(y) * RING_TILE,
+            self.corner() + f64::from(x) * self.tile_side(),
+            self.corner() + f64::from(y) * self.tile_side(),
         );
-        let n = (RING_TILE / cell) as usize;
+        let n = (self.tile_side() / cell).round() as usize;
         let at = |i: usize, j: usize| lo + DVec2::new(i as f64, j as f64) * cell;
         let mut heights: Vec<f64> = (0..(n + 1) * (n + 1))
             .map(|k| self.height(at(k % (n + 1), k / (n + 1))))
@@ -397,7 +416,7 @@ impl<'a> Surround<'a> {
             if other <= cell {
                 continue;
             }
-            let step = (other / cell) as usize;
+            let step = (other / cell).round() as usize;
             for k in 0..=n {
                 let along = k % step;
                 if along == 0 {
@@ -416,7 +435,7 @@ impl<'a> Surround<'a> {
             }
         }
         let h = |i: usize, j: usize| heights[j * (n + 1) + i];
-        let centre_plan = lo + DVec2::splat(RING_TILE * 0.5);
+        let centre_plan = lo + DVec2::splat(self.tile_side() * 0.5);
         let centre = world(self.size, centre_plan, 0.0);
         let mut mesh = TriMesh::default();
         let mut vertex = vec![u32::MAX; (n + 1) * (n + 1)];
@@ -425,7 +444,8 @@ impl<'a> Surround<'a> {
             for i in 0..n {
                 let (c0, c1) = (at(i, j), at(i + 1, j + 1));
                 // A cell the plan covers whole: the plan's own ground is there.
-                if c0.x >= 0.0 && c0.y >= 0.0 && c1.x <= self.size && c1.y <= self.size {
+                let e = 1e-6;
+                if c0.x >= -e && c0.y >= -e && c1.x <= self.size + e && c1.y <= self.size + e {
                     continue;
                 }
                 let corners = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)];
@@ -510,7 +530,10 @@ impl<'a> Surround<'a> {
         let middle = DVec2::splat(self.size * 0.5);
         let centre = world(self.size, middle, 0.0);
         let (far_lo, far_hi) = (middle.x - FAR_SEA, middle.x + FAR_SEA);
-        let (lo, hi) = (RING_CORNER, RING_CORNER + f64::from(RING_TILES) * RING_TILE);
+        let (lo, hi) = (
+            self.corner(),
+            self.corner() + f64::from(RING_TILES) * self.tile_side(),
+        );
         let mut mesh = TriMesh::default();
         for (x0, y0, x1, y1) in [
             (far_lo, far_lo, far_hi, lo),
@@ -581,6 +604,44 @@ mod tests {
         }
         // The river leaves the west edge and the sea meets the south and east ones.
         assert!(land > 200 && wet > 10, "land {land}, wet {wet}");
+    }
+
+    /// At a side the finest cell of 8 m does not divide (700 m), the cells still meet the plan's
+    /// edges: no cell straddles them, and none of the surroundings' land stands on the plan.
+    #[test]
+    fn the_cells_meet_the_edges_of_a_plan_of_any_side() {
+        let site = example::site(700.0, 10.0);
+        let shore = Shore::new(&site, 7.5);
+        let s = Surround::new(700.0, &shore, &[]);
+        assert!((s.fine - 700.0 / 88.0).abs() < 1e-12);
+        for edge in [0.0, 700.0] {
+            let k = (edge - s.corner()) / s.fine;
+            assert!((k - k.round()).abs() < 1e-9, "{edge}: {k}");
+        }
+        let half = 350.0_f32;
+        for (x, y) in [(11, 11), (12, 12), (12, 11)] {
+            let Some(tile) = s.tile(x, y) else { continue };
+            for tri in tile.ground.indices.chunks(3) {
+                let c = tri
+                    .iter()
+                    .map(|&i| tile.centre + Vec3::from(tile.ground.positions[i as usize]))
+                    .fold(Vec3::ZERO, |a, b| a + b / 3.0);
+                let (px, py) = (c.x + half, c.z + half);
+                assert!(
+                    !(px > 0.5 && py > 0.5 && px < 699.5 && py < 699.5),
+                    "a triangle on the plan at {px}, {py}"
+                );
+                // No vertex sunk under the plan's edge (the inside rule's 3 m) outside it.
+                for &i in tri {
+                    let p = tile.centre + Vec3::from(tile.ground.positions[i as usize]);
+                    let (qx, qy) = (p.x + half, p.z + half);
+                    let outside = qx < -0.01 || qy < -0.01 || qx > 700.01 || qy > 700.01;
+                    if outside || qx.abs() < 0.01 || qy.abs() < 0.01 || (qx - 700.0).abs() < 0.01 {
+                        assert!(p.y > -2.9, "a vertex sunk at {qx}, {qy}: {}", p.y);
+                    }
+                }
+            }
+        }
     }
 
     /// The sea opens to the south-east as far as the tiles go, the hills rise inland to the north
@@ -691,7 +752,7 @@ mod tests {
         assert!(fine < coarse, "{fine} against {coarse}");
         let a = s.tile(11, 10).unwrap();
         let b = s.tile(11, 9).unwrap();
-        let edge_y = RING_CORNER + 10.0 * RING_TILE;
+        let edge_y = s.corner() + 10.0 * s.tile_side();
         let on_edge = |t: &Tile| -> Vec<(i64, f32)> {
             let mut v: Vec<(i64, f32)> = t
                 .ground
