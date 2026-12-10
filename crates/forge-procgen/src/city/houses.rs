@@ -415,14 +415,21 @@ pub fn houses(
             .filter(|&j| j != i)
             .filter_map(|j| prints[j].as_ref().map(|p| (j, p)))
             .filter_map(|(j, p)| {
-                let g = (1..8)
+                let gaps: Vec<f64> = (1..8)
                     .map(|k| {
                         let s = d.s0 + (d.s1 - d.s0) * f64::from(k) / 8.0;
                         let from = d.a + d.t * s + back * d.plan.depth;
                         ray_to(p, from, back, BACK_GAP)
                     })
-                    .fold(f64::MAX, f64::min);
-                (g > 0.05 && g < BACK_GAP).then_some((j, g))
+                    .collect();
+                let g = gaps.iter().copied().fold(f64::MAX, f64::min);
+                // A back against the other house along most of its length (four of its seven
+                // points): a blind back, its rooms planned in a lit band with no window (#308,
+                // option A, the owner's "follow recommendations", 2026-12-10). It takes a yard of
+                // the whole gap, as a back a little way off does. A corner that only meets the
+                // other still adjoins it.
+                let blind = gaps.iter().filter(|&&x| x <= 0.05).count() >= 4;
+                (blind || (g > 0.05 && g < BACK_GAP)).then_some((j, if blind { 0.0 } else { g }))
             })
             .min_by(|x, y| x.1.total_cmp(&y.1));
         if let Some((j, g)) = gap {
@@ -443,20 +450,32 @@ pub fn houses(
             continue;
         };
         let depth = d.plan.depth - shrink[k];
-        let mut plan = rooms::plan(
-            &rooms::programme(d.people, d.means),
-            d.s1 - d.s0,
-            depth.min(plan_depth(ty)),
-        );
-        let shrunk = if plan.storeys.len() > 1 && depth < stair {
-            false
-        } else {
+        // Its rooms on the shallower depth; where they no longer fit three storeys, without its
+        // study, then without its dining room as well (#308's option A: "the house loses 3 m of
+        // depth, so some ... lose a room"). Kept whole, a house of three storeys in a block's
+        // inner corner kept its blind back, and its neighbour's yard left a party wall bare.
+        let fits = |programme: &[rooms::Room]| {
+            let mut plan = rooms::plan(programme, d.s1 - d.s0, depth.min(plan_depth(ty)));
+            if plan.storeys.len() > 1 && depth < stair {
+                return None;
+            }
             if plan.storeys.len() > 1 {
                 plan.deepen(stair.min(depth));
             }
-            plan.storeys.len() <= 3 && plan.depth <= depth + 1e-6
+            (plan.storeys.len() <= 3 && plan.depth <= depth + 1e-6).then_some(plan)
         };
-        if shrunk {
+        let whole = rooms::programme(d.people, d.means);
+        let fewer = |drop: &[rooms::RoomKind]| -> Vec<rooms::Room> {
+            whole
+                .iter()
+                .filter(|r| !drop.contains(&r.kind))
+                .copied()
+                .collect()
+        };
+        let found = fits(&whole)
+            .or_else(|| fits(&fewer(&[rooms::RoomKind::Study])))
+            .or_else(|| fits(&fewer(&[rooms::RoomKind::Study, rooms::RoomKind::Dining])));
+        if let Some(plan) = found {
             d.plan = plan;
             prints[k] = footprint_of(lot, d);
             continue;

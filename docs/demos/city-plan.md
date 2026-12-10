@@ -2911,6 +2911,11 @@ stands, laid once.
   (`windows::SLIT`). The five left touch party walls alone (a study wedged between two
   neighbours, and two houses in an inner corner whose backs are blind): no window can light
   them, so the rooms' plan has to keep rooms for living off a blind back.
+  **Since 2026-12-10 (option A, `houses`):** a back against another house along most of its
+  length keeps a yard of 3 m behind it (1.5 m each where two backs meet), the house dropping its
+  study, then its dining room, where its rooms would not fit three storeys otherwise. All five
+  rooms are lit; at 800 m the house with the study, 3 m shallower, steps its ridge from its row
+  neighbour's. The 400 to 700 m villages are unchanged (the same digests).
 
 Every lot now has its house: 10, 10, 65, 102, 116 and 81 houses from 400 to 900 m (the 600 m
 village had 60).

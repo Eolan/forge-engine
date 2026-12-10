@@ -1267,12 +1267,17 @@ mod tests {
         // walking level, 0.30 m, and the furnishing kept clear the openings with `sill < 0.3`:
         // no door (`Opening::to_the_floor`); and a walker's way to an outside door now counts
         // as its way to a room does (`walk::furnished`).
-        let since: [(f64, Kind, usize); 6] = [
+        // A blind back takes a yard (2026-12-10, #308's option A, `houses`): a house whose back
+        // stands against another along most of its length keeps 3 m free behind it, dropping its
+        // study, then its dining room, where its rooms would not fit three storeys otherwise. The
+        // five unlit rooms of 800 and 900 m lit; at 800 m the house with the study, 3 m shallower,
+        // steps its ridge from its row neighbour's, which has no room to give up for the same
+        // depth: a roof line for a room with a window.
+        let since: [(f64, Kind, usize); 5] = [
             (700.0, Kind::RidgeStep, 1),
-            (800.0, Kind::UnlitRoom, 1),
             (800.0, Kind::Sliver, 1),
             (800.0, Kind::LonePartyWall, 2),
-            (900.0, Kind::UnlitRoom, 4),
+            (800.0, Kind::RidgeStep, 1),
             (900.0, Kind::RidgeStep, 1),
         ];
         let mut over = Vec::new();
