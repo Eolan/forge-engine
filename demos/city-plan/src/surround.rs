@@ -11,6 +11,7 @@ use forge_procgen::noise;
 use glam::{DVec2, Vec3};
 
 use super::{FAR_DRY, FAR_EARTH, FAR_GROUND, FAR_WOOD, GROUND, Tile, WATER, WATER_LEVEL, world};
+use std::collections::HashMap;
 
 /// A tile's side, in the finest cells: sixteen of the coarsest (512 m at the village's 600 m).
 const RING_TILE_CELLS: f64 = 64.0;
@@ -66,6 +67,73 @@ pub(crate) struct EdgePlant {
     pub(crate) crown: f32,
     pub(crate) turn: f32,
     pub(crate) pick: u8,
+}
+
+/// The woods' cover over which the ground takes the canopy's row: their edge's contour.
+const WOOD_EDGE: f64 = 0.5;
+
+/// A vertex of a tile's land: a grid vertex, or where the woods' edge crosses the edge between
+/// two (their indices, the lower first).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Mark {
+    Corner(usize),
+    Cross(usize, usize),
+}
+
+/// A cell crossed by the woods' edge cut along it (marching squares): its pieces, each convex,
+/// anticlockwise as `ring` is, and whether the woods cover it. `ring` holds the cell's grid
+/// vertices anticlockwise, `wood` whether each is in the woods; `centre_wood`, asked only where
+/// the woods hold two opposite corners alone, whether they join across the middle.
+fn cut_cell(
+    ring: [usize; 4],
+    wood: [bool; 4],
+    centre_wood: impl FnOnce() -> bool,
+) -> Vec<(Vec<Mark>, bool)> {
+    // The cell's outline with the crossings on its sides; a corner carries its cover.
+    let mut outline: Vec<(Mark, Option<bool>)> = Vec::with_capacity(8);
+    for e in 0..4 {
+        let (a, b) = (ring[e], ring[(e + 1) % 4]);
+        outline.push((Mark::Corner(a), Some(wood[e])));
+        if wood[e] != wood[(e + 1) % 4] {
+            outline.push((Mark::Cross(a.min(b), a.max(b)), None));
+        }
+    }
+    let len = outline.len();
+    let cuts: Vec<usize> = (0..len).filter(|&i| outline[i].1.is_none()).collect();
+    // From outline[from] to outline[to], both kept, going round.
+    let chain = |from: usize, to: usize| {
+        let mut marks = vec![outline[from].0];
+        let mut i = from;
+        while i != to {
+            i = (i + 1) % len;
+            marks.push(outline[i].0);
+        }
+        marks
+    };
+    if cuts.len() == 2 {
+        let (a, b) = (cuts[0], cuts[1]);
+        let side = |after: usize| outline[(after + 1) % len].1.unwrap_or(false);
+        return vec![(chain(a, b), side(a)), (chain(b, a), side(b))];
+    }
+    // Two opposite corners each side: the corners unlike the middle cut off, the rest one piece.
+    let middle = centre_wood();
+    let mut pieces = Vec::new();
+    let mut rest = Vec::new();
+    for i in 0..len {
+        match outline[i] {
+            (mark, Some(w)) if w != middle => pieces.push((
+                vec![
+                    outline[(i + len - 1) % len].0,
+                    mark,
+                    outline[(i + 1) % len].0,
+                ],
+                w,
+            )),
+            (mark, _) => rest.push(mark),
+        }
+    }
+    pieces.push((rest, middle));
+    pieces
 }
 
 /// `0` at `a`, `1` at `b`, smooth between.
@@ -405,9 +473,11 @@ impl<'a> Surround<'a> {
         );
         let n = (self.tile_side() / cell).round() as usize;
         let at = |i: usize, j: usize| lo + DVec2::new(i as f64, j as f64) * cell;
-        let mut heights: Vec<f64> = (0..(n + 1) * (n + 1))
-            .map(|k| self.height(at(k % (n + 1), k / (n + 1))))
+        let grounds: Vec<(f64, f64)> = (0..(n + 1) * (n + 1))
+            .map(|k| self.ground(at(k % (n + 1), k / (n + 1))))
             .collect();
+        let mut heights: Vec<f64> = grounds.iter().map(|g| g.0).collect();
+        let covers: Vec<f64> = grounds.iter().map(|g| g.1).collect();
         // Along an edge shared with a coarser tile, its vertices between the coarser one's lie on
         // the coarser edge's line: no crack between the two.
         let sides = [(-1, 0), (1, 0), (0, -1), (0, 1)];
@@ -441,6 +511,58 @@ impl<'a> Surround<'a> {
         let centre = world(self.size, centre_plan, 0.0);
         let mut mesh = TriMesh::default();
         let mut vertex = vec![u32::MAX; (n + 1) * (n + 1)];
+        let mut normals: Vec<Option<Vec3>> = vec![None; (n + 1) * (n + 1)];
+        let mut crossings: HashMap<(usize, usize), u32> = HashMap::new();
+        let plan_point = |k: usize| at(k % (n + 1), k / (n + 1));
+        // Where the woods' cover crosses 0.5 along the edge between grid vertices `a < b`.
+        let crossing_t = |a: usize, b: usize| {
+            ((WOOD_EDGE - covers[a]) / (covers[b] - covers[a])).clamp(0.02, 0.98)
+        };
+        let normal_of = |normals: &mut Vec<Option<Vec3>>, k: usize| {
+            *normals[k].get_or_insert_with(|| self.normal(plan_point(k), cell))
+        };
+        // A mark's vertex in the mesh: a grid vertex, or a crossing of the woods' edge on the
+        // edge between two (shared with the cell on its other side).
+        let mut put = |mesh: &mut TriMesh, mark: Mark| -> u32 {
+            match mark {
+                Mark::Corner(k) => {
+                    if vertex[k] == u32::MAX {
+                        vertex[k] = mesh.positions.len() as u32;
+                        let p = world(self.size, plan_point(k), heights[k]) - centre;
+                        mesh.positions.push(p.to_array());
+                        let normal = normal_of(&mut normals, k);
+                        mesh.normals.push(normal.to_array());
+                    }
+                    vertex[k]
+                }
+                Mark::Cross(a, b) => *crossings.entry((a, b)).or_insert_with(|| {
+                    let t = crossing_t(a, b);
+                    let q = plan_point(a).lerp(plan_point(b), t);
+                    let y = heights[a] + (heights[b] - heights[a]) * t;
+                    let p = world(self.size, q, y) - centre;
+                    let normal = normal_of(&mut normals, a)
+                        .lerp(normal_of(&mut normals, b), t as f32)
+                        .normalize();
+                    mesh.positions.push(p.to_array());
+                    mesh.normals.push(normal.to_array());
+                    (mesh.positions.len() - 1) as u32
+                }),
+            }
+        };
+        let mark_point = |mark: Mark| match mark {
+            Mark::Corner(k) => plan_point(k),
+            Mark::Cross(a, b) => plan_point(a).lerp(plan_point(b), crossing_t(a, b)),
+        };
+        // The open land's row at `q`: by the plan its own row, its stochastic tiling and all, so
+        // the plan's ground goes on without a seam; further out the fields' rows without it, which
+        // cost less where the texture is far and small (`FAR_GROUND`).
+        let open = |q: DVec2| {
+            if self.plan_distance(q) < STOCHASTIC_REACH {
+                GROUND
+            } else {
+                self.field(q)
+            }
+        };
         let mut water = TriMesh::default();
         for j in 0..n {
             for i in 0..n {
@@ -462,33 +584,42 @@ impl<'a> Surround<'a> {
                 if high < WATER_LEVEL - 0.05 {
                     continue;
                 }
-                let mut index = |a: usize, b: usize| {
-                    let k = b * (n + 1) + a;
-                    if vertex[k] == u32::MAX {
-                        vertex[k] = mesh.positions.len() as u32;
-                        let p = world(self.size, at(a, b), h(a, b)) - centre;
-                        mesh.positions.push(p.to_array());
-                        mesh.normals.push(self.normal(at(a, b), cell).to_array());
+                // The cell's corners anticlockwise seen from above (the plan's y runs south, the
+                // world's z too): (i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j).
+                let ring =
+                    [(i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j)].map(|(a, b)| b * (n + 1) + a);
+                let wood = ring.map(|k| covers[k] > WOOD_EDGE);
+                if wood.iter().all(|&w| w == wood[0]) {
+                    // One cover over the cell: its two triangles, as they always were.
+                    let land = if wood[0] {
+                        FAR_WOOD
+                    } else {
+                        open((c0 + c1) * 0.5)
+                    };
+                    // Added in the order they always were: (i, j), (i + 1, j), (i + 1, j + 1),
+                    // (i, j + 1).
+                    let [v0, v1, v2, v3] = [ring[0], ring[3], ring[2], ring[1]]
+                        .map(|k| put(&mut mesh, Mark::Corner(k)));
+                    mesh.indices.extend([v0, v3, v1, v1, v3, v2]);
+                    mesh.sections.extend([land, land]);
+                    continue;
+                }
+                // The woods' edge crosses the cell: cut along it (marching squares), so the edge
+                // follows the cover's contour, not the cells' sides. Per cell, the woods and the
+                // fields met in a staircase of squares, read from the hills' distance as saw teeth.
+                for (marks, is_wood) in cut_cell(ring, wood, || {
+                    ring.iter().map(|&k| covers[k]).sum::<f64>() * 0.25 > WOOD_EDGE
+                }) {
+                    let points: Vec<DVec2> = marks.iter().map(|&m| mark_point(m)).collect();
+                    let centroid =
+                        points.iter().fold(DVec2::ZERO, |s, &q| s + q) / points.len() as f64;
+                    let land = if is_wood { FAR_WOOD } else { open(centroid) };
+                    let ids: Vec<u32> = marks.iter().map(|&m| put(&mut mesh, m)).collect();
+                    for k in 1..ids.len() - 1 {
+                        mesh.indices.extend([ids[0], ids[k], ids[k + 1]]);
+                        mesh.sections.push(land);
                     }
-                    vertex[k]
-                };
-                let [v0, v1, v2, v3] = corners.map(|(a, b)| index(a, b));
-                // The woods' canopy where they cover the cell; by the plan the open land's own row,
-                // its stochastic tiling and all, so the plan's ground goes on without a seam;
-                // further out the row without it, which costs less where the texture is far and
-                // small (`FAR_GROUND`).
-                let middle = (c0 + c1) * 0.5;
-                let land = if self.cover(middle) > 0.5 {
-                    FAR_WOOD
-                } else if self.plan_distance(middle) < STOCHASTIC_REACH {
-                    GROUND
-                } else {
-                    self.field(middle)
-                };
-                // The plan's y runs south, the world's z too: (i, j), (i, j + 1), (i + 1, j)
-                // winds anticlockwise seen from above.
-                mesh.indices.extend([v0, v3, v1, v1, v3, v2]);
-                mesh.sections.extend([land, land]);
+                }
             }
         }
         // The water after the land, one mesh: its triangles' sections the water's.
@@ -694,6 +825,77 @@ mod tests {
         for t in [-2.0, -5.0, -9.0] {
             let p = example::river_at(600.0, t);
             assert!(s.height(p) < WATER_LEVEL, "river at {p}");
+        }
+    }
+
+    /// The woods' edge follows the cover's contour through the cells: every vertex of a woods
+    /// triangle stands in the woods or on their edge, every vertex of a field's outside them or on
+    /// it. Per cell, a cell took the woods by its middle alone, and the edge ran along the cells'
+    /// sides (in these tiles, cells of 8 and 16 m).
+    #[test]
+    fn the_woods_edge_follows_the_cover_not_the_cells() {
+        let (_, shore) = site_and_shore();
+        let s = Surround::new(600.0, &shore, &[]);
+        let half = 300.0;
+        let (mut edge_triangles, mut across) = (0, 0);
+        for (x, y) in [(11, 10), (10, 10), (12, 10), (11, 9), (9, 11), (10, 9)] {
+            let Some(tile) = s.tile(x, y) else { continue };
+            let g = &tile.ground;
+            for (tri, &section) in g.indices.chunks(3).zip(&g.sections) {
+                if section == WATER {
+                    continue;
+                }
+                let covers: Vec<f64> = tri
+                    .iter()
+                    .map(|&i| {
+                        let p = tile.centre + Vec3::from(g.positions[i as usize]);
+                        s.cover(DVec2::new(f64::from(p.x) + half, f64::from(p.z) + half))
+                    })
+                    .collect();
+                let on_edge = covers.iter().any(|c| (c - WOOD_EDGE).abs() < 0.02);
+                edge_triangles += usize::from(on_edge);
+                let wrong = if section == FAR_WOOD {
+                    covers.iter().any(|&c| c < WOOD_EDGE - 0.02)
+                } else {
+                    covers.iter().any(|&c| c > WOOD_EDGE + 0.02)
+                };
+                across += usize::from(wrong);
+            }
+        }
+        assert!(
+            edge_triangles > 100,
+            "{edge_triangles} triangles on the woods' edge"
+        );
+        assert_eq!(across, 0, "triangles across the woods' edge");
+    }
+
+    /// A cell cut by the woods' edge: its pieces cover it once, anticlockwise.
+    #[test]
+    fn a_cut_cell_is_covered_once() {
+        let corner = |k: usize| DVec2::new([0.0, 0.0, 1.0, 1.0][k], [0.0, 1.0, 1.0, 0.0][k]);
+        let point = |m: Mark| match m {
+            Mark::Corner(k) => corner(k),
+            Mark::Cross(a, b) => corner(a).lerp(corner(b), 0.5),
+        };
+        for bits in 1..15_u32 {
+            for middle in [false, true] {
+                let wood = [0, 1, 2, 3].map(|k| bits >> k & 1 == 1);
+                let pieces = cut_cell([0, 1, 2, 3], wood, || middle);
+                let mut area = 0.0;
+                for (marks, _) in &pieces {
+                    let q: Vec<DVec2> = marks.iter().map(|&m| point(m)).collect();
+                    for k in 1..q.len() - 1 {
+                        // Anticlockwise as the ring is: (0,0), (0,1), (1,1), (1,0).
+                        let a = (q[k] - q[0]).perp_dot(q[k + 1] - q[0]) * -0.5;
+                        assert!(a > 0.0, "{bits:04b} {middle}: a piece turns the wrong way");
+                        area += a;
+                    }
+                }
+                assert!(
+                    (area - 1.0).abs() < 1e-9,
+                    "{bits:04b} {middle}: area {area}"
+                );
+            }
         }
     }
 

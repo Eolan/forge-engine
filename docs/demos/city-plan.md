@@ -3121,7 +3121,9 @@ plan (`src/surround.rs`, `--no-surround` to compare), out to about 6 km:
   the plan's wood carried 60 to 260 m past its edge where it reaches it, patches on the hills from
   a kilometre out, fields between: parcels of about 220 m in pasture, dry grass or bare earth.
   Where the canopy rises from the plan's edge, 674 trees of the plan's own species stand on it,
-  so it shows the outlines of trees from the plan.
+  so it shows the outlines of trees from the plan. The woods' edge follows the cover's contour
+  through the cells (marching squares), not their sides: per cell it read from the hills'
+  distance as saw teeth.
 
 - **The haze** (step 3): D-101's distance fog from 500 m, thinning with height, bluish white, lit
   by the sun and the sky (`VILLAGE_HAZE`).
@@ -3132,6 +3134,8 @@ far woods read as a soft green mass without trees' silhouettes. Cost on the RTX 
 2000 × 1125, the three steps: 3.0 ms from the air, 0.6 to 1.2 ms in the streets.
 
 ![The air view: without the woods, with them](../../reports/2026-12-09-village-edge/air-woods-before-after.png)
+
+![The far woods' edge, per cell and along the contour](../../reports/2026-12-10-woods-edge/air-before-after.png)
 
 ## Next (#245–#247)
 

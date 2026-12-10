@@ -14108,6 +14108,16 @@ and midnight it takes the evening's and the moon's light. With it D-101's distan
   cleanly: the laptop's GPU ran under a software power cap that night (every run 38 to 46 ms where
   the day's were 27 to 30); in those runs the 1,451 took about 0.4 ms of geometry and 0.35 ms of
   impostors more from the air, hence 130 m. The pop check: 0 pops.
+- **The woods' edge along their contour** (2026-12-10): a cell took the woods by the cover at its
+  middle, so woods and fields met along the cells' sides, a staircase of 8 to 32 m squares that
+  read from the hills' distance as saw teeth. A cell the edge crosses is now cut along it
+  (marching squares on the cover at its corners; a crossing is shared with the next cell, its
+  height on the cell's side, so no crack opens), each piece in its own row: 541,000 triangles
+  (+20,000, 3.8 %), made in 0.20 s (the ground taken once a vertex, height and cover together).
+  Level glides at 25 and 40 m from the plan towards its west and north edges, `pop-steps` over
+  them: no pop where the surroundings show, before or after (the near trees sweeping past score as
+  before). `reports/2026-12-10-woods-edge/`. The fields' parcels still meet along the cells' sides,
+  at a lower contrast.
 
 ## D-114 — The woods' light: each crown a volume of leaves for the probes, the bounce and the far shadows 🟡 (proposed 2026-12-10, #381; D-013, D-075, D-093; research/crowns-as-volumes.md)
 
