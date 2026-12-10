@@ -14118,6 +14118,16 @@ and midnight it takes the evening's and the moon's light. With it D-101's distan
   them: no pop where the surroundings show, before or after (the near trees sweeping past score as
   before). `reports/2026-12-10-woods-edge/`. The fields' parcels still meet along the cells' sides,
   at a lower contrast.
+- **Dark dashes in the far woods** (2026-12-10): the far woods held dark dashes, the same at noon
+  and at 18:00, gone with `--no-shadows` and with `--no-lod`. The tiles are traced whole (each
+  under the rays' 250,000 triangles) but drawn far away by coarser levels, a metre or two under
+  the canopy the rays meet; not named as ground, their sun rays started by the lamps' rule, at most
+  15 cm off, inside it (#367's kind). The tiles are now ground to the rays (`set_ray_terrain`),
+  and a ground traced whole starts as a terrain does, by twice its drawn level's own error
+  (`raytrace::terrain_shadow_start`, for the planet's streamed tiles too, whose cuts of 4,000
+  triangles have an error and keep their start). Near the plan their sun rays start 15 cm off
+  where they started 2 cm: the edges of the trees' shadows on the grass by the plan's edge move a
+  little (0.5 % of the seam view's pixels).
 
 ## D-114 — The woods' light: each crown a volume of leaves for the probes, the bounce and the far shadows 🟡 (proposed 2026-12-10, #381; D-013, D-075, D-093; research/crowns-as-volumes.md)
 

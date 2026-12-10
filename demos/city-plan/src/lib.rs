@@ -8481,9 +8481,14 @@ impl Scenario for PlanScenario {
         // its id; drawn with the plan's ground rows. The probes' rays meet the tiles within a
         // kilometre of the plan alone: past it they found the sky before, and shading their hits
         // there cost the probes 0.9 ms from the air.
+        // They are ground to the rays: the sun's start clear of their far levels, drawn as much
+        // as a metre or two under the tiles the rays meet (`set_ray_terrain`); else the far
+        // woods' canopy shadowed itself in dark dashes.
         let half = self.size * 0.5;
+        let mut ground_tiles = Vec::with_capacity(self.surround.len());
         for (k, tile) in self.surround.iter().enumerate() {
             let id = builder.add_mesh(&cooked.next().expect("a surrounding tile cooked").0);
+            ground_tiles.push(id);
             builder.add_instance_with_material(id, Mat4::from_translation(tile.centre), ground_row);
             let on_plan = DVec2::new(
                 f64::from(tile.centre.x) + half,
@@ -8504,6 +8509,7 @@ impl Scenario for PlanScenario {
                 );
             }
         }
+        builder.set_ray_terrain(&ground_tiles);
         debug_assert!(cooked.next().is_none(), "every cooked mesh added");
         if !tram_movers.is_empty() {
             builder.reserve_movers(&tram_movers);

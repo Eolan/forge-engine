@@ -47,6 +47,22 @@ pub const TERRAIN_BUDGET: u32 = 600_000;
 /// coarser level than the cut is drawn, and stood under it.
 pub const TERRAIN_SHADOW_START: f32 = 2.0;
 
+/// How far a ground's shadow rays start off its drawn surfaces, object space: twice its cut's
+/// error ([`TERRAIN_SHADOW_START`]). A ground `named` as such
+/// ([`crate::MeshletSceneBuilder::set_ray_terrain`]) and traced whole, at no error, starts just
+/// over 0, so that the shader still adds twice its drawn levels' own error: far away they stand
+/// under the surface the rays meet. At 0 its rays started by the lamps' rule, at most 15 cm off,
+/// and a village's far woods, drawn a metre or two under their canopy, shadowed themselves in
+/// dark dashes (D-113).
+pub(crate) fn terrain_shadow_start(error: f32, named: bool) -> f32 {
+    let start = TERRAIN_SHADOW_START * error;
+    if start == 0.0 && named {
+        f32::MIN_POSITIVE
+    } else {
+        start
+    }
+}
+
 /// Frames between two full builds of a skinned mesh's structure, refitted in between (#169);
 /// 0: refits only. Measured in `--lab creatures` with the creatures fallen in heaps and the
 /// camera on them, the refitted trees traced as fast as rebuilt ones (`shadow/trace` 0.123 ms
@@ -1153,6 +1169,16 @@ impl SceneRays {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A ground's rays start by twice its cut's error; a ground named as such and traced whole
+    /// starts just over 0 (the shader then adds its drawn levels' error), any other at 0.
+    #[test]
+    fn a_ground_traced_whole_still_starts_clear_of_its_far_levels() {
+        assert_eq!(terrain_shadow_start(0.5, true), 1.0);
+        assert_eq!(terrain_shadow_start(0.5, false), 1.0);
+        assert!(terrain_shadow_start(0.0, true) > 0.0);
+        assert_eq!(terrain_shadow_start(0.0, false), 0.0);
+    }
 
     fn cluster(self_error: f32, parent_error: f32, triangles: u32) -> GpuMeshlet {
         GpuMeshlet {

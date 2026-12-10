@@ -2539,7 +2539,8 @@ impl MeshletSceneBuilder {
     /// Has the rays take `meshes` as ground (#220: a planet's finest tiles, under the kilometre
     /// across that marks ground otherwise): their shadow rays start clear of the cut the rays
     /// see, by twice its error ([`raytrace::TERRAIN_SHADOW_START`]), against acne where the
-    /// drawn ground stands under it.
+    /// drawn ground stands under it; traced whole, clear of their drawn far levels still (D-113:
+    /// a village's surroundings in tiles).
     pub fn set_ray_terrain(&mut self, meshes: &[MeshId]) {
         self.ray_terrain.extend(meshes.iter().map(|m| m.0));
     }
@@ -3067,7 +3068,8 @@ impl MeshletSceneBuilder {
                         None => raytrace::mesh_cut(meshlets, &self.store, budget, uvs)?,
                     };
                     if terrain {
-                        cut.shadow_start = raytrace::TERRAIN_SHADOW_START * cut.error;
+                        let named = self.ray_terrain.contains(&(m as u32));
+                        cut.shadow_start = raytrace::terrain_shadow_start(cut.error, named);
                     } else if self.ray_cut_start.contains(&(m as u32)) {
                         // By the cut, as the lamps' (`shadow_bias` in meshlet.slang).
                         cut.shadow_start = -1.0;

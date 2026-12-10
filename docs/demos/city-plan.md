@@ -3137,6 +3137,11 @@ far woods read as a soft green mass without trees' silhouettes. Cost on the RTX 
 
 ![The far woods' edge, per cell and along the contour](../../reports/2026-12-10-woods-edge/air-before-after.png)
 
+The tiles are ground to the rays: drawn far away a metre or two under the canopy the rays meet,
+their sun rays start clear of it, where they shadowed themselves in dark dashes.
+
+![The far woods' dashes, drawn at full detail, and now](../../reports/2026-12-10-woods-edge/far-woods-shadows-before-after.png)
+
 ## Next (#245–#247)
 
 - Squares at the radial districts' centres; the landmarks' sightlines.

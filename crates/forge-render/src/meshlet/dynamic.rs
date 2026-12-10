@@ -915,7 +915,7 @@ impl SceneEditor {
                     mesh.uvs,
                 )?;
                 if rays.terrain {
-                    cut.shadow_start = raytrace::TERRAIN_SHADOW_START * cut.error;
+                    cut.shadow_start = raytrace::terrain_shadow_start(cut.error, true);
                 }
                 Some(cut)
             }
