@@ -8303,7 +8303,9 @@ impl Scenario for PlanScenario {
                     glam::Quat::from_rotation_y(turn),
                     at,
                 );
-                builder.add_instance_with_material(model, transform, tree_rows[kind]);
+                // Each axis its own scale (#435, as the forest's plants since #380): the crown's
+                // across, the planned height up; all three took the crown's before.
+                builder.add_instance_scaled(model, transform, tree_rows[kind]);
             }
         }
         if !self.lamps.is_empty() {

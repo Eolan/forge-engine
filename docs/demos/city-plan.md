@@ -428,7 +428,7 @@ limes, umbrella pines and holm oaks. The demo grows each species' individuals at
 half and all of its maturity and gives each plant the one nearest its height (a 10 m plane
 was the mature tree shrunk, a ball on a stem), the planted ones with their crowns lifted to 38 %
 of their height (half an umbrella pine's, 15 % an olive's) and their leaves' lumps kept above
-it. The one model is left only to the planters' shrubs (rosemary since the leaf cards, below); the map check's views take 2.2–2.8 ms. Only plans with a forest (the village's maps) get them: the 4 km city's thousands of street and park trees grown took 23–34 ms of GPU in the sandbox's day check where the one model takes 4.4–4.9, so the city keeps its one model until D-013's far tiers
+it. The one model is left only to the planters' shrubs (rosemary since the leaf cards, below); the map check's views take 2.2–2.8 ms. Only plans with a forest (the village's maps) get them: the 4 km city's thousands of street and park trees grown took 23–34 ms of GPU in the sandbox's day check where the one model takes 4.4–4.9, so the city keeps its one model until D-013's far tiers (each axis its own scale since 2026-12-10, #435: its planned height up, its crown across; all three took the crown's before)
 (`reports/2026-10-16/village-street-trees.png`, the walk under a plane's crown). **Three of each
 age** (the owner, the same evening: "trees are too much identical, they need variations"): one
 individual an age made every mature holm oak of the wood's edge the same tree. Each age is now
