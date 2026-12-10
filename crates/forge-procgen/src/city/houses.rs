@@ -619,8 +619,10 @@ fn snap(prints: &mut [Option<Vec<DVec2>>]) {
     }
 }
 
-/// Two houses' walls facing each other within 0.5° to 3°, closer than a metre at both ends of one
-/// without touching (a back square to its front against a side on a lot line a degree off, #308):
+/// Two houses' walls facing each other within 0.5° to 7°, closer than a metre at both ends of one
+/// without touching (a back square to its front against a side on a lot line a degree off, #308;
+/// to 7° since 2026-12-10: at 800 m a narrowed house square to its front met its neighbour's side
+/// on a lot line 6.3° off at the back, 0.97 m from it at the street, a sliver):
 /// that one's ends brought straight out onto the other's line, the wall swung onto it. Each
 /// house of a pair is tried as the one that moves: a side running past the other's back reaches
 /// past its line at one end, while the back lies within the side's.
@@ -643,7 +645,7 @@ fn swing(prints: &mut [Option<Vec<DVec2>>]) {
                 let swung = (0..qn).find_map(|f| {
                     let (b0, b1) = (q[f], q[(f + 1) % qn]);
                     let tb = (b1 - b0).normalize_or_zero();
-                    if !(-0.99996..-0.99863).contains(&ta.dot(tb)) {
+                    if !(-0.99996..-0.99254).contains(&ta.dot(tb)) {
                         return None;
                     }
                     let denom = geom::cross(out, tb);

@@ -1272,11 +1272,10 @@ mod tests {
         // study, then its dining room, where its rooms would not fit three storeys otherwise. The
         // five unlit rooms of 800 and 900 m lit; at 800 m the house with the study, 3 m shallower,
         // steps its ridge from its row neighbour's, which has no room to give up for the same
-        // depth: a roof line for a room with a window.
-        let since: [(f64, Kind, usize); 5] = [
+        // depth: a roof line for a room with a window. The same day `swing` took walls to 7° apart:
+        // 800 m's two houses 0.84 m apart in a V of 6.3° adjoin, their lone party walls with them.
+        let since: [(f64, Kind, usize); 3] = [
             (700.0, Kind::RidgeStep, 1),
-            (800.0, Kind::Sliver, 1),
-            (800.0, Kind::LonePartyWall, 2),
             (800.0, Kind::RidgeStep, 1),
             (900.0, Kind::RidgeStep, 1),
         ];

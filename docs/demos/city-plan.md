@@ -2916,6 +2916,10 @@ stands, laid once.
   study, then its dining room, where its rooms would not fit three storeys otherwise. All five
   rooms are lit; at 800 m the house with the study, 3 m shallower, steps its ridge from its row
   neighbour's. The 400 to 700 m villages are unchanged (the same digests).
+  The same day `swing` took walls to 7° apart (from 3°): at 800 m a narrowed house, square to
+  its front, met its neighbour's side on a lot line 6.3° off at the back and stood 0.97 m from it
+  at the street; it adjoins now, and the sliver and its two lone party walls are gone. What is
+  left over the six sizes: a ridge step at 700, 800 and 900 m.
 
 Every lot now has its house: 10, 10, 65, 102, 116 and 81 houses from 400 to 900 m (the 600 m
 village had 60).
