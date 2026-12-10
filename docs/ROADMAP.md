@@ -259,7 +259,9 @@ decision is waiting (none is 🟡).
   impostors take their scale per axis (`add_instance_scaled`): each stands at its planned height.
 - **The village's surroundings** (D-113, #434): the ground and the water past the plan, the
   woods as a canopy with trees on its slopes by the plan, the fields and the haze, built on
-  2026-12-09 and 10. Left: a cheaper shading of the far ground (3.0 ms from the air).
+  2026-12-09 and 10; the woods' edge along their contour and the tiles ground to the rays (no dark
+  dashes in the far woods) the next morning. Left: a cheaper shading of the far ground (3.0 ms
+  from the air, to time by day), and the fields' parcels still meeting along the cells' sides.
 - **The trunks' feet** (#425): widened, and planted on their ground since 2026-12-08 (a street's
   or a block's at the walking level, the open land's at 0), the flare above the paving, its five
   lobes on the corners of a ten-sided trunk (#433; on seven they made an uneven oval).
@@ -269,7 +271,8 @@ decision is waiting (none is 🟡).
 **The checks:** every push passes the gate, 1 336 tests on this day. The day and night checks are
 off since 2026-10-29, at the owner's word, so the accepted images are behind: the captures' last
 set is from before the driver 621.40 (`tools/verify.sh` asks for `--rebaseline`), a milestone check
-is 451 commits late, and the map check's accepted set is of 2026-10-30. Until they are taken again,
+is 451 commits late, and the map check's accepted set is of 2026-10-30 on the main machine (the
+laptop's, git-ignored too, was taken again on 2026-12-10). Until they are taken again,
 compare a change with a build of `main` from the same day, as this checkpoint did.
 
 ## The living showcase: `asteroids` (the ballad)
