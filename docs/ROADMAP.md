@@ -253,7 +253,8 @@ decision is waiting (none is 🟡).
   (1.3 to 2.5 ms more in the village then).
 - **The wood's exposure** (D-093): done, a quarter of the way.
 - **The wood's light** (#381): diagnosed, not started. The far shadows and the probes meet opaque
-  crowns; the proposal, crowns as volumes of leaves, needs a design and a patent check first.
+  crowns; crowns as volumes of leaves are proposed in D-114 (🟡, 2026-12-10), its patent search
+  begun (research/crowns-as-volumes.md) and to finish before building.
 - **A plant's scale** (#380): since 2026-12-09 the village's plants, their proxies and their
   impostors take their scale per axis (`add_instance_scaled`): each stands at its planned height.
 - **The village's surroundings** (D-113, #434): the ground and the water past the plan, the

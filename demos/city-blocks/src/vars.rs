@@ -779,10 +779,15 @@ impl Gallery {
             }
         }
         if s.changed_since(v.aa, seen) || s.changed_since(v.fsr_velocity_factor, seen) {
-            // How soon Forge's FSR lets go of its history on moving pixels (D-070, #414). AMD's
-            // DLLs keep their default: it is set through `ffxConfigure`, which Forge does not load.
-            if let Some(fsr) = self.fsr.as_mut() {
-                fsr.velocity_factor = s.get(v.fsr_velocity_factor) as f32;
+            // How soon Forge's FSR lets go of its history on moving pixels (D-070, #414), the
+            // frame's and the tank's scene behind its water alike. AMD's DLLs keep their default:
+            // it is set through `ffxConfigure`, which Forge does not load.
+            let factor = s.get(v.fsr_velocity_factor) as f32;
+            for fsr in [self.fsr.as_mut(), self.behind_aa.as_mut()]
+                .into_iter()
+                .flatten()
+            {
+                fsr.velocity_factor = factor;
             }
         }
         if s.changed_since(v.tonemap, seen) {

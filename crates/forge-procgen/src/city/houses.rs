@@ -406,6 +406,9 @@ pub fn houses(
     let mut shrink = vec![0.0f64; lots.len()];
     // The gap to a side straight behind, where the house could adjoin instead.
     let mut reach = vec![0.0f64; lots.len()];
+    // Each house's nearest house behind under the gap: which, how far, and whether its back is
+    // blind against it.
+    let mut behind: Vec<Option<(usize, f64, bool)>> = vec![None; lots.len()];
     for i in 0..lots.len() {
         let (Some(d), Some(_)) = (&drafts[i], &prints[i]) else {
             continue;
@@ -429,20 +432,33 @@ pub fn houses(
                 // the whole gap, as a back a little way off does. A corner that only meets the
                 // other still adjoins it.
                 let blind = gaps.iter().filter(|&&x| x <= 0.05).count() >= 4;
-                (blind || (g > 0.05 && g < BACK_GAP)).then_some((j, if blind { 0.0 } else { g }))
+                (blind || (g > 0.05 && g < BACK_GAP)).then_some((
+                    j,
+                    if blind { 0.0 } else { g },
+                    blind,
+                ))
             })
             .min_by(|x, y| x.1.total_cmp(&y.1));
-        if let Some((j, g)) = gap {
-            // Halved when the other's back faces this one's.
-            let facing = drafts[j].as_ref().is_some_and(|o| {
-                let other_back = DVec2::new(-o.t.y, o.t.x);
-                other_back.dot(back) < -0.9
-            });
-            let want = (BACK_GAP - g) * if facing { 0.5 } else { 1.0 };
-            shrink[i] = shrink[i].max(want);
-            if !facing {
-                reach[i] = g;
-            }
+        behind[i] = gap;
+    }
+    for i in 0..lots.len() {
+        let (Some(d), Some((j, g, blind))) = (&drafts[i], behind[i]) else {
+            continue;
+        };
+        let back = DVec2::new(-d.t.y, d.t.x);
+        // Halved when the other's back faces this one's, and takes its half: a gap facing both
+        // ways does; a blind back only where the other's is blind against it too. Halved alone,
+        // a narrow house's blind back against a wide one's (touching it at fewer of its points)
+        // stood 1.5 m from it, a sliver (a review, 2026-12-10).
+        let facing = drafts[j].as_ref().is_some_and(|o| {
+            let other_back = DVec2::new(-o.t.y, o.t.x);
+            other_back.dot(back) < -0.9
+        });
+        let shared = facing && (!blind || behind[j].is_some_and(|(k, _, b)| k == i && b));
+        let want = (BACK_GAP - g) * if shared { 0.5 } else { 1.0 };
+        shrink[i] = shrink[i].max(want);
+        if !facing {
+            reach[i] = g;
         }
     }
     for (k, (lot, d)) in lots.iter().zip(drafts.iter_mut()).enumerate() {

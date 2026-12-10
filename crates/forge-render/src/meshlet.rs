@@ -2621,7 +2621,9 @@ impl MeshletSceneBuilder {
     /// origin ([`Self::set_origin`]), in `material`.
     pub fn add_instance_with_material(&mut self, mesh: MeshId, model: Mat4, material: MaterialId) {
         let (scale, rotation, translation) = model.to_scale_rotation_translation();
-        if (scale.y / scale.x - 1.0).abs() > 1e-3 || (scale.z / scale.x - 1.0).abs() > 1e-3 {
+        // By magnitude: a mirrored matrix decomposes with one axis negative, and is no stretch.
+        let s = scale.abs();
+        if (s.y / s.x - 1.0).abs() > 1e-3 || (s.z / s.x - 1.0).abs() > 1e-3 {
             self.squashed += 1;
         }
         let position = self.origin.offset(translation);

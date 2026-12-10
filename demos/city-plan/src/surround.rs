@@ -241,7 +241,9 @@ impl<'a> Surround<'a> {
                     height: height * scale,
                     crown: crown * scale,
                     turn: (unit(53) * std::f64::consts::TAU) as f32,
-                    pick: (h >> 56) as u8,
+                    // From bits the choice to plant leaves free (it keeps the hash's top bit
+                    // at 0): from the top byte the crowns' stretch only narrowed them.
+                    pick: (h >> 8) as u8,
                 });
             }
         }
@@ -505,10 +507,22 @@ impl<'a> Surround<'a> {
 
     /// The ground's normal at `p`, from its heights `cell` metres either way.
     fn normal(&self, p: DVec2, cell: f64) -> Vec3 {
-        let dx = self.height(p + DVec2::X * cell) - self.height(p - DVec2::X * cell);
-        let dy = self.height(p + DVec2::Y * cell) - self.height(p - DVec2::Y * cell);
+        // A neighbour on the plan stands at its placeholder 3 m under the plan's ground: the slope
+        // is taken on the other side alone there. Taken across, the cells along the plan's edges
+        // leaned 10° towards it and stood a third darker in a low sun (a review, 2026-12-10).
+        let e = 1e-6;
+        let on_plan = |q: DVec2| q.x > e && q.y > e && q.x < self.size - e && q.y < self.size - e;
+        let slope = |axis: DVec2| {
+            let (ahead, behind) = (p + axis * cell, p - axis * cell);
+            match (on_plan(ahead), on_plan(behind)) {
+                (false, false) => (self.height(ahead) - self.height(behind)) / (2.0 * cell),
+                (true, false) => (self.height(p) - self.height(behind)) / cell,
+                (false, true) => (self.height(ahead) - self.height(p)) / cell,
+                (true, true) => 0.0,
+            }
+        };
         // The plan's x is the world's x and its y the world's z.
-        Vec3::new(-dx as f32, (2.0 * cell) as f32, -dy as f32).normalize()
+        Vec3::new(-slope(DVec2::X) as f32, 1.0, -slope(DVec2::Y) as f32).normalize()
     }
 
     /// Every tile of the surroundings, then the open sea past them: on `threads` threads, in
@@ -641,6 +655,22 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// Along the plan's edges, where the ground is level at its edge, the normals stand straight up:
+    /// a slope taken across the edge leaned them towards the plan's placeholder under its ground.
+    #[test]
+    fn the_normals_at_the_plans_edge_stand_up_on_level_ground() {
+        let (_, shore) = site_and_shore();
+        let s = Surround::new(600.0, &shore, &[]);
+        for x in [100.0, 200.0, 300.0] {
+            let p = DVec2::new(x, 0.0);
+            if shore.wetness(p) > 0.1 {
+                continue;
+            }
+            let n = s.normal(p, 8.0);
+            assert!(n.y > 0.995, "at {p}: {n}");
         }
     }
 
