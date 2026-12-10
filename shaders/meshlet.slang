@@ -7877,16 +7877,18 @@ static const float MIRROR_START = 0.02;
 
 // How far a mirror ray from a drawn surface of `inst` travels before a hit counts (#305): twice
 // the gap the traced cut may leave in front of it (the cut's error, and the drawn cluster's own),
-// at least MIRROR_START and at most REFLECTION_START; a terrain's REFLECTION_START. From
-// REFLECTION_START everywhere, a glossy floor or table indoors reflected what lay past the room's
-// walls (the street, a parked car), its own room's nearer walls skipped.
+// at least MIRROR_START and at most REFLECTION_START; a terrain's REFLECTION_START where its cut
+// has an error (a ground traced whole has no cut standing in front of it: a village's
+// surroundings, whose water would otherwise skip 1.5 m where the plan's beside it skips 2 cm,
+// D-113). From REFLECTION_START everywhere, a glossy floor or table indoors reflected what lay
+// past the room's walls (the street, a parked car), its own room's nearer walls skipped.
 float mirror_start(Frame* f, Instance inst, Meshlet m)
 {
     RtScene* rs = f[0].rt_scene;
     if (rs == nullptr)
         return REFLECTION_START;
     RtMesh mesh = rs[0].meshes[inst.mesh];
-    if (mesh.shadow_start > 0.0)
+    if (mesh.shadow_start > 0.0 && mesh.cut_error > 0.0)
         return REFLECTION_START;
     float gap = 2.0 * (mesh.cut_error + m.self_error) * inst.scale;
     return clamp(gap, MIRROR_START, REFLECTION_START);

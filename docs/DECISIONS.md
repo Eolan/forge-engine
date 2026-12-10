@@ -14127,7 +14127,11 @@ and midnight it takes the evening's and the moon's light. With it D-101's distan
   (`raytrace::terrain_shadow_start`, for the planet's streamed tiles too, whose cuts of 4,000
   triangles have an error and keep their start). Near the plan their sun rays start 15 cm off
   where they started 2 cm: the edges of the trees' shadows on the grass by the plan's edge move a
-  little (0.5 % of the seam view's pixels).
+  little (0.5 % of the seam view's pixels). The tiles' other rays take a terrain's starts too (the
+  bounce's and the probes' from 15 cm, and far away by twice the drawn level's error), but their
+  mirror rays keep the gap rule (`mirror_start`): a terrain's 1.5 m is for a cut with an error,
+  and the surroundings' water would have skipped 1.5 m where the plan's beside it skips 2 cm (a
+  review; 75 pixels of the river view).
 
 ## D-114 — The woods' light: each crown a volume of leaves for the probes, the bounce and the far shadows 🟡 (proposed 2026-12-10, #381; D-013, D-075, D-093; research/crowns-as-volumes.md)
 
