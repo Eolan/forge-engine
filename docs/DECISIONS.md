@@ -14106,3 +14106,52 @@ and midnight it takes the evening's and the moon's light. With it D-101's distan
   cleanly: the laptop's GPU ran under a software power cap that night (every run 38 to 46 ms where
   the day's were 27 to 30); in those runs the 1,451 took about 0.4 ms of geometry and 0.35 ms of
   impostors more from the air, hence 130 m. The pop check: 0 pops.
+
+## D-114 — The woods' light: each crown a volume of leaves for the probes, the bounce and the far shadows 🟡 (proposed 2026-12-10, #381; D-013, D-075, D-093; research/crowns-as-volumes.md)
+
+**The question** (#381, the owner's walk in the village's wood, 2026-10-31, diagnosed the same
+evening, `reports/2026-10-31-forest-light/`): two faults are left after D-093's exposure.
+- **The far shadows:** past 60 m the sun's rays meet each plant's opaque shadow proxy
+  (`grown_shadow_proxy`, made from its lumps): solid dark blobs where the cards cast dappled shade,
+  and steps as the cards take over. Along the owner's approach, against a full-detail flight, 5.9
+  levels of mean error and 220 tiles stepping 6 levels or more; with the cards' shadows everywhere
+  (`--far-shadows 0`) 1.8 and 17.
+- **The leaves too dark:** the probes' rays meet each crown as its proxy (`grown_proxy`, its lumps
+  as solids at three fifths of their radius, `CROWN_PROXY`). Under the canopy they give 0.78 to 0.92
+  of the path tracer's light, 13 % of the leaves' 16-pixel blocks under half of it. Through the real
+  cards (`--leaf-probes`) 1.29 to 1.58 of it, and 4.7 ms more.
+
+**The model.** A crown's leaves as a turbid medium (Monsi and Saeki 1953; ellipsoidal sub-crowns,
+Norman and Welles 1983): along a ray, T = exp(−G u s), G about 0.5 for leaves at random angles, u
+the leaf area per cubic metre (each species' `Look::leaf_area` over its crown's footprint, divided
+by its crown's depth), s the chord. What a crown sends back along a ray is (1 − T) of its leaves'
+light: their albedo, lit by the sun through the crown's own depth and by the sky through its
+openness.
+
+| | How | For | Against |
+|---|---|---|---|
+| **A. Analytic crowns in the rays' structure** (recommended) | Each plant's lumps as spheres (or one ellipsoid a crown) in a BLAS of procedural boxes, instanced with the plant as its proxies are now; the ray queries test them analytically. A shadow ray multiplies each crown's T, in any order; a probe's or the bounce's ray takes a crown as a hit with the chance 1 − T (unbiased over a probe's 128 rays and its hysteresis), lit as leaves. | Exact chords, no geometry, cheap per candidate; the far shadows dappled by density, no blob or step; light through and between crowns; the same density for all three. Replaces both proxies. | Procedural candidates in three ray loops (the sun's, the probes', the bounce's); a crown's clumps only as fine as its lumps; tuning G and u against the path. |
+| **B. A grid of leaf density over the wood** | A 3-D texture of density from the plants (1 m), marched along the rays | Every clump and gap | 600 m × 600 m × 40 m at 1 m is 14 M cells (28 MB at half floats), a march per ray, an edge where the grid ends |
+| **C. The proxies tuned** | Smaller proxies, or stochastic opacity on them | The least work | The blobs stay, softened; the light only shifted |
+
+**Recommendation: A, in three steps,** each measured against what it replaces before the next:
+1. **The far shadows:** the approach's mean error and stepping tiles against a full-detail flight
+   (now 5.9 and 220; the cards' 1.8 and 17 as the target), and `shadow/trace` against the proxies'.
+2. **The probes:** under the canopy against the path tracer, 0.95 to 1.05 as the target (now 0.78
+   to 0.92), and the probes' rays' cost against the proxies'.
+3. **The bounce's rays** (D-088), as the probes'.
+
+**Patents** (research/crowns-as-volumes.md, not legal advice): no live patent found whose first
+claim reads on crowns as Beer-Lambert volumes for these rays; the model is forestry's of 1953 and
+1983, in graphics since 1997. Pixar's deep shadow maps and Microsoft's translucent leaves are
+expired. NVIDIA's alpha-only shadow map (US 11,004,254 B2 and continuations, live) estimates the
+shadows of alpha-tested leaves from a shadow map: A uses none, and should not add one. **The search
+is incomplete:** Google Patents refused requests midway, so the searches by holder and for "leaf area
+density" ran on a general web search only, and the claims of seven Chinese vegetation patents
+(NetEase, Tencent) were not read. They are to be re-run before building.
+
+**For the owner to choose:** A (recommended), B or C; and whether the patent search is re-run first
+(recommended) or alongside step 1.
+
+**Not in this decision:** the picture's own leaves (the cards, the shoots of #379), the tier
+without rays (its heights' crowns, D-108), the impostors' lighting (D-075).
