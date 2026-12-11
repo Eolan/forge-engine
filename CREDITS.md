@@ -280,6 +280,17 @@ files (`docs/research/`) and the decisions (`docs/DECISIONS.md`).
   Effectiveness of Quasirandom Sequences", 2018), still drives the clouds', the dust's and the
   dither's samples. GTAO's own samples use Jorge Jimenez's interleaved gradient noise ("Next
   Generation Post Processing in Call of Duty: Advanced Warfare", SIGGRAPH 2014).
+- **Crowns as volumes of leaves** (D-114, `shaders/crowns.slang`, `forge_geom::flora`). The
+  turbid medium of Masami Monsi and Toshiro Saeki, "Über den Lichtfaktor in den
+  Pflanzengesellschaften und seine Bedeutung für die Stoffproduktion", *Japanese Journal of
+  Botany* 14, 1953 (light through a canopy by Beer-Lambert's law, the leaf area index its
+  optical depth), on the ellipsoidal sub-crowns of John M. Norman and Jon M. Welles, "Radiative
+  Transfer in an Array of Canopies", *Agronomy Journal* 75(3), 1983. A ray takes a crown at
+  random by that transmittance, as stochastic transparency does a surface (Eric Enderton, Erik
+  Sintorn, Peter Shirley, David Luebke, "Stochastic Transparency", I3D 2010). The draws are the
+  PCG hash of Mark Jarzynski and Marc Olano, "Hash Functions for GPU Rendering", *JCGT* 9(3),
+  2020, after M. E. O'Neill's PCG (pcg-random.org, 2014). The prior art and the patents met:
+  `docs/research/crowns-as-volumes.md`.
 - **Diffuse light from probes.** Zander Majercik, Jean-Philippe Guertin, Derek Nowrouzezahrai,
   Morgan McGuire, "Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields",
   *Journal of Computer Graphics Techniques* 8(2), 2019, and Zander Majercik, Adam Marrs, Josef

@@ -24,6 +24,12 @@ pub struct GrownPlant {
     /// What the shadow rays from far points meet in its stead ([`grown_shadow_proxy`]): sections
     /// 0 and 3.
     pub shadow: TriMesh,
+    /// Its wood alone (section 0), which the far shadow rays meet beside its crown's volume of
+    /// leaves (D-114); empty for a shrub, whose stems are not drawn.
+    pub wood: TriMesh,
+    /// Its crown's lumps, each a centre and a radius ([`crown_lumps`]): the spheres of its
+    /// crown's volume of leaves (D-114).
+    pub lumps: Vec<(Vec3, f32)>,
     /// Its crown's shells' mean diameter, metres: where they stand in for the cards, a lump
     /// should be a few pixels across (the ladder's crossing, D-075).
     pub lump: f32,
@@ -68,7 +74,9 @@ pub fn grow_plant_with(s: &Species, conditions: &Conditions, leaves: Leaves) -> 
         proxy: grown_proxy(&graph, shrub, broad, lift),
         shells: grown_shells(&graph, shrub, broad, lift),
         shadow: grown_shadow_proxy(&graph, shrub, broad, lift),
+        wood: grown_wood(&graph, shrub),
         lump: lump.max(0.05),
+        lumps,
         height: graph.height().max(0.1),
         crown: graph.crown_width().max(0.1),
     }
@@ -115,6 +123,108 @@ pub fn grown_proxy(g: &TreeGraph, shrub: bool, broad: bool, lift: f32) -> TriMes
 /// opaque), whose shadow stands for the cards' without a candidate to test.
 pub fn grown_shadow_proxy(g: &TreeGraph, shrub: bool, broad: bool, lift: f32) -> TriMesh {
     proxy_of(g, shrub, broad, lift, CROWN_SHADOW)
+}
+
+/// [`grown_mesh`]'s plant's wood alone (D-114): what the far shadow rays meet of it beside its
+/// crown's volume of leaves. Empty for a shrub.
+pub fn grown_wood(g: &TreeGraph, shrub: bool) -> TriMesh {
+    let mut mesh = TriMesh::default();
+    if !shrub {
+        wood(&mut mesh, g, WOOD_RADIUS);
+    }
+    mesh.uvs.resize(mesh.positions.len(), [0.0, 0.0]);
+    mesh
+}
+
+/// A crown's lumps gathered into at most `most` spheres, for its volume of leaves (D-114): a
+/// sphere for about every dozen lumps, each round the lumps nearest it (k-means from the lumps
+/// farthest apart, weighted by their volumes; the same lumps give the same spheres), its radius
+/// its lumps' spread about it and their mean radius. A crown has a hundred lumps and more, which
+/// overlap: as spheres of their own, a ray through a wood met hundreds of them, each a candidate
+/// for its loop (the sun's shadow pass 1.6 → 5.6 ms on the approach to the village's wood). A far
+/// shadow shows no lump.
+pub fn crown_spheres(lumps: &[(Vec3, f32)], most: usize) -> Vec<(Vec3, f32)> {
+    if lumps.is_empty() || most == 0 {
+        return Vec::new();
+    }
+    let count = lumps.len().div_ceil(12).clamp(1, most);
+    // The first centre the first lump's, each next the lump farthest from those chosen.
+    let mut centres = vec![lumps[0].0];
+    while centres.len() < count {
+        let far = lumps
+            .iter()
+            .map(|l| {
+                centres
+                    .iter()
+                    .map(|c| c.distance_squared(l.0))
+                    .fold(f32::MAX, f32::min)
+            })
+            .enumerate()
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map_or(0, |(i, _)| i);
+        centres.push(lumps[far].0);
+    }
+    let nearest = |centres: &[Vec3], p: Vec3| {
+        centres
+            .iter()
+            .map(|c| c.distance_squared(p))
+            .enumerate()
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map_or(0, |(i, _)| i)
+    };
+    for _ in 0..8 {
+        let mut sums = vec![(Vec3::ZERO, 0.0_f32); centres.len()];
+        for &(p, r) in lumps {
+            let weight = r * r * r;
+            let k = nearest(&centres, p);
+            sums[k].0 += p * weight;
+            sums[k].1 += weight;
+        }
+        for (centre, (sum, weight)) in centres.iter_mut().zip(sums) {
+            if weight > 0.0 {
+                *centre = sum / weight;
+            }
+        }
+    }
+    // Each sphere's lumps: their spread about its centre, and their mean radius.
+    let mut spread = vec![(0.0_f32, 0.0_f32, 0_u32); centres.len()];
+    for &(p, r) in lumps {
+        let k = nearest(&centres, p);
+        spread[k].0 += centres[k].distance_squared(p);
+        spread[k].1 += r;
+        spread[k].2 += 1;
+    }
+    centres
+        .into_iter()
+        .zip(spread)
+        .filter(|(_, s)| s.2 > 0)
+        .map(|(centre, (squares, radii, n))| {
+            let n = n as f32;
+            (centre, (squares / n).sqrt() + radii / n)
+        })
+        .collect()
+}
+
+/// The share of a leaf's area that faces a ray, leaves at random angles (the turbid medium's G,
+/// Monsi and Saeki 1953): the optical depth of a canopy of leaf area index L is G L.
+pub const LEAF_FACING: f32 = 0.5;
+
+/// What a metre of chord through a crown's spheres ([`crown_spheres`]) takes, as an optical depth
+/// (D-114): the extinction that gives a plant of leaf area index `leaf_area` (`Look::leaf_area`:
+/// square metres of leaf over each square metre under its crown, of width `crown`) an optical
+/// depth of [`LEAF_FACING`] times that index straight down, on average over its footprint. The
+/// chords of a vertical line through the spheres add up, over the footprint, to the spheres'
+/// volume; where spheres overlap their leaves count twice, as their chords do. 0 without spheres.
+pub fn crown_extinction(spheres: &[(Vec3, f32)], leaf_area: f32, crown: f32) -> f32 {
+    let volume: f32 = spheres
+        .iter()
+        .map(|l| 4.0 / 3.0 * std::f32::consts::PI * l.1.powi(3))
+        .sum();
+    if volume <= 0.0 {
+        return 0.0;
+    }
+    let footprint = std::f32::consts::FRAC_PI_4 * crown * crown;
+    LEAF_FACING * leaf_area.max(0.0) * footprint / volume
 }
 
 /// A crown's far shadow proxy's lump ([`grown_shadow_proxy`]) as a share of the lump's radius:
@@ -974,6 +1084,61 @@ pub fn icosphere() -> Vec<[Vec3; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// D-114: a crown's lumps gather into a few spheres, the same each time, that hold every
+    /// lump's centre between them; and their extinction gives the crown its leaf area's optical
+    /// depth straight down, on average over its footprint.
+    #[test]
+    fn a_crowns_spheres_gather_its_lumps_and_keep_its_leaf_area() {
+        // A flat crown of 100 lumps, 10 m across: a grid of them on two levels.
+        let lumps: Vec<(Vec3, f32)> = (0..100)
+            .map(|k| {
+                let (i, j) = ((k % 10) as f32, (k / 10 % 5) as f32);
+                (
+                    Vec3::new(i - 4.5, 6.0 + (k / 50) as f32, j * 2.0 - 4.0),
+                    0.9,
+                )
+            })
+            .collect();
+        let spheres = crown_spheres(&lumps, 8);
+        assert_eq!(spheres.len(), 8);
+        assert_eq!(spheres, crown_spheres(&lumps, 8));
+        assert_eq!(crown_spheres(&lumps[..5], 8).len(), 1);
+        assert!(crown_spheres(&[], 8).is_empty());
+        for &(p, _) in &lumps {
+            assert!(
+                spheres.iter().any(|s| s.0.distance(p) <= s.1),
+                "a lump at {p} in no sphere"
+            );
+        }
+        // The mean, over the crown's footprint, of a vertical line's chords through the spheres,
+        // times the extinction: the optical depth of the leaf area index (3) at G = 0.5.
+        let crown = 10.0;
+        let extinction = crown_extinction(&spheres, 3.0, crown);
+        let (mut depth, mut inside) = (0.0_f64, 0_u32);
+        let n = 200;
+        for a in 0..n {
+            for b in 0..n {
+                let (x, z) = (
+                    (a as f32 + 0.5) / n as f32 * 20.0 - 10.0,
+                    (b as f32 + 0.5) / n as f32 * 20.0 - 10.0,
+                );
+                let chords: f32 = spheres
+                    .iter()
+                    .map(|s| {
+                        let d2 = (s.0.x - x).powi(2) + (s.0.z - z).powi(2);
+                        2.0 * (s.1 * s.1 - d2).max(0.0).sqrt()
+                    })
+                    .sum();
+                depth += f64::from(chords * extinction);
+                inside += u32::from(x * x + z * z <= crown * crown * 0.25);
+            }
+        }
+        // Over the footprint's area (a disc 10 m across), whatever the spheres overhang.
+        let mean = depth / f64::from(inside);
+        assert!((mean - 1.5).abs() < 0.03, "mean optical depth {mean}");
+        assert_eq!(crown_extinction(&[], 3.0, crown), 0.0);
+    }
 
     /// The forest's grown plants keep to their budgets: a tree 40 000 triangles at most, a
     /// shrub 1 500 (the full graphs' run to 250 000), each proxy fewer than its plant.

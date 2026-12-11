@@ -16,6 +16,7 @@ const IMPOSTOR_BAKE: &[&str] = &[
     "crates/forge-render/src/meshlet.rs",
     "crates/forge-render/src/textures.rs",
     "shaders/bindless.slang",
+    "shaders/crowns.slang",
     "shaders/impostor.slang",
     "shaders/impostor_compress.slang",
     "shaders/impostor_layout.slang",

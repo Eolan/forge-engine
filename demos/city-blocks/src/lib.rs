@@ -682,6 +682,10 @@ pub struct Args {
     /// default, 0 never).
     #[arg(long)]
     pub far_shadows: Option<f32>,
+    /// With the far shadows: each plant's crown as an opaque proxy for their rays (D-075 step 3),
+    /// not as a volume of leaves (D-114), to compare.
+    #[arg(long)]
+    pub crown_proxies: bool,
     /// Grass near the camera (#300, D-075): blades drawn into the visibility buffer within this
     /// many metres (the flag alone: 50) where the scenario has a grass map (the city plan's
     /// gardens and parks).

@@ -3051,6 +3051,26 @@ normal map, averaged flat by its mips at that distance (1.71 → 1.59 ms; 29 pix
 change). Tried without gain: the probes' rays meeting the tiles to 400 m, or not at all (the probe
 passes' time moves by 0.3 ms from run to run, more than either changed it).
 
+## The crowns as volumes of leaves for the far shadows (D-114 step 1, #381, 2026-12-11)
+
+Past 60 m the sun's shadow rays met each plant's opaque shadow proxy; they now meet its wood and
+its crown as 8 spheres of leaves at most, in a top-level structure of the crowns' own traced
+after the scene's, each sphere taken at random by the ray's chord through it. RTX 5060 Laptop,
+2000 × 1125, DLAA, 18:00, the proxies (`--crown-proxies`) against the volumes, three alternating
+runs each, medians (ms):
+
+| | The wood from above (every pixel past 60 m) | From the air | The main street | The green |
+|---|---|---|---|---|
+| The frame | 27.01 → 27.75 | 29.82 → 29.97 | 32.24 → 32.51 | 29.36 → 29.40 |
+| `shadow/trace` | 1.27 → 1.72 | 1.14 → 1.59 | 2.07 → 2.13 | 1.25 → 1.32 |
+
+The cards' shadows everywhere (`--far-shadows 0`) cost 1.98 ms of `shadow/trace` on the wood.
+What was tried on the way: every lump its own sphere (9,784 spheres in place of 461),
+`shadow/trace` 5.6 ms on the approach; from 2 to 8 spheres a crown, the same cost; the crowns in
+the scene's own structure, the same frame; the impostors' sun rays through the crowns too,
+`impostors/draw` 1.74 → 2.61 ms from the air for no pop less, so they keep the opaque stand-ins.
+The rays hold 90,000 triangles more (the plants' wood alone, 2,154,457 → 2,244,342).
+
 ## Small meshes' pages shared (#387, 2026-11-01)
 
 The scene builder packs every mesh whose pages hold at most 64 KiB together (up to eight pages)

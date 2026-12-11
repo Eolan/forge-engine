@@ -252,11 +252,13 @@ decision is waiting (none is 🟡).
   accepted; before it is the default it needs its far steps made from the shoots, and its cost cut
   (1.3 to 2.5 ms more in the village then).
 - **The wood's exposure** (D-093): done, a quarter of the way.
-- **The wood's light** (#381): diagnosed, not started. The far shadows and the probes meet opaque
-  crowns; crowns as volumes of leaves are proposed in D-114 (🟡). Its patent search was finished on
-  2026-12-11 (research/crowns-as-volumes.md): one live claim near it (Electronic Arts' US
-  10,762,695), stepped round by taking a crown as a hit at random in place of accumulating its
-  transmittance; the owner's go on that is asked. The jelly's tinted shadow met the same claim: #436.
+- **The wood's light** (#381): D-114 (✅ 2026-12-11), each crown a volume of leaves for the rays,
+  taken as a hit at random by a ray's chord through it (its patent search finished the same day,
+  research/crowns-as-volumes.md; one live claim near it, Electronic Arts' US 10,762,695, stepped
+  round by accumulating nothing through a crown; the jelly's tinted shadow met the same claim:
+  #436). Step 1 built: the far shadow rays, the canopy's shadows 42 % nearer the leaf cards' on
+  the approach, 0.04 to 0.7 ms. Next: step 2, the probes' rays (the leaves under the canopy at
+  0.78 to 0.92 of a path's light), then the bounce's.
 - **A plant's scale** (#380): since 2026-12-09 the village's plants, their proxies and their
   impostors take their scale per axis (`add_instance_scaled`): each stands at its planned height.
 - **The village's surroundings** (D-113, #434): the ground and the water past the plan, the

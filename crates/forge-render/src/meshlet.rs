@@ -314,10 +314,24 @@ const INSTANCE_NO_FAR_SHADOW_RAYS: u32 = 64;
 const INSTANCE_NO_ROOM_LIGHT: u32 = 2048;
 /// `Instance::flags`: left out of the heights seen from above (#418).
 const INSTANCE_NO_HEIGHTS: u32 = 4096;
+/// `Instance::flags`: a crown's volume (D-114, `INSTANCE_CROWN` in the shader): in the crowns'
+/// structure of rays alone, its top-level record carrying its first sphere in the crowns' table.
+const INSTANCE_CROWN: u32 = 16384;
+/// `Instance::flags`: a mesh in the crowns' structure alone (D-114, `INSTANCE_CROWN_WORLD` in
+/// the shader): a plant's wood, met beside its crown's volume.
+const INSTANCE_CROWN_WORLD: u32 = 32768;
+/// `Instance::flags`: a far-shadow stand-in whose crown is in the scene as a volume too (D-114,
+/// `INSTANCE_CROWN_STANDIN` in the shader): the rays that meet the crowns' volumes leave it out;
+/// the far shadow rings and every other far ray keep it.
+const INSTANCE_CROWN_STANDIN: u32 = 65536;
 /// The worlds of rays (`RAY_*` in the shader: the shadow rays, the probes', the mirrors', the far
 /// shadow rays) an instance of `flags` is met by: the bits its top-level record's mask keeps
 /// (`tlas_instances_main`).
 fn ray_worlds(flags: u32) -> u32 {
+    // In the crowns' structure alone (D-114): in none of the scene's worlds.
+    if flags & (INSTANCE_CROWN | INSTANCE_CROWN_WORLD) != 0 {
+        return 0;
+    }
     [
         (INSTANCE_NO_SHADOW_RAYS, 1),
         (INSTANCE_NO_PROBE_RAYS, 2),
@@ -2005,6 +2019,8 @@ pub struct MeshletSceneBuilder {
     ray_groups: Vec<(Vec<u32>, u32)>,
     /// Meshes the rays take as ground whatever their size ([`MeshletSceneBuilder::set_ray_terrain`]).
     ray_terrain: Vec<u32>,
+    /// The crowns' volumes ([`MeshletSceneBuilder::add_crown_volume`]): each mesh's spheres.
+    crown_volumes: HashMap<u32, Vec<raytrace::CrownSphere>>,
     /// Meshes whose sun rays start by their cut even with cut-out sections ([`MeshletSceneBuilder::set_shadow_start_by_cut`]).
     ray_cut_start: Vec<u32>,
     /// Meshes the rays cut to a budget of their own ([`MeshletSceneBuilder::set_ray_budget`]).
@@ -2536,6 +2552,90 @@ impl MeshletSceneBuilder {
             .push((meshes.iter().map(|m| m.0).collect(), budget));
     }
 
+    /// Adds a crown's volume (D-114): `spheres` of leaves, which the rays of the crowns' world
+    /// meet in place of a tree's leaf cards or an opaque proxy, each sphere taken as a hit at
+    /// random by the chord a ray has through it ([`raytrace::CrownSphere`]). Nothing of it is
+    /// drawn: a mesh without clusters, whose bottom-level structure is the spheres' boxes. Place
+    /// it with [`Self::add_crown_instance`]. A scene built whole only (no edit brings one yet).
+    ///
+    /// # Panics
+    /// With no sphere.
+    pub fn add_crown_volume(&mut self, spheres: &[raytrace::CrownSphere]) -> MeshId {
+        assert!(!spheres.is_empty(), "a crown volume with no sphere");
+        let (low, high) = spheres.iter().fold(
+            (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
+            |(low, high), s| {
+                let c = Vec3::from(s.centre);
+                (low.min(c - s.radius), high.max(c + s.radius))
+            },
+        );
+        let center = (low + high) * 0.5;
+        let radius = spheres
+            .iter()
+            .map(|s| (Vec3::from(s.centre) - center).length() + s.radius)
+            .fold(0.0, f32::max);
+        let id = self.add_mesh(&MeshletMesh {
+            meshlets: Vec::new(),
+            pages: Vec::new(),
+            page_count: 0,
+            root_pages: 0,
+            page_file: None,
+            triangle_count: 0,
+            dag_triangle_count: 0,
+            clusters_per_level: Vec::new(),
+            center: center.to_array(),
+            radius,
+            uvs: false,
+        });
+        self.crown_volumes.insert(id.0, spheres.to_vec());
+        id
+    }
+
+    /// Places a crown's volume ([`Self::add_crown_volume`]) by `model`, each axis's scale kept
+    /// (as [`Self::add_instance_scaled`]): in the crowns' structure of rays alone, which the far
+    /// shadow rays trace after the scene's (D-114); in nothing drawn and in no world of the
+    /// scene's own structure.
+    pub fn add_crown_instance(&mut self, volume: MeshId, model: Mat4) {
+        debug_assert!(
+            self.crown_volumes.contains_key(&volume.0),
+            "no crown volume"
+        );
+        self.add_instance_scaled(volume, model, MaterialTable::DEFAULT);
+        self.last_into_crowns_world(INSTANCE_CROWN);
+    }
+
+    /// Places `mesh` by `model` (as [`Self::add_instance_scaled`]) in the crowns' structure of
+    /// rays alone (D-114): a plant's wood, which the far shadow rays meet beside its crown's
+    /// volume. Nothing of it is drawn, and no other ray meets it.
+    pub fn add_crown_world_instance(&mut self, mesh: MeshId, model: Mat4, material: MaterialId) {
+        self.add_instance_scaled(mesh, model, material);
+        self.last_into_crowns_world(INSTANCE_CROWN_WORLD);
+    }
+
+    /// The instance just added: out of the picture and of every world of the scene's rays, in
+    /// the crowns' structure.
+    fn last_into_crowns_world(&mut self, kind: u32) {
+        let record = self.instances.last_mut().expect("the instance just added");
+        record.flags = (record.flags & !INSTANCE_VISIBILITY)
+            | kind
+            | INSTANCE_NO_RASTER
+            | INSTANCE_NO_SHADOW_RAYS
+            | INSTANCE_NO_FAR_SHADOW_RAYS
+            | INSTANCE_NO_PROBE_RAYS
+            | INSTANCE_NO_MIRROR_RAYS
+            | INSTANCE_NO_ROOM_LIGHT
+            | INSTANCE_NO_HEIGHTS;
+    }
+
+    /// Marks instance `instance` (in the order added), a far-shadow stand-in
+    /// ([`Visibility::FAR_SHADOWS`]: a plant's opaque shadow proxy), as one whose crown is in the
+    /// scene as a volume too (D-114): the far shadow rays that meet the crowns' volumes leave it
+    /// out. The far shadow rings, drawn from it where no ray is traced, and the far rays that do
+    /// not meet the volumes keep it.
+    pub fn set_crown_standin(&mut self, instance: usize) {
+        self.instances[instance].flags |= INSTANCE_CROWN_STANDIN;
+    }
+
     /// Has the rays take `meshes` as ground (#220: a planet's finest tiles, under the kilometre
     /// across that marks ground otherwise): their shadow rays start clear of the cut the rays
     /// see, by twice its error ([`raytrace::TERRAIN_SHADOW_START`]), against acne where the
@@ -3047,6 +3147,10 @@ impl MeshletSceneBuilder {
             forge_core::pack::par_chunks_mut(&mut slots, 1, 4, |m, slot| {
                 let mesh = &self.meshes[m];
                 slot[0] = Some((|| {
+                    // A crown's volume: its spheres, no cluster to cut.
+                    if let Some(spheres) = self.crown_volumes.get(&(m as u32)) {
+                        return Ok(raytrace::Cut::crown(spheres));
+                    }
                     let meshlets = clusters(mesh);
                     let uvs = mesh.uvs != 0;
                     let terrain = mesh.radius > 1000.0 || self.ray_terrain.contains(&(m as u32));
@@ -11451,6 +11555,89 @@ mod tests {
             ..Visibility::NONE
         };
         assert_eq!(ray_worlds(probes.flags()), 2);
+    }
+
+    /// D-114: a crown's volume is a mesh without clusters, sized by its spheres, and its instance
+    /// is in none of the scene's worlds of rays (the crowns' structure is its own), nothing of
+    /// it drawn.
+    #[test]
+    fn a_crown_volume_is_in_the_crowns_world_alone() {
+        let sphere = |x: f32, radius: f32| raytrace::CrownSphere {
+            centre: [x, 5.0, 0.0],
+            radius,
+            extinction: 0.2,
+            core: 0.6 * radius,
+        };
+        let mut builder = MeshletSceneBuilder::new();
+        let volume = builder.add_crown_volume(&[sphere(-2.0, 1.0), sphere(3.0, 2.0)]);
+        let record = builder.meshes[volume.0 as usize];
+        assert_eq!(record.meshlet_count, 0);
+        // The spheres span x from -3 to 5 and y from 3 to 7: centred between, reaching both.
+        assert_eq!(record.center, [1.0, 5.0, 0.0]);
+        assert!((record.radius - 4.0).abs() < 1e-5, "{}", record.radius);
+        builder.add_crown_instance(volume, Mat4::from_scale(Vec3::new(1.0, 2.0, 1.0)));
+        let flags = builder.instances[0].flags;
+        assert_eq!(ray_worlds(flags), 0);
+        assert_ne!(flags & INSTANCE_CROWN, 0);
+        assert_ne!(flags & INSTANCE_NO_RASTER, 0);
+        // A plant's wood beside it: a mesh in the crowns' structure alone, as a mesh (its record
+        // keeps its instance); its shadow proxy stays a far-shadow stand-in, marked.
+        let rock = forge_geom::procedural::asteroid(forge_core::Seed::new(7), 16, 1.0, 0.3);
+        let wood = builder.add_mesh(&MeshletMesh::build(&rock));
+        builder.add_crown_world_instance(wood, Mat4::IDENTITY, MaterialTable::DEFAULT);
+        let flags = builder.instances[1].flags;
+        assert_eq!(ray_worlds(flags), 0);
+        assert_eq!(flags & INSTANCE_CROWN, 0);
+        assert_ne!(flags & INSTANCE_CROWN_WORLD, 0);
+        builder.add_instance(wood, Mat4::IDENTITY);
+        builder.set_instance_visibility(2, Visibility::FAR_SHADOWS);
+        builder.set_crown_standin(2);
+        let flags = builder.instances[2].flags;
+        assert_eq!(ray_worlds(flags), 8);
+        assert_ne!(flags & INSTANCE_CROWN_STANDIN, 0);
+    }
+
+    /// A GPU test (`FORGE_GPU_TESTS=1`, D-114): a scene with a crown's volume builds, under the
+    /// validation layer, a structure of boxes for it beside its meshes', the scene's top-level
+    /// structure and the crowns' own, and the rays' tables hold its spheres.
+    #[test]
+    fn a_crown_volume_builds_its_structure_of_boxes() {
+        let Some(gpu) = forge_gpu::Headless::for_test(forge_gpu::headless::shaders_of(env!(
+            "CARGO_MANIFEST_DIR"
+        ))) else {
+            return;
+        };
+        if !gpu.device.features().ray_query {
+            return;
+        }
+        let rock = forge_geom::procedural::asteroid(forge_core::Seed::new(7), 16, 1.0, 0.3);
+        let mut builder = MeshletSceneBuilder::new();
+        builder.set_ray_traced(true);
+        let mesh = builder.add_mesh(&MeshletMesh::build(&rock));
+        builder.add_instance(mesh, Mat4::IDENTITY);
+        let spheres: Vec<raytrace::CrownSphere> = (0..5)
+            .map(|k| raytrace::CrownSphere {
+                centre: [k as f32, 6.0, 0.0],
+                radius: 1.5,
+                extinction: 0.3,
+                core: 0.9,
+            })
+            .collect();
+        let volume = builder.add_crown_volume(&spheres);
+        builder.add_crown_instance(volume, Mat4::from_translation(Vec3::new(0.0, 0.0, 4.0)));
+        builder.add_crown_instance(volume, Mat4::from_scale(Vec3::new(1.0, 1.5, 0.8)));
+        builder.add_crown_world_instance(mesh, Mat4::IDENTITY, MaterialTable::DEFAULT);
+        builder.add_instance(mesh, Mat4::IDENTITY);
+        builder.set_instance_visibility(4, Visibility::FAR_SHADOWS);
+        builder.set_crown_standin(4);
+        let mut scene = builder.build(&gpu.device).unwrap();
+        let rays = scene.rays().expect("a ray-traced scene");
+        assert_eq!(rays.crown_spheres, 5);
+        scene.build_tlas(&gpu.device, &gpu.shaders).unwrap();
+        assert_ne!(scene.rays().unwrap().tlas_address(), 0);
+        assert_ne!(scene.rays().unwrap().crowns_tlas_address(), 0);
+        // No validation error from the boxes' build or the records over them.
+        gpu.finish().unwrap();
     }
 
     /// A mover given its own material rows keeps them in its record, which its templates copy;

@@ -654,7 +654,7 @@ pub struct PlanScenario {
     scene: String,
     /// Its meshes, cooked or read from the cache on the loading thread ([`Scenario::prepare`]),
     /// in the order the build adds them, each plant's with its height and crown.
-    cooked: Option<Vec<(MeshletMesh, [f32; 3])>>,
+    cooked: Option<CookedPlan>,
     /// The houses' rooms for the probes (D-068, [`probe_regions`]), in the world frame.
     regions: Vec<forge_render::RegionVolume>,
     /// The houses' lamps that are on (D-065, [`home_lamps`]), in the world frame.
@@ -6894,11 +6894,9 @@ impl PlanScenario {
     /// far shadow rays meet ([`forge_geom::flora::grown_shadow_proxy`]). Each is kept
     /// in the derived cache (D-053) under its name (its place in the scene, so a changed tile
     /// replaces its old copy) and a key: its content's digest, its cook's options and the
-    /// cooking code's digest (`cook_code`).
-    fn cook_meshes(
-        &self,
-        species: &[forge_flora::species::Species],
-    ) -> Vec<(MeshletMesh, [f32; 3])> {
+    /// cooking code's digest (`cook_code`). A plant with wood is followed by its wood alone, and
+    /// each plant's crown comes with them as a volume of leaves ([`PlantCrown`], D-114).
+    fn cook_meshes(&self, species: &[forge_flora::species::Species]) -> CookedPlan {
         enum Cook<'a> {
             Mesh(&'a TriMesh, CookOptions, String),
             Plant(u16, u8),
@@ -6955,71 +6953,108 @@ impl PlanScenario {
             size: [f32; 3],
         }
         let code = forge_geom::cache::cook_code();
-        let made: Vec<Made> = par_map(jobs.len(), cores(), None, |i| {
-            let meshes = match &jobs[i] {
-                Cook::Mesh(mesh, options, name) => {
-                    vec![(Cow::Borrowed(*mesh), *options, name.clone(), [0.0; 3])]
-                }
-                &Cook::Plant(sp, k) => {
-                    let s = &species[usize::from(sp)];
-                    let plant = forge_geom::flora::grow_plant_with(
-                        s,
-                        &forge_flora::grow::individual(s, sp, k),
-                        self.leaves,
-                    );
-                    let size = [plant.height, plant.crown, plant.lump];
-                    // The twig-leaf prototype's apart, or each run with the other would cook anew.
-                    let name = match self.leaves {
-                        forge_geom::flora::Leaves::Lumps => format!("plant-{}-{k}", s.id),
-                        forge_geom::flora::Leaves::Shoots => format!("plant-{}-{k}-shoots", s.id),
-                    };
-                    let options = CookOptions::default();
-                    // Its crown kept whole: the far steps stand for its finest look.
-                    let crown = CookOptions {
-                        keep_sections: forge_geom::flora::CROWN_SECTIONS,
-                        ..options
-                    };
-                    // And its crown as the probes' rays see it (#297), right after it, then its
-                    // crown's shells, the next step on its ladder, and its far shadows' proxy
-                    // (D-075, `--tree-ladder`).
-                    vec![
-                        (Cow::Owned(plant.mesh), crown, name.clone(), size),
-                        (
-                            Cow::Owned(plant.proxy),
-                            options,
-                            name.clone() + "-proxy",
-                            size,
-                        ),
-                        (
-                            Cow::Owned(plant.shells),
-                            options,
-                            name.clone() + "-shells",
-                            size,
-                        ),
-                        (Cow::Owned(plant.shadow), options, name + "-shadow", size),
-                    ]
-                }
-            };
-            meshes
-                .into_iter()
-                .map(|(mesh, options, name, size)| {
-                    let key = format!(
-                        "plan mesh {:016x} {options:?} code {code:016x}",
-                        mesh_digest(&mesh)
-                    );
-                    Made {
-                        mesh,
-                        options,
-                        name,
-                        key,
-                        size,
+        let (made, crowns): (Vec<Vec<Made>>, Vec<Option<PlantCrown>>) =
+            par_map(jobs.len(), cores(), None, |i| {
+                let mut crown = None;
+                let meshes = match &jobs[i] {
+                    Cook::Mesh(mesh, options, name) => {
+                        vec![(Cow::Borrowed(*mesh), *options, name.clone(), [0.0; 3])]
                     }
-                })
-                .collect::<Vec<_>>()
-        })
-        .into_iter()
-        .flatten()
-        .collect();
+                    &Cook::Plant(sp, k) => {
+                        let s = &species[usize::from(sp)];
+                        let plant = forge_geom::flora::grow_plant_with(
+                            s,
+                            &forge_flora::grow::individual(s, sp, k),
+                            self.leaves,
+                        );
+                        let size = [plant.height, plant.crown, plant.lump];
+                        // The twig-leaf prototype's apart, or each run with the other would cook anew.
+                        let name = match self.leaves {
+                            forge_geom::flora::Leaves::Lumps => format!("plant-{}-{k}", s.id),
+                            forge_geom::flora::Leaves::Shoots => {
+                                format!("plant-{}-{k}-shoots", s.id)
+                            }
+                        };
+                        let options = CookOptions::default();
+                        // Its crown kept whole: the far steps stand for its finest look.
+                        let kept = CookOptions {
+                            keep_sections: forge_geom::flora::CROWN_SECTIONS,
+                            ..options
+                        };
+                        // Its crown as a volume of leaves for the far shadow rays (D-114): its lumps
+                        // as spheres, of the extinction its species' leaf area gives them.
+                        let spheres = forge_geom::flora::crown_spheres(&plant.lumps, CROWN_SPHERES);
+                        let extinction = CROWN_DENSITY
+                            * forge_geom::flora::crown_extinction(
+                                &spheres,
+                                s.look.leaf_area,
+                                plant.crown,
+                            );
+                        let wood = !plant.wood.indices.is_empty();
+                        crown = Some(PlantCrown {
+                            spheres: spheres
+                                .iter()
+                                .map(|&(centre, radius)| forge_render::raytrace::CrownSphere {
+                                    centre: centre.to_array(),
+                                    radius,
+                                    extinction,
+                                    core: radius * CROWN_CORE,
+                                })
+                                .collect(),
+                            wood,
+                        });
+                        // And its crown as the probes' rays see it (#297), right after it, then its
+                        // crown's shells, the next step on its ladder, its far shadows' proxy
+                        // (D-075, `--tree-ladder`), and its wood alone where it has some (D-114).
+                        let mut meshes = vec![
+                            (Cow::Owned(plant.mesh), kept, name.clone(), size),
+                            (
+                                Cow::Owned(plant.proxy),
+                                options,
+                                name.clone() + "-proxy",
+                                size,
+                            ),
+                            (
+                                Cow::Owned(plant.shells),
+                                options,
+                                name.clone() + "-shells",
+                                size,
+                            ),
+                            (
+                                Cow::Owned(plant.shadow),
+                                options,
+                                name.clone() + "-shadow",
+                                size,
+                            ),
+                        ];
+                        if wood {
+                            meshes.push((Cow::Owned(plant.wood), options, name + "-wood", size));
+                        }
+                        meshes
+                    }
+                };
+                let made = meshes
+                    .into_iter()
+                    .map(|(mesh, options, name, size)| {
+                        let key = format!(
+                            "plan mesh {:016x} {options:?} code {code:016x}",
+                            mesh_digest(&mesh)
+                        );
+                        Made {
+                            mesh,
+                            options,
+                            name,
+                            key,
+                            size,
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                (made, crown)
+            })
+            .into_iter()
+            .unzip();
+        let made: Vec<Made> = made.into_iter().flatten().collect();
+        let crowns: Vec<PlantCrown> = crowns.into_iter().flatten().collect();
         drop(jobs);
         let dir = forge_core::derived::cache_dir(forge_core::derived::CacheKind::Meshes);
         let take = |m: &Made| {
@@ -7072,13 +7107,49 @@ impl PlanScenario {
         for (&i, mesh) in hits.iter().zip(loaded).chain(misses.iter().zip(cooked_now)) {
             taken[i] = Some(mesh);
         }
-        taken
-            .into_iter()
-            .zip(&made)
-            .map(|(mesh, m)| (mesh.expect("every mesh taken"), m.size))
-            .collect()
+        CookedPlan {
+            meshes: taken
+                .into_iter()
+                .zip(&made)
+                .map(|(mesh, m)| (mesh.expect("every mesh taken"), m.size))
+                .collect(),
+            crowns,
+        }
     }
 }
+
+/// A plan's cooked meshes ([`PlanScenario::cook_meshes`]) in the order the build adds them, each
+/// with its sizes (a plant's height, crown and lump), and each plant's crown in the plants' order.
+struct CookedPlan {
+    meshes: Vec<(MeshletMesh, [f32; 3])>,
+    crowns: Vec<PlantCrown>,
+}
+
+/// A plant's crown as a volume of leaves (D-114): its lumps as spheres, and whether its wood
+/// alone follows its meshes (a shrub has none).
+struct PlantCrown {
+    spheres: Vec<forge_render::raytrace::CrownSphere>,
+    wood: bool,
+}
+
+/// The crowns' volumes' extinction over what their species' leaf area gives them
+/// ([`forge_geom::flora::crown_extinction`]): 1, the turbid medium's own. Measured on the
+/// approach to the village's wood against the leaf cards' own shadows (D-114), with the cores
+/// below: at 1.5 and 3 the canopy's and the lawn's shadows both stood further from the cards'.
+const CROWN_DENSITY: f32 = 1.0;
+
+/// A crown's volume's spheres' opaque cores, as a share of their radius: a drawn crown is a
+/// hundred lumps of cards one over another, its middle closed to the sun, which a ball of leaves
+/// at their density, soft to its edge, is not. Measured as [`CROWN_DENSITY`]: at 0.6 the nearest
+/// the cards' shadows on the canopy and on the lawn (none: the lawn's a fifth further; 0.75: the
+/// canopy's half as far again, the opaque proxies' fault).
+const CROWN_CORE: f32 = 0.6;
+
+/// The most spheres a crown's volume gathers its lumps into
+/// ([`forge_geom::flora::crown_spheres`]): from 2 to 8 the far shadows' pass costs the same, and
+/// at 8 the lawn's shadows are nearest the cards'; every lump its own sphere costs three times
+/// as much.
+const CROWN_SPHERES: usize = 8;
 
 /// The order of `sizes`' indices, the largest first.
 fn largest_first(sizes: impl IntoIterator<Item = usize>) -> Vec<usize> {
@@ -8089,7 +8160,32 @@ impl Scenario for PlanScenario {
             Some(cooked) => cooked,
             None => self.cook_meshes(&species),
         };
-        let mut cooked = cooked.into_iter();
+        if !cooked.crowns.is_empty() {
+            let spheres: usize = cooked.crowns.iter().map(|c| c.spheres.len()).sum();
+            let (low, high) = cooked
+                .crowns
+                .iter()
+                .filter_map(|c| c.spheres.first())
+                .fold((f32::MAX, 0.0_f32), |(low, high), s| {
+                    (low.min(s.extinction), high.max(s.extinction))
+                });
+            let radius = cooked
+                .crowns
+                .iter()
+                .flat_map(|c| &c.spheres)
+                .map(|s| s.radius)
+                .sum::<f32>()
+                / spheres.max(1) as f32;
+            tracing::info!(
+                models = cooked.crowns.len(),
+                spheres,
+                mean_radius = format_args!("{radius:.2}"),
+                extinction = format_args!("{low:.3}..{high:.3}"),
+                "the plants' crowns as volumes of leaves (D-114)"
+            );
+        }
+        let mut crowns = cooked.crowns.into_iter();
+        let mut cooked = cooked.meshes.into_iter();
         laps.mark("cooked");
         let mut meshes = 0;
         for tile in &self.tiles {
@@ -8105,6 +8201,13 @@ impl Scenario for PlanScenario {
         // The forest by species (D-063): a few individuals of each grown once (`forge_flora`),
         // their meshes instanced, each plant scaled to its height and crown.
         let flora_first = builder.instance_count() as u32;
+        // The plants' crowns' volumes and their wood for the far shadow rays (D-114), placed last.
+        let mut crowns_world: Vec<(
+            forge_render::MeshId,
+            Option<forge_render::MeshId>,
+            Mat4,
+            forge_core::material::MaterialId,
+        )> = Vec::new();
         if !self.flora.is_empty() {
             // Each species' individuals, grown at a quarter, half and all of its maturity, three
             // of each; a plant takes the age nearest its height, so a young street tree is a
@@ -8126,6 +8229,10 @@ impl Scenario for PlanScenario {
                 id: forge_render::MeshId,
                 proxy: Option<forge_render::MeshId>,
                 shadow: Option<forge_render::MeshId>,
+                /// Its crown as a volume of leaves and its wood alone, which the far shadow rays
+                /// meet in its shadow proxy's stead (D-114).
+                volume: Option<forge_render::MeshId>,
+                wood: Option<forge_render::MeshId>,
                 height: f32,
                 crown: f32,
                 /// Its culling sphere, in its own frame, and its ladder's crossing (0 without).
@@ -8147,6 +8254,10 @@ impl Scenario for PlanScenario {
                         let (shells, [.., lump]) =
                             cooked.next().expect("a plant's crown shells cooked");
                         let (shadow, _) = cooked.next().expect("a plant's shadow proxy cooked");
+                        let leaves = crowns.next().expect("a plant's crown");
+                        let wood = leaves
+                            .wood
+                            .then(|| cooked.next().expect("a plant's wood cooked").0);
                         let proxy = proxies.then(|| builder.add_mesh(&proxy));
                         let id = builder.add_mesh(&mesh);
                         // Each individual has its impostor (`--impostors`, `--impostor-bake`):
@@ -8206,11 +8317,26 @@ impl Scenario for PlanScenario {
                         }
                         // Placed with the ladder whatever the distance, so `--far-shadows 0` keeps
                         // the instances' ids (each tree's tones follow its id) for the A/B.
+                        // What the far shadow rays meet: its crown as a volume of leaves and its
+                        // wood alone (D-114), or its opaque shadow proxy alone (`--crown-proxies`,
+                        // to compare; a plant without lumps).
+                        // Its opaque shadow proxy stays for the far shadow rings and the far rays
+                        // that test no crown.
+                        let volumes = !args.crown_proxies && !leaves.spheres.is_empty();
                         let shadow = args.tree_ladder().map(|_| builder.add_mesh(&shadow));
+                        let (volume, wood) = match args.tree_ladder() {
+                            Some(_) if volumes => (
+                                Some(builder.add_crown_volume(&leaves.spheres)),
+                                wood.as_ref().map(|wood| builder.add_mesh(wood)),
+                            ),
+                            _ => (None, None),
+                        };
                         Grown {
                             id,
                             proxy,
                             shadow,
+                            volume,
+                            wood,
                             height,
                             crown,
                             centre: Vec3::from(mesh.center),
@@ -8311,6 +8437,15 @@ impl Scenario for PlanScenario {
                     builder.add_instance_scaled(shadow, transform, row);
                     let at = builder.instance_count() - 1;
                     builder.set_instance_visibility(at, forge_render::Visibility::FAR_SHADOWS);
+                    // Its crown a volume too: the rays that meet the volumes leave the proxy out.
+                    if model.volume.is_some() {
+                        builder.set_crown_standin(at);
+                    }
+                }
+                // Its crown's volume and its wood after every other instance (each keeps its
+                // id, and the plants their tones with it).
+                if let Some(volume) = model.volume {
+                    crowns_world.push((volume, model.wood, transform, row));
                 }
             }
         }
@@ -8531,6 +8666,15 @@ impl Scenario for PlanScenario {
             }
         }
         builder.set_ray_terrain(&ground_tiles);
+        // The plants' crowns as volumes of leaves and their wood beside them, which the far shadow
+        // rays meet in their opaque proxies' stead (D-114): after every other static instance, so
+        // each keeps its id.
+        for (volume, wood, transform, row) in crowns_world {
+            builder.add_crown_instance(volume, transform);
+            if let Some(wood) = wood {
+                builder.add_crown_world_instance(wood, transform, row);
+            }
+        }
         debug_assert!(cooked.next().is_none(), "every cooked mesh added");
         if !tram_movers.is_empty() {
             builder.reserve_movers(&tram_movers);

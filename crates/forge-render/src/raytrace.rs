@@ -78,6 +78,41 @@ fn rebuild_every() -> u64 {
         .unwrap_or(BLAS_REBUILD_EVERY)
 }
 
+/// A sphere of leaves in a crown's volume (D-114): what the rays meet of a tree's crown in the
+/// crowns' world, in place of its leaf cards or an opaque proxy. A ray that crosses it takes it as
+/// a hit at random, with the chance 1 − exp(−`extinction` × its chord through the sphere), the
+/// chord measured in the plant's own space (so a plant drawn larger keeps its crown's share of
+/// light let through, as it keeps its leaves).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CrownSphere {
+    /// Its centre, in the plant's space.
+    pub centre: [f32; 3],
+    /// Its radius there, metres.
+    pub radius: f32,
+    /// What a metre of chord through it takes, as an optical depth: G u, half the leaf area per
+    /// cubic metre for leaves at random angles (Monsi and Saeki's Beer-Lambert canopy).
+    pub extinction: f32,
+    /// The radius of its opaque core, which every ray that crosses it is stopped by (0: none):
+    /// a drawn crown's lumps have closed cores under their leaf cards, and its shadow a firm
+    /// middle that a ball of leaves alone, soft to its edge, has not.
+    pub core: f32,
+}
+
+impl CrownSphere {
+    /// As the rays' table holds it: eight floats.
+    fn record(self) -> [f32; 8] {
+        let [x, y, z] = self.centre;
+        [x, y, z, self.radius, self.extinction, self.core, 0.0, 0.0]
+    }
+
+    /// The box round it, its least corner then its greatest.
+    fn bounds(self) -> [f32; 6] {
+        let [x, y, z] = self.centre;
+        let r = self.radius;
+        [x - r, y - r, z - r, x + r, y + r, z + r]
+    }
+}
+
 /// A mesh's DAG cut: the positions and triangle list of its clusters.
 pub(crate) struct Cut {
     pub positions: Vec<[f32; 3]>,
@@ -104,9 +139,28 @@ pub(crate) struct Cut {
     /// How many of the first triangles are in no masked section: the structure's opaque
     /// geometry (all of them when nothing is masked).
     pub opaque: u32,
+    /// A crown's volume (D-114, [`crate::MeshletSceneBuilder::add_crown_volume`]): its spheres,
+    /// and no triangle. Its structure is their boxes.
+    pub spheres: Vec<CrownSphere>,
 }
 
 impl Cut {
+    /// A crown volume's cut: its spheres alone.
+    pub fn crown(spheres: &[CrownSphere]) -> Cut {
+        Cut {
+            positions: Vec::new(),
+            indices: Vec::new(),
+            sections: Vec::new(),
+            uvs: Vec::new(),
+            error: 0.0,
+            shadow_start: 0.0,
+            dynamic: false,
+            masked: 0,
+            opaque: 0,
+            spheres: spheres.to_vec(),
+        }
+    }
+
     /// Moves the triangles of the sections in `masked` (a bit each; sections from 32 on are
     /// never split) after the others, keeping each side's order (#307). The structure then
     /// takes the others as an opaque geometry, and only the masked ones' reach a ray's query
@@ -235,6 +289,7 @@ pub(crate) fn mesh_cut_at(
         dynamic: false,
         masked: 0,
         opaque: 0,
+        spheres: Vec::new(),
     };
     for m in clusters {
         let base = at[&m.page] + m.payload as usize;
@@ -363,7 +418,10 @@ struct GpuRtScene {
     meshes: u64,
     /// Two floats a vertex, for the meshes with UVs (#171).
     uvs: u64,
-    pad: u64,
+    /// Eight floats a sphere of the crowns' volumes (D-114, [`CrownSphere`]).
+    crowns: u64,
+    /// The crowns' top-level structure ([`SceneRays::build_tlas`]), 0: none.
+    crowns_tlas: u64,
 }
 
 /// What a dynamic scene's rays reserve room for (#220): its meshes, and their cuts' vertices and
@@ -495,11 +553,20 @@ pub struct SceneRays {
     hit_indices: Arc<Buffer>,
     hit_data: [Arc<Buffer>; 3],
     hit_record: Buffer,
+    /// The crowns' volumes' spheres (D-114), eight floats each, held for `hit_record`, which
+    /// points at them; a dummy one without any.
+    _crowns: Arc<Buffer>,
+    /// How many spheres the crowns' volumes hold.
+    pub crown_spheres: u64,
     /// Bytes of the hit data.
     pub hit_bytes: u64,
     /// Per mesh, its bottom-level structure's address (read by the instance pass).
     blas_addresses: Arc<Buffer>,
     tlas: Option<AccelerationStructure>,
+    /// The crowns' volumes' structure (D-114), with the plants' wood beside them: a structure of
+    /// its own, which the far shadow rays alone trace. In the scene's, their 25,000 boxes in a
+    /// village's wood cost the probes' rays 0.4 ms, which could meet none of them.
+    crowns_tlas: Option<AccelerationStructure>,
     /// In a scene whose static instances change at run time (#323): the static structure, built
     /// once and updated in place over the records the edits rewrite, in place of `tlas`; and the
     /// instance pass that writes its records, and the updates since its last full build.
@@ -566,10 +633,27 @@ impl SceneRays {
             micromap.as_ref()?;
             opacity?.cuts.get(m)?.as_ref()
         };
+        // The crowns' volumes (D-114): a structure of boxes each, in a static scene only (no edit
+        // brings one yet).
+        let crown_boxes: Vec<Vec<[f32; 6]>> = cuts
+            .iter()
+            .filter(|c| !c.spheres.is_empty())
+            .map(|c| c.spheres.iter().map(|s| s.bounds()).collect())
+            .collect();
+        if capacity.is_some() && !crown_boxes.is_empty() {
+            return Err(forge_gpu::GpuError::Unsupported(
+                "crown volumes in a dynamic scene".into(),
+            ));
+        }
+        let crown_sets: Vec<forge_gpu::BlasBoxes<'_>> = crown_boxes
+            .iter()
+            .map(|boxes| forge_gpu::BlasBoxes { boxes })
+            .collect();
+        let crown_blases = device.build_box_blases(&crown_sets, "crown volume BLAS")?;
         let statics: Vec<BlasTriangles<'_>> = cuts
             .iter()
             .enumerate()
-            .filter(|(_, c)| !c.dynamic)
+            .filter(|(_, c)| !c.dynamic && c.spheres.is_empty())
             .map(|(m, c)| BlasTriangles {
                 positions: &c.positions,
                 indices: &c.indices,
@@ -607,9 +691,17 @@ impl SceneRays {
         let mut indices: Vec<u32> = Vec::new();
         let mut sections: Vec<u32> = Vec::new();
         let mut uvs: Vec<[f32; 2]> = Vec::new();
+        let mut crowns: Vec<[f32; 8]> = Vec::new();
         let mut meshes = Vec::with_capacity(cuts.len());
         for (m, c) in cuts.iter().enumerate() {
-            let first_vertex = (positions.len() / 3) as u32;
+            // A crown volume's first vertex is its first sphere in the crowns' table: what its
+            // instances' records carry to the rays (`tlas_instances_main`).
+            let first_vertex = if c.spheres.is_empty() {
+                (positions.len() / 3) as u32
+            } else {
+                crowns.len() as u32
+            };
+            crowns.extend(c.spheres.iter().map(|s| s.record()));
             let first_uv = match (c.uvs.is_empty(), capacity) {
                 (true, _) => NO_UVS,
                 // A dynamic scene's UVs stand where its vertices do: a mesh's range frees both.
@@ -689,6 +781,7 @@ impl SceneRays {
         )?;
         let mut dynamic = Vec::new();
         let mut built = blases.into_iter();
+        let mut crowns_built = crown_blases.into_iter();
         let mut addresses = Vec::with_capacity(cuts.len());
         let mut kept = Vec::new();
         let mut slots = Vec::new();
@@ -708,6 +801,10 @@ impl SceneRays {
                 if capacity.is_some() {
                     slots.push(None);
                 }
+            } else if !c.spheres.is_empty() {
+                let blas = crowns_built.next().expect("a structure per crown volume");
+                addresses.push(blas.address());
+                kept.push(blas);
             } else {
                 let blas = built.next().expect("a static structure per static cut");
                 addresses.push(blas.address());
@@ -750,6 +847,18 @@ impl SceneRays {
                 "ray hit UVs",
             )?,
         ];
+        // At least one sphere: an empty buffer has no address.
+        let crown_spheres = crowns.len() as u64;
+        let crowns_buffer = table(
+            bytemuck::cast_slice(if crowns.is_empty() {
+                &[[0.0_f32; 8]]
+            } else {
+                &crowns
+            }),
+            0,
+            storage,
+            "ray crown spheres",
+        )?;
         let hit_record = device.create_buffer_with_data(
             &[GpuRtScene {
                 positions: positions_buffer.address(),
@@ -757,7 +866,8 @@ impl SceneRays {
                 sections: hit_data[0].address(),
                 meshes: hit_data[1].address(),
                 uvs: hit_data[2].address(),
-                pad: 0,
+                crowns: crowns_buffer.address(),
+                crowns_tlas: 0,
             }],
             storage,
             MemoryCategory::Geometry,
@@ -771,7 +881,10 @@ impl SceneRays {
         Ok(Self {
             hit_bytes: hit_positions.buffer().size()
                 + hit_indices.size()
+                + crowns_buffer.size()
                 + hit_data.iter().map(|b| b.size()).sum::<u64>(),
+            _crowns: Arc::new(crowns_buffer),
+            crown_spheres,
             first_vertices: meshes.iter().map(|m| m.first_vertex).collect(),
             hit_positions,
             hit_data: hit_data.map(Arc::new),
@@ -786,6 +899,7 @@ impl SceneRays {
             skin_frames: AtomicU64::new(0),
             blas_addresses: Arc::new(blas_addresses),
             tlas: None,
+            crowns_tlas: None,
             static_tlas: None,
             static_updates: std::cell::Cell::new(0),
             blas_ms: ms + start.elapsed().as_secs_f64() * 1e3,
@@ -793,6 +907,13 @@ impl SceneRays {
             movers: None,
             materials: 0,
         })
+    }
+
+    /// The crowns' structure's address (D-114), 0 without crowns or before it is built.
+    pub fn crowns_tlas_address(&self) -> u64 {
+        self.crowns_tlas
+            .as_ref()
+            .map_or(0, AccelerationStructure::address)
     }
 
     /// A dynamic scene's tables (#220), for the worker that writes its new meshes' cuts;
@@ -1016,6 +1137,43 @@ impl SceneRays {
         });
         device.destroy_shader_module(module);
         let pipeline = pipeline?;
+        // The crowns' volumes and the wood beside them (D-114): a structure of their own over the
+        // same instances, every other one inactive in it (the pass told by its origin's fourth
+        // cell), as they are inactive in the scene's. Built once: no edit moves a crown.
+        if self.crown_spheres > 0 {
+            let records = device.create_buffer(BufferDesc {
+                size: u64::from(count.max(1)) * 64,
+                usage: vk::BufferUsageFlags::STORAGE_BUFFER
+                    | vk::BufferUsageFlags::ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_KHR,
+                location: MemoryLocation::GpuOnly,
+                category: MemoryCategory::Transfer,
+                name: "crowns TLAS instance records",
+            })?;
+            let push = TlasPush {
+                instances: instances.address(),
+                blas: self.blas_addresses.address(),
+                records: records.address(),
+                rt_meshes: self.hit_data[1].address(),
+                materials: self.materials,
+                count,
+                first: 0,
+                origin_cell: origin.cell.extend(1).to_array(),
+                origin_local: origin.local.extend(0.0).to_array(),
+            };
+            device.execute_compute_once(|commands| {
+                commands.bind_pipeline(&pipeline);
+                commands.push_constants(&pipeline, &push);
+                commands.dispatch(count.div_ceil(64), 1, 1);
+            })?;
+            let tlas = device.build_tlas(records.address(), count, "crowns TLAS")?;
+            // Its address into the hit record, where the rays read it (`RtScene::crowns_tlas`).
+            device.write_buffer_staged(
+                &self.hit_record,
+                std::mem::offset_of!(GpuRtScene, crowns_tlas) as u64,
+                bytemuck::bytes_of(&tlas.address()),
+            )?;
+            self.crowns_tlas = Some(tlas);
+        }
         if updatable {
             // Static instances that change at run time (#323): the structure keeps its records
             // and its instance pass, and frames with edits update it in place.

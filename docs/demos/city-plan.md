@@ -534,9 +534,14 @@ From the air the far woods stand whole where the cluster LOD had thinned some sp
 bare twigs, and the frame is 0.35 ms shorter (4.69 → 4.34 ms); on the ground, where more trees are
 crossing, it is about the same (`docs/PROFILE.md`). A still camera's frames 10 apart differ on
 0.06–0.07 % of their pixels, 0.08 % without. The rays keep meeting the cards, except the shadow
-rays from points 60 m off and more (`--far-shadows M`, 0 never; D-075 step 3): those meet each
+rays from points 60 m off and more (`--far-shadows M`, 0 never; D-075 step 3): those met each
 plant's opaque shadow proxy (each lump at 0.8 of its radius), which halves `shadow/trace` from the
-air (0.22 → 0.11 ms) and leaves the far shadows' shapes as they were. Capture:
+air (0.22 → 0.11 ms) and leaves the far shadows' shapes as they were. Since 2026-12-11 (D-114
+step 1) they meet the plant's wood and its crown as a volume of leaves, 8 spheres at most, each
+taken at random by the ray's chord through it: the canopy's shadows are 42 % nearer the cards' on
+the approach to the wood, for 0.04 to 0.7 ms (`--crown-proxies` for the proxies;
+`reports/2026-12-11-crown-volumes/`). The proxies stay for the far shadow rings and the impostors.
+Capture:
 `reports/2026-10-19/village-tree-ladder.png` (left: the far woods with cards, with the ladder,
 the shells in blue; right: the meadow's trees gliding, cards above, the ladder below).
 

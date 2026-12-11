@@ -65,6 +65,14 @@ pub struct BlasTriangles<'a> {
     pub opacity: Option<BlasOpacity<'a>>,
 }
 
+/// A bottom-level structure's boxes (D-114): axis-aligned, each a procedural primitive a ray's
+/// query loop meets as a candidate and tests itself (a sphere inside it, say).
+#[derive(Clone, Copy, Debug)]
+pub struct BlasBoxes<'a> {
+    /// Each box's least corner, then its greatest, in the structure's space.
+    pub boxes: &'a [[f32; 6]],
+}
+
 /// A bottom-level structure's not-opaque triangles' opacity micromap ([`BlasTriangles::opacity`]).
 #[derive(Clone, Copy, Debug)]
 pub struct BlasOpacity<'a> {
@@ -460,6 +468,54 @@ impl Device {
         }
         self.run_builds(&builds)?;
         drop((position_buffer, index_buffer, map_buffer));
+        Ok(builds.into_iter().map(|b| b.structure).collect())
+    }
+
+    /// Builds a bottom-level structure over each of `sets`' boxes (D-114), in one submission;
+    /// waits for it. A ray query meets each box as a procedural candidate
+    /// (`CANDIDATE_PROCEDURAL_PRIMITIVE`), its primitive index the box's place in its set.
+    pub fn build_box_blases(
+        self: &Arc<Self>,
+        sets: &[BlasBoxes<'_>],
+        name: &str,
+    ) -> Result<Vec<AccelerationStructure>> {
+        if sets.is_empty() {
+            return Ok(Vec::new());
+        }
+        let input = vk::BufferUsageFlags::ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_KHR;
+        // Every set's boxes in one buffer (as `build_blases`' positions): `VkAabbPositionsKHR`
+        // is six floats, the least corner then the greatest.
+        let boxes: Vec<[f32; 6]> = sets.iter().flat_map(|s| s.boxes.iter().copied()).collect();
+        if boxes.is_empty() {
+            return Err(GpuError::Unsupported(
+                "a bottom-level structure of boxes with no box".into(),
+            ));
+        }
+        let buffer = self.create_buffer_with_data(&boxes, input, MemoryCategory::Transfer, name)?;
+        let mut builds = Vec::with_capacity(sets.len());
+        let mut first = 0_u64;
+        for set in sets {
+            let aabbs = vk::AccelerationStructureGeometryAabbsDataKHR::default()
+                .data(vk::DeviceOrHostAddressConstKHR {
+                    device_address: buffer.address() + first * 24,
+                })
+                .stride(24);
+            // Opaque: a ray query hands a box to its loop either way, and nothing else reads the
+            // flag.
+            let geometry = vk::AccelerationStructureGeometryKHR::default()
+                .geometry_type(vk::GeometryTypeKHR::AABBS)
+                .geometry(vk::AccelerationStructureGeometryDataKHR { aabbs })
+                .flags(vk::GeometryFlagsKHR::OPAQUE);
+            builds.push(self.prepare_build(
+                vec![(geometry, set.boxes.len() as u32)],
+                vk::AccelerationStructureTypeKHR::BOTTOM_LEVEL,
+                None,
+                name,
+            )?);
+            first += set.boxes.len() as u64;
+        }
+        self.run_builds(&builds)?;
+        drop(buffer);
         Ok(builds.into_iter().map(|b| b.structure).collect())
     }
 

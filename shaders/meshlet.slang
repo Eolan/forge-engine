@@ -31,6 +31,7 @@ import shore;
 import brdf;
 import surface_cache;
 import parallax;
+import crowns;
 
 // ---------------------------------------------------------------- shared data ---
 
@@ -203,6 +204,9 @@ static const uint INSTANCE_NO_ROOM_LIGHT = 2048; // Instance::flags: left out of
 static const uint INSTANCE_HULL = 1024;        // Instance::flags: a hull round other instances (D-106): a shadow ray from one of them meets it from its front alone (`ray_blocked`, `g_shadows_leave_hulls`)
 static const uint INSTANCE_FADING = 8192;      // Instance::flags: in a D-106 handover (D-110): non-opaque in TLAS, tested against drawn share when OPTION_FADE_RAYS is on
 static const uint INSTANCE_NO_FAR_SHADOW_RAYS = 64; // Instance::flags: not met by the shadow rays from far points (D-075 step 3, `shadow_world`)
+static const uint INSTANCE_CROWN = 16384;      // Instance::flags: a crown's volume (D-114, crowns.slang): in the crowns' structure alone, its record carrying its first sphere
+static const uint INSTANCE_CROWN_WORLD = 32768; // Instance::flags: a mesh in the crowns' structure alone (D-114): a plant's wood beside its crown's volume
+static const uint INSTANCE_CROWN_STANDIN = 65536; // Instance::flags: a far-shadow stand-in whose crown is a volume too (D-114): out of RAY_SHADOW_FAR_CROWNS, kept in RAY_SHADOW_FAR and in the far shadow rings
 // The TLAS records' mask bits, one a world of rays (#301): an instance a kind of ray does not meet
 // leaves its bit out, and a pass's rays carry their own (`g_ray_mask`).
 static const uint RAY_SHADOW = 1;
@@ -421,7 +425,8 @@ public struct RtScene
     public uint* sections;    // one a triangle: the row after the instance's first it takes
     public RtMesh* meshes;
     public float2* uvs;       // the meshes with UVs' (#171)
-    public uint64_t pad;
+    public float* crowns;     // the crowns' volumes' spheres (D-114, crowns.slang), eight floats each
+    public uint64_t crowns_tlas; // the crowns' top-level structure: their volumes and the plants' wood beside them (0: none)
 };
 
 // A decal (D-074, forge_render::decals): a box in the scene frame, its `x` along its texture's
@@ -7703,6 +7708,69 @@ bool ray_candidate_kept(Frame* f, uint instance, uint primitive, float2 b)
     return alpha >= mat.alpha_cutoff;
 }
 
+// The crowns' structure a shadow ray traces after the scene's (D-114, crowns.slang): the far
+// shadow rays', in a scene with crowns' volumes; 0 for every other ray.
+uint64_t crowns_tlas(Frame* f)
+{
+    return g_ray_mask == RAY_SHADOW_FAR && f[0].rt_scene != nullptr ? f[0].rt_scene[0].crowns_tlas : 0;
+}
+
+// The world a shadow ray meets in the scene's structure: its pass's (`g_ray_mask`), or, where it
+// goes on to the crowns' structure, the far shadows' without the plants' opaque stand-ins
+// (crowns.slang): the crowns' volumes and the wood beside them stand there for those.
+uint shadow_worlds(Frame* f)
+{
+    return crowns_tlas(f) != 0 ? RAY_SHADOW_FAR_CROWNS : g_ray_mask;
+}
+
+// Whether a far shadow ray is stopped in the crowns' structure (D-114): by a plant's wood, its
+// triangles opaque, or by a sphere of its crown's leaves, taken at random by the ray's chord
+// through it (`crown_taken`), which are the loop's only candidates.
+bool crowns_block(Frame* f, RayDesc ray)
+{
+    uint64_t tlas = crowns_tlas(f);
+    if (tlas == 0)
+        return false;
+    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_CLOSEST_HIT_SHADER | RAY_FLAG_FORCE_OPAQUE> q;
+    q.TraceRayInline(RaytracingAccelerationStructure(tlas), RAY_FLAG_NONE, 0xFF, ray);
+    while (q.Proceed())
+    {
+        float entered;
+        if (q.CandidateType() == CANDIDATE_PROCEDURAL_PRIMITIVE
+            && crown_taken(f[0].rt_scene[0].crowns, q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateObjectRayOrigin(), q.CandidateObjectRayDirection(), q.RayTMin(), q.CommittedRayT(), crown_noise(ray), entered))
+            q.CommitProceduralPrimitiveHit(entered);
+    }
+    return q.CommittedStatus() != COMMITTED_NOTHING;
+}
+
+// How far along a far shadow ray the crowns' structure stops it, nearer than `nearest` (D-114):
+// `crowns_block`'s test, for a ray whose caller reads the distance (SIGMA's penumbra). `nearest`
+// where nothing does.
+float crowns_nearest(Frame* f, RayDesc ray, float nearest)
+{
+    uint64_t tlas = crowns_tlas(f);
+    if (tlas == 0)
+        return nearest;
+    ray.TMax = nearest;
+    RayQuery<RAY_FLAG_SKIP_CLOSEST_HIT_SHADER | RAY_FLAG_FORCE_OPAQUE> q;
+    q.TraceRayInline(RaytracingAccelerationStructure(tlas), RAY_FLAG_NONE, 0xFF, ray);
+    while (q.Proceed())
+    {
+        float entered;
+        if (q.CandidateType() == CANDIDATE_PROCEDURAL_PRIMITIVE
+            && crown_taken(f[0].rt_scene[0].crowns, q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateObjectRayOrigin(), q.CandidateObjectRayDirection(), q.RayTMin(), q.CommittedRayT(), crown_noise(ray), entered))
+            q.CommitProceduralPrimitiveHit(entered);
+    }
+    return q.CommittedStatus() != COMMITTED_NOTHING ? q.CommittedRayT() : nearest;
+}
+
+// A shadow ray's draw for the crowns it crosses (`crown_taken`): the pass's noise for its pixel
+// and frame (`g_ray_fade_noise`), or, in a pass that sets none, one from where the ray starts.
+float crown_noise(RayDesc ray)
+{
+    return g_ray_fade_noise >= 0.0 ? g_ray_fade_noise : frac(sin(dot(ray.Origin, float3(12.9898, 78.233, 37.719))) * 43758.5453);
+}
+
 // Whether a ray meets anything (a shadow ray: the first hit it keeps ends it).
 //
 // A stand-in for a building (D-106) is a hull round the finer pieces it stands for, and some of
@@ -7720,13 +7788,16 @@ bool ray_candidate_kept(Frame* f, uint instance, uint primitive, float2 b)
 bool ray_blocked(Frame* f, RayDesc ray)
 {
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_CLOSEST_HIT_SHADER> q;
-    q.TraceRayInline(RaytracingAccelerationStructure(f[0].tlas), ray_opacity(f) | hull_flag(), g_ray_mask, ray);
+    q.TraceRayInline(RaytracingAccelerationStructure(f[0].tlas), ray_opacity(f) | hull_flag(), shadow_worlds(f), ray);
     while (q.Proceed())
     {
         if (shadow_candidate_kept(f, q.CandidateInstanceID(), cut_triangle(f, q.CandidateInstanceID(), q.CandidateGeometryIndex(), q.CandidatePrimitiveIndex()), q.CandidateTriangleBarycentrics()))
             q.CommitNonOpaqueTriangleHit();
     }
     if (q.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
+        return true;
+    // A far ray goes on to the crowns' volumes (D-114).
+    if (crowns_block(f, ray))
         return true;
     if (movers_tlas(f) == 0)
         return false;
@@ -7820,7 +7891,8 @@ ClosestHit trace_closest(Frame* f, RayDesc ray, bool shadow = false, bool probe 
     // A shadow ray passes out of a hull (INSTANCE_HULL), as `ray_blocked`'s.
     uint flags = ray_opacity(f) | (shadow ? hull_flag() : RAY_FLAG_NONE);
     RayQuery<RAY_FLAG_NONE> q;
-    q.TraceRayInline(RaytracingAccelerationStructure(f[0].tlas), flags, g_ray_mask, ray);
+    // A far shadow ray leaves the plants' stand-ins to the crowns' structure (`shadow_worlds`).
+    q.TraceRayInline(RaytracingAccelerationStructure(f[0].tlas), flags, shadow ? shadow_worlds(f) : g_ray_mask, ray);
     while (q.Proceed())
     {
         if ((!probe || probe_leaf_kept(f, q.CandidateInstanceID(), cut_triangle(f, q.CandidateInstanceID(), q.CandidateGeometryIndex(), q.CandidatePrimitiveIndex()), seed)) && (shadow
@@ -7835,6 +7907,18 @@ ClosestHit trace_closest(Frame* f, RayDesc ray, bool shadow = false, bool probe 
         o.primitive = cut_triangle(f, q.CommittedInstanceID(), q.CommittedGeometryIndex(), q.CommittedPrimitiveIndex());
         o.barycentrics = q.CommittedTriangleBarycentrics();
         o.t = q.CommittedRayT();
+    }
+    if (shadow)
+    {
+        // A far shadow ray's crowns (D-114), nearer than what the scene's structure held: blocked
+        // from there; no instance, no triangle to shade (a shadow ray's caller reads the
+        // distance alone).
+        float nearest = crowns_nearest(f, ray, o.t);
+        if (nearest < o.t)
+        {
+            o.hit = true;
+            o.t = nearest;
+        }
     }
     if (movers_tlas(f) != 0)
     {
@@ -12100,21 +12184,42 @@ void tlas_instances_main(uint3 id : SV_DispatchThreadID)
         r[row * 4 + 3] = asuint(t[row]);
     }
     // A vacant slot (#220) is inactive: no structure, which the build would read (its mesh's
-    // may be freed), and no mask bit a ray could meet.
-    bool vacant = (inst.flags & INSTANCE_VACANT) != 0;
+    // may be freed), and no mask bit a ray could meet. So is a crown's volume or the wood beside
+    // it (D-114) in the scene's structure, and every other instance in the crowns' own (the pass
+    // writes that one's records where its origin's fourth cell says so): in the scene's, a wood's
+    // 25,000 crowns cost every ray their boxes to pass, the probes' 0.4 ms.
+    bool crown = (inst.flags & (INSTANCE_CROWN | INSTANCE_CROWN_WORLD)) != 0u;
+    bool vacant = (inst.flags & INSTANCE_VACANT) != 0 || crown != (tlas_push.origin_cell.w != 0);
     // The worlds of rays it is left out of (#301).
     uint mask = 0xFFu;
     if ((inst.flags & INSTANCE_NO_SHADOW_RAYS) != 0)
         mask &= ~RAY_SHADOW;
+    // The far shadows' two worlds (crowns.slang): both, or the plain one alone for a stand-in
+    // whose crown is a volume.
     if ((inst.flags & INSTANCE_NO_FAR_SHADOW_RAYS) != 0)
-        mask &= ~RAY_SHADOW_FAR;
+        mask &= ~(RAY_SHADOW_FAR | RAY_SHADOW_FAR_CROWNS);
+    if ((inst.flags & INSTANCE_CROWN_STANDIN) != 0)
+        mask &= ~RAY_SHADOW_FAR_CROWNS;
     if ((inst.flags & INSTANCE_NO_PROBE_RAYS) != 0)
         mask &= ~RAY_PROBE;
     if ((inst.flags & INSTANCE_NO_MIRROR_RAYS) != 0)
         mask &= ~RAY_MIRROR;
     if (vacant)
         mask = 0u;
-    r[12] = (index & 0xFFFFFFu) | (mask << 24);
+    uint id = index & 0xFFFFFFu;
+    // In the crowns' structure every ray meets what is there. A crown's volume's record carries
+    // its first sphere in the crowns' table in place of its instance, all a ray's test of it
+    // reads (`crown_taken`); the wood beside it keeps its instance.
+    if (!vacant && crown)
+    {
+        mask = 0xFFu;
+        if ((inst.flags & INSTANCE_CROWN) != 0u)
+        {
+            mask = tlas_push.rt_meshes != nullptr ? 0xFFu : 0u;
+            id = tlas_push.rt_meshes != nullptr ? tlas_push.rt_meshes[inst.mesh].first_vertex & 0xFFFFFFu : 0u;
+        }
+    }
+    r[12] = id | (mask << 24);
     // An instance whose rows are all opaque is opaque, and the rays' query loop never sees it:
     // one cut-out row made every ray of the scene loop (#265). One whose cut-out or jelly rows
     // fall in its structure's second geometry takes the geometries' own opacity, so the loop sees

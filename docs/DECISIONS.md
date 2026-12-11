@@ -14150,7 +14150,7 @@ and midnight it takes the evening's and the moon's light. With it D-101's distan
   pixel costs what it costs: the surroundings stand at 2.8 ms from the air and 1 to 2 ms in the
   streets on the laptop, about a tenth of its frame from the air.
 
-## D-114 — The woods' light: each crown a volume of leaves for the probes, the bounce and the far shadows 🟡 (proposed 2026-12-10, #381; the owner, 2026-12-11: "I will follow recommendations", so A, the patent search first; amended the same day by what that search found, the go on the amended A asked; D-013, D-075, D-093; research/crowns-as-volumes.md)
+## D-114 — The woods' light: each crown a volume of leaves for the probes, the bounce and the far shadows ✅ (proposed 2026-12-10, #381; the owner, 2026-12-11: "I will follow recommendations", so A, the patent search first; amended the same day by what that search found, and the owner's "Yes, build it" on the amended A; step 1 built that evening; D-013, D-075, D-093; research/crowns-as-volumes.md)
 
 **The question** (#381, the owner's walk in the village's wood, 2026-10-31, diagnosed the same
 evening, `reports/2026-10-31-forest-light/`): two faults are left after D-093's exposure.
@@ -14222,6 +14222,76 @@ density" ran on a general web search only, and the claims of seven Chinese veget
 
 **For the owner (2026-12-11):** the go on A as amended, with a live patent near it stepped round
 as above (this is a reading of the claims, not counsel's); or B, or C, or counsel first.
+
+**The owner (2026-12-11):** "Yes, build it".
+
+**Step 1 built (2026-12-11): the far shadows.**
+- **What the rays hold:** a crown's volume is a mesh without clusters whose bottom-level
+  structure is boxes (`forge_gpu::BlasBoxes`, `build_box_blases`), one round each sphere of
+  leaves (`raytrace::CrownSphere`, `MeshletSceneBuilder::add_crown_volume`). The volumes and the
+  plants' wood beside them (`add_crown_instance`, `add_crown_world_instance`) stand in a
+  top-level structure of their own (`RtScene::crowns_tlas`), inactive in the scene's. A shadow
+  ray from a far point traces the scene's structure, then the crowns': there a sphere is a
+  procedural candidate its loop tests (`crown_taken`, `shaders/crowns.slang`), taken at random
+  with the chance 1 − exp(−k × the chord), the chord measured in the plant's own space, or
+  outright where the ray crosses the sphere's opaque core.
+- **The stand-ins stay:** each plant's opaque shadow proxy keeps its place and its instance's id
+  (the plants' tones follow their ids), marked (`set_crown_standin`) so that the far shadow rays
+  that go on to the crowns leave it out (a world of the records' masks, `RAY_SHADOW_FAR_CROWNS`).
+  It is still what the far shadow rings are drawn from where no ray is traced (D-108: the tier
+  without rays is the same to the pixel with volumes or without), what the impostors' sun rays
+  meet, and what any far ray whose loop tests no crown meets.
+- **The impostors keep the stand-ins.** Their lighting is not in this decision, and their sun
+  rays through the crowns cost 0.87 ms more from the air (one ray a pixel of every far tree, a
+  loop over boxes where a single opaque test was) for no pop less on the walk-in (0 either way).
+- **A crown's spheres:** its lumps, a hundred and more, gathered into 8 at most
+  (`forge_geom::flora::crown_spheres`, k-means from the lumps farthest apart): as spheres of
+  their own a ray through a wood met hundreds, `shadow/trace` 1.6 → 5.6 ms on the approach; from
+  2 to 8 the cost is the same, and at 8 the lawn's shadows are nearest the cards'. The village: 81
+  models, 461 spheres of 2.5 m on average, 25,125 crowns placed.
+- **Their extinction:** the turbid medium's own, k = G × the leaf area index × the footprint over
+  the spheres' volume, G = 0.5 (`crown_extinction`: a vertical line's optical depth is G times
+  the index on average over the footprint, tested), and an opaque core of 0.6 of each sphere's
+  radius: a drawn crown is a hundred lumps of cards one over another, its middle closed to the
+  sun, which a ball of leaves at their density, soft to its edge, is not. Chosen by measure
+  against the cards' own shadows, five frames of the approach, the canopy's error and the lawn's
+  in levels: the proxies 1.38 and 0.26; density 1 without a core 0.85 and 0.42 (at 1.5), with a
+  core of 0.4 at 1.5: 0.79 and 0.39; **density 1, core 0.6: 0.80 and 0.34**; core 0.75: 1.21
+  and 0.40; density 3: 1.01 and 0.49.
+- **Measured against what it replaces** (the owner's approach to the wood, #381's view, flown at
+  8 m/s for 450 frames, each mode against the cards' shadows everywhere, `--far-shadows 0`, at one
+  exposure):
+
+  | | The opaque proxies | The crowns' volumes |
+  |---|---|---|
+  | The frames' mean error, levels | 0.515 | 0.423 |
+  | Pixels differing | 5.77 % | 4.66 % |
+  | Pixels changing otherwise than the cards' from one capture to the next (the pops) | 69,700 | 50,100 |
+  | The canopy's error (five frames) | 1.38 | 0.80 |
+  | The lawn's | 0.26 | 0.34 |
+
+  The canopy, where the proxies shadowed the leaves round them in hard blobs, is 42 % nearer the
+  cards'; the lawn's shadows are a third further (a ball's edge is softer than a crown of cards').
+  As shipped (DLAA, the metered exposure) on the wood at 18:00, against the cards': the proxies
+  1.92 levels of mean error (ꟻLIP 0.053), the volumes 1.47 (0.039). A still camera's frames
+  differ from one to the next as the cards' and the proxies' do (770 pixels of 2.25 M; 788 and
+  708): the draws are averaged by the shadow's denoiser and DLAA, nothing boils. The walk-in's
+  pop check: 0 pops.
+- **The cost** (RTX 5060 Laptop, 2000 × 1125, DLAA, 18:00, three alternating runs, medians): the
+  wood from above, every pixel past 60 m, 27.01 → 27.75 ms (`shadow/trace` 1.27 → 1.72); from
+  the air 29.82 → 29.97; the main street 32.24 → 32.51; the green 29.36 → 29.40. The cards'
+  shadows everywhere cost more than either on the wood (`shadow/trace` 1.98). In the scene's own
+  structure the crowns cost the same in all (one traversal a far ray in place of two, but their
+  boxes in every other ray's way); in their own, no other ray's loop can meet a box.
+- **Left as they were:** scenes without crowns (the materials lab and the city, 0 pixels against
+  the shaders before); the validation layer, synchronization included, reports nothing.
+- **`--crown-proxies`** keeps the opaque proxies for the far shadow rays, to compare.
+- **Known, left:** round each tree's shadow on open ground the volumes differ from the cards' in
+  a wider rim than the proxies did (`reports/2026-12-11-crown-volumes/`, the second image): a
+  ball of leaves fades to its edge where a crown of cards ends. More spheres do not close it (16
+  and 32 a crown: the lawn's error 0.33), nor larger cores (0.75: the canopy's error back to
+  1.21). A fit of the gathered spheres to the lumps' own outline is what is left to try.
+- **Next:** step 2, the probes' rays through the same volumes, lit as leaves.
 
 **Not in this decision:** the picture's own leaves (the cards, the shoots of #379), the tier
 without rays (its heights' crowns, D-108), the impostors' lighting (D-075).
