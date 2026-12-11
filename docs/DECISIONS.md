@@ -14150,7 +14150,7 @@ and midnight it takes the evening's and the moon's light. With it D-101's distan
   pixel costs what it costs: the surroundings stand at 2.8 ms from the air and 1 to 2 ms in the
   streets on the laptop, about a tenth of its frame from the air.
 
-## D-114 — The woods' light: each crown a volume of leaves for the probes, the bounce and the far shadows 🟡 (proposed 2026-12-10, #381; D-013, D-075, D-093; research/crowns-as-volumes.md)
+## D-114 — The woods' light: each crown a volume of leaves for the probes, the bounce and the far shadows 🟡 (proposed 2026-12-10, #381; the owner, 2026-12-11: "I will follow recommendations", so A, the patent search first; amended the same day by what that search found, the go on the amended A asked; D-013, D-075, D-093; research/crowns-as-volumes.md)
 
 **The question** (#381, the owner's walk in the village's wood, 2026-10-31, diagnosed the same
 evening, `reports/2026-10-31-forest-light/`): two faults are left after D-093's exposure.
@@ -14195,6 +14195,33 @@ density" ran on a general web search only, and the claims of seven Chinese veget
 
 **For the owner to choose:** A (recommended), B or C; and whether the patent search is re-run first
 (recommended) or alongside step 1.
+
+**The search re-run (2026-12-11), and A amended by it.**
+- **Read:** the eight Chinese vegetation patents (none has rays or a transmittance), the searches
+  for "leaf area density" and for crowns, foliage or canopies with transmittance, density or
+  probability, and those by holder for Microsoft, Sony, Electronic Arts, Tencent, Ubisoft, Epic,
+  Unity and IDV. No patent found claims crowns as volumes of leaves. Not run on a patent database
+  (refused again): by holder NVIDIA, NetEase, miHoYo, Huawei, Samsung, Imagination, AMD, Intel.
+- **One live claim bears on A as first written:** Electronic Arts' US 10,762,695 B1 (US, to about
+  2039-02), claim 1: shadows from several rays towards a light, in directions within a range set by
+  the light's size, an occlusion value made by accumulating the lighting information of the
+  transparent objects the rays cross. A's sun ray, to a point of the sun's disc, multiplied each
+  crown's T: light accumulated through transparent objects.
+- **A, amended: no ray accumulates anything through a crown.** A ray that crosses a crown's
+  sphere takes it as an opaque hit at random, with the chance 1 − T of its chord (the frame's noise
+  draws it), or passes on: the sun's rays as the probes' and the bounce's were already to do, and as
+  an alpha-tested leaf card answers a ray today, hit or passed. A pixel's frames average to the
+  same T, through the shadow's denoiser and DLAA as the cards' shadows do. A ray ends at the first
+  crown it takes, where the product had to cross every crown on its way: cheaper. The cost: a
+  shadow of noise where it was smooth, at 60 m and more.
+- **Met on the way, nothing of A's:** NVIDIA's US 12,333,642 (a shadow's blur sized by a distance
+  value: the denoisers' matter, SIGMA being NVIDIA's own SDK), Sony's US 11,704,859 (the GPU's
+  hardware traversal and the shader's test of transparent parts: the hardware's and its API's), and,
+  in what Forge already does, the jelly's tinted shadow, nearer Electronic Arts' claim than
+  anything here (#436).
+
+**For the owner (2026-12-11):** the go on A as amended, with a live patent near it stepped round
+as above (this is a reading of the claims, not counsel's); or B, or C, or counsel first.
 
 **Not in this decision:** the picture's own leaves (the cards, the shoots of #379), the tier
 without rays (its heights' crowns, D-108), the impostors' lighting (D-075).
