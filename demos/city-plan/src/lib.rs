@@ -7214,6 +7214,12 @@ impl Scenario for PlanScenario {
             world_projected: true,
             ..layer
         };
+        // The surroundings' fields (D-113), from 150 m past the plan: the grass's colour without
+        // its normal map, which its mips have long averaged flat at a 5 m repeat.
+        let far = |layer: RenderLayer| RenderLayer {
+            normal_texture: None,
+            ..layer
+        };
         materials.add_rows(
             "plan-ground",
             vec![
@@ -7257,7 +7263,12 @@ impl Scenario for PlanScenario {
                 ),
                 (
                     "plan far ground".into(),
-                    textured(colour([2.4, 2.5, 1.7], 6.0, 0.02), grass, 5.0, false),
+                    far(textured(
+                        colour([2.4, 2.5, 1.7], 6.0, 0.02),
+                        grass,
+                        5.0,
+                        false,
+                    )),
                 ),
                 (
                     "plan far wood".into(),
@@ -7270,11 +7281,21 @@ impl Scenario for PlanScenario {
                 ),
                 (
                     "plan far dry field".into(),
-                    textured(colour([3.6, 2.9, 2.0], 6.0, 0.02), grass, 5.0, false),
+                    far(textured(
+                        colour([3.6, 2.9, 2.0], 6.0, 0.02),
+                        grass,
+                        5.0,
+                        false,
+                    )),
                 ),
                 (
                     "plan far bare field".into(),
-                    textured(colour([3.6, 2.4, 2.6], 6.0, 0.02), grass, 5.0, false),
+                    far(textured(
+                        colour([3.6, 2.4, 2.6], 6.0, 0.02),
+                        grass,
+                        5.0,
+                        false,
+                    )),
                 ),
             ],
         );

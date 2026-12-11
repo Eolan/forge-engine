@@ -3021,6 +3021,36 @@ longer run for a distance fog alone (`fog/light` was 0.31 ms for an empty volume
 together, without the surroundings and with: from the air 26.71 → 29.72 ms, the main street 30.39
 → 31.60, the green 28.37 → 29.01.
 
+**Timed again by day (2026-12-11)**, with the trees on the woods' slopes, the woods' edge cut along
+its contour (541,000 triangles) and the tiles ground to the rays; four alternating runs each,
+medians (ms), without and with:
+
+| | From the air | The main street, 28 m from the north edge | The green |
+|---|---|---|---|
+| The frame | 26.70 → 29.55 | 29.90 → 31.78 | 29.25 → 30.15 |
+| `shading/standard` | 5.54 → 7.13 | 7.90 → 8.06 | 8.62 → 8.60 |
+| `gi/probe rays` | 5.51 → 5.94 | 10.06 → 10.78 | 7.57 → 7.93 |
+| `gi/probe blend` | 0.55 → 0.73 | 1.85 → 2.08 | 1.64 → 1.71 |
+| `shadow/trace` | 0.87 → 1.14 | 1.88 → 2.06 | 1.16 → 1.24 |
+| `geometry/meshlet pass 1` | 7.89 → 7.98 | 4.02 → 4.47 | the same |
+| `impostors/draw` | 1.40 → 1.60 | 0.62 → 0.67 | the same |
+| `fog/apply` | 0.19 | 0.19 | 0.15 |
+
+The green's frames moved by ±1 ms between runs that evening (the machine in use); the air's and
+the main street's within 0.2. The main street's rise over the three steps' 1.2 ms is the trees on
+the woods' slopes, which stand in its view.
+
+**What the far ground's shading is made of** (the air view, the surroundings' 1.71 ms of
+`shading/standard` before the change below; an early path for the ground past 450 m tried in the
+resolve, then taken out): 0.69 ms to rebuild the pixels from the visibility buffer and light them
+by the sun, its shadow, the clouds, the sky and the occlusion alone; 0.41 ms of texture lookups;
+0.61 ms for everything else a standard row does (the probes, the sky's reflection, the
+micro-shadows, the lamps, the decals). A shading class of its own for the far ground would save
+0.9 ms at most from the air: not built (D-113). Taken: the far fields' rows without the grass's
+normal map, averaged flat by its mips at that distance (1.71 → 1.59 ms; 29 pixels of the air view
+change). Tried without gain: the probes' rays meeting the tiles to 400 m, or not at all (the probe
+passes' time moves by 0.3 ms from run to run, more than either changed it).
+
 ## Small meshes' pages shared (#387, 2026-11-01)
 
 The scene builder packs every mesh whose pages hold at most 64 KiB together (up to eight pages)

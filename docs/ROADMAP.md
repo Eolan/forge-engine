@@ -260,8 +260,9 @@ decision is waiting (none is 🟡).
 - **The village's surroundings** (D-113, #434): the ground and the water past the plan, the
   woods as a canopy with trees on its slopes by the plan, the fields and the haze, built on
   2026-12-09 and 10; the woods' edge along their contour and the tiles ground to the rays (no dark
-  dashes in the far woods) the next morning. Left: a cheaper shading of the far ground (3.0 ms
-  from the air, to time by day), and the fields' parcels still meeting along the cells' sides.
+  dashes in the far woods) the next morning. Timed by day on 2026-12-11: 2.8 ms from the air, 1
+  to 2 ms in the streets; a shading class for the far ground would save 0.9 ms at most and is not
+  built (D-113). Left: the fields' parcels still meeting along the cells' sides.
 - **The trunks' feet** (#425): widened, and planted on their ground since 2026-12-08 (a street's
   or a block's at the walking level, the open land's at 0), the flare above the paving, its five
   lobes on the corners of a ten-sided trunk (#433; on seven they made an uneven oval).

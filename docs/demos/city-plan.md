@@ -3131,7 +3131,9 @@ plan (`src/surround.rs`, `--no-surround` to compare), out to about 6 km:
 From the air the hills close the north and the sea opens to the east, wooded in patches, the far
 hills pale in the haze; at eye level on the plan's edge the ground goes on without a seam, and the
 far woods read as a soft green mass without trees' silhouettes. Cost on the RTX 5060 Laptop at
-2000 × 1125, the three steps: 3.0 ms from the air, 0.6 to 1.2 ms in the streets.
+2000 × 1125, timed by day on 2026-12-11: 2.8 ms from the air, 1.9 ms in the main street by the
+north edge (the trees on the woods' slopes in its view), about 0.9 ms on the green
+(`docs/PROFILE.md`).
 
 ![The air view: without the woods, with them](../../reports/2026-12-09-village-edge/air-woods-before-after.png)
 

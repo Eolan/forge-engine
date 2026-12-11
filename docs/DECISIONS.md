@@ -14132,6 +14132,23 @@ and midnight it takes the evening's and the moon's light. With it D-101's distan
   mirror rays keep the gap rule (`mirror_start`): a terrain's 1.5 m is for a cut with an error,
   and the surroundings' water would have skipped 1.5 m where the plan's beside it skips 2 cm (a
   review; 75 pixels of the river view).
+- **The cost by day, and the far ground's cheaper shading measured** (2026-12-11, the GPU at its
+  day clocks; four alternating runs, medians): from the air 26.70 → 29.55 ms (2.8 ms), the main
+  street 28 m from the north edge 29.90 → 31.78 (1.9 ms: the trees on the woods' slopes stand in
+  its view, 0.45 ms of geometry and the probes' rays into them), the green about 0.9 ms. The lever
+  this decision kept, a cheaper shading of the far ground, was measured with an early path in the
+  resolve (tried, then taken out): of the surroundings' 1.71 ms of `shading/standard` from the
+  air, 0.69 ms is rebuilding the pixels from the visibility buffer with the plainest light (the
+  sun, its shadow, the clouds, the sky, the occlusion), 0.41 ms the texture lookups, 0.61 ms the
+  rest of a standard row's work. A shading class of its own would save 0.9 ms at most from the
+  air, for a second model of light to keep matched with the first where the two meet, 150 m from
+  the plan: **not built**. Taken instead: the far fields' rows without the grass's normal map,
+  which its mips average flat at that distance (0.12 ms of shading, 29 pixels of the air view).
+  The probes' reach is no lever (to 400 m, or no tile at all: no gain over the passes' own 0.3 ms
+  of noise). **The budget, amended:** the 1 ms this decision gave was an estimate made before any
+  ground was drawn. A third of the air view's pixels are ground where they were sky, and a shaded
+  pixel costs what it costs: the surroundings stand at 2.8 ms from the air and 1 to 2 ms in the
+  streets on the laptop, about a tenth of its frame from the air.
 
 ## D-114 — The woods' light: each crown a volume of leaves for the probes, the bounce and the far shadows 🟡 (proposed 2026-12-10, #381; D-013, D-075, D-093; research/crowns-as-volumes.md)
 
