@@ -1014,6 +1014,13 @@ uint room_grid_near(ProbeField* field, float3 p)
 // the square roots' blend darkened rooms by its spread (research §2.2). A point beyond the grid's
 // outer probes (a window's reveal, the last 0.35 m before a wall) takes their light. w is 1 when
 // one of them counts, else 0.
+//
+// Where none of the probes that weigh enough lights anything, the cell's others are taken, however
+// little they weigh (a second turn of the loop): an open door's leaf swung back into a corner
+// stands on the grid's corner probes over its height, which are inactive inside it, and the wall
+// in the pocket behind it had no probe of its room's. It then took the cascades', whose probes in
+// a room with a grid are retired: the outside's light, a white rectangle a cell high in the
+// hall's darkest corner (the owner, 2026-12-12).
 float4 room_irradiance<let MIRROR : int>(ProbeField* field, uint index, float3 p, float3 n, float3 g, float3 v, float3 d, out float3 toward_d)
 {
     toward_d = float3(0.0);
@@ -1035,16 +1042,25 @@ float4 room_irradiance<let MIRROR : int>(ProbeField* field, uint index, float3 p
     float3 sum_d = float3(0.0);
     float total = 0.0;
     bool found = false;
+    // One loop for both turns (16 at most): a second copy of its body would be a second copy of
+    // the lookup for the driver (#348).
     [loop]
-    for (uint k = 0; k < 8; k++)
+    for (uint turn = 0; turn < 16; turn++)
     {
+        // The second turn only where the first found no probe.
+        if (turn == 8u && found)
+            break;
+        uint k = turn & 7u;
         int3 corner = int3(int(k & 1u), int((k >> 1) & 1u), int(k >> 2));
         float3 tri = max(lerp(1.0 - alpha, alpha, float3(corner)), 0.001);
         float trilinear = tri.x * tri.y * tri.z;
         int3 l = base + corner;
         // A probe of negligible trilinear weight is skipped before its fetches, fading in over
-        // twice it (PROBE_LEAST_FRONT, as a room's cascade lookup does).
+        // twice it (PROBE_LEAST_FRONT, as a room's cascade lookup does); on the second turn those
+        // are the ones taken.
         float keep = saturate(trilinear / PROBE_LEAST_FRONT - 1.0);
+        if (turn >= 8u)
+            keep = keep <= 0.0 ? 1.0 : 0.0;
         if (keep <= 0.0)
             continue;
         uint probe = grid.first + uint((l.z * counts.y + l.y) * counts.x + l.x);

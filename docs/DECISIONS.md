@@ -8786,6 +8786,20 @@ room grid builds its distance maps with the rooms' wider lobe (#283) at any spac
 went by the spacing alone, and a hall's grid past 1.5 m took the cascades' narrow one (the bar's
 GI view moved by ꟻLIP 0.05, the lit view 0.01).
 
+**Amendment (2026-12-12): a cell whose nearest probes are off takes its others.** The owner, on
+the village's garden door: "the bright spot behind the door looks suspicious". The end wall's
+strip in the pocket behind the open door's leaf, swung back into the corner, stood white from
+0.3 to 1.45 m up, the same at every hour. The leaf stands on the grid's corner probes (0.35 m
+from each wall) over its 2 m, which are inactive inside it; the lookup skips the cell's other
+probes for their negligible trilinear weight, so that cell had no probe of its room's and took
+the cascades', whose probes in a room with a grid are retired: the outside's light. The lookup
+now takes a second turn over the probes it skipped where the first found none
+(`room_irradiance`, one loop for both turns: a second copy of its body would be a second copy of
+the lookup for the driver, #348). The pocket takes the hall's own light, a little under the wall
+above it. The same strip stood by the front door's jamb (the hall's and the way in's views). The
+map check: the door's view 3,170 pixels, the way in's 1,981, the hall's 916, the others the
+noise's; accepted. The landing's light spots (#354) are not this (its view: 1 pixel).
+
 *(research: probe-levels-indoors.md; D-068; issue #353)*
 
 ## D-079 — Marks where bodies strike: a pool of run-time decals on static surfaces ✅ (proposed 2026-10-24, accepted the same day, Phase 7)
