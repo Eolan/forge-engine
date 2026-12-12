@@ -8237,6 +8237,29 @@ the device has them (`MeshletSceneBuilder::set_opacity_micromaps`, city-blocks' 
   - Synchronization validation: silent.
 - **Measured** (`docs/PROFILE.md`): the sun's rays (`shadow/trace`) 10–21 % cheaper, the frame
   0.05–0.13 ms faster in five views of the village.
+- **One card's map shared by every cluster that draws it** (2026-12-12, #379; the same picture):
+  - **The fault:** the baker told triangles apart by their UVs' bits. A cooked mesh keeps each
+    cluster's UVs in 16 bits of the cluster's own range, so one card's corners come back up to
+    0.016 texel apart from cluster to cluster, and nearly every cluster's cards were classified
+    anew: 1,262 triangles for the village's lumps, and 127,000 for its leaves as shoots (D-091),
+    whose maps the 32 MB budget then brought from level 8 down to level 4, 27 % of their
+    micro-triangles unknown and left to the loop's test.
+  - **Now:** a triangle's corners are rounded to a sixteenth of a texel, the map is made for the
+    rounded triangle, and every micro-triangle's texels are taken 0.04 texel wider each
+    way, so the map is sure for every triangle that rounds to it (a test holds it to that,
+    corners on a texel's edge included). A corner that is not a number, or past 262,144 texels,
+    leaves its triangle to the loop.
+  - **The lumps:** 54 triangles classified, 32 maps at level 9 (level 8 before, the budget's),
+    2 MB, 7 % unknown as before; the bake 1.3 s → 0.2–0.3 s.
+  - **The shoots:** 1,756 classified, 1,007 maps at level 8, 16 MB, 6 % unknown; the bake 10–16 s
+    → 1.4–2.3 s, a start 13–19 s → 5–6 s; `shadow/trace` 13–16 % cheaper (`docs/PROFILE.md`).
+  - **The images**, on the serial frame, main's build against this one: the map check's thirteen
+    views and four views of the shoots, fourteen at 0 px on the first pair. The green and the house
+    0 px on two more pairs each (one run of the three strayed by 12 and 6 px, main's three
+    agreeing); the shoots from the air 0 px between two runs of each build, where main strays
+    from itself by 20 and 39 px in its two others: the run-to-run noise above, which #437 is for.
+    The map check with it, on the async frame: nine views at 0 px of the accepted set, the others
+    within that noise (47 px at most, ꟻLIP mean 0.0009).
 
 **The cards' alpha test one mip finer (2026-10-29, #363).** The owner saw trees lose their
 leaves at one distance on the way in, fine nearer and farther. The young holm oaks of the park,

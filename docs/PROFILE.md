@@ -1015,6 +1015,23 @@ city-plan; `FORGE_OMM=0` builds without. The village at 600 m, 18:00, serial fra
   atlas's four quarters), level 9, 512 KiB of micromap, in 113 ms. Sponza's plants (`--lab
   models --model Sponza`, with `FORGE_OMM=1`): 34,940 triangles, 8,102 maps at level 6, 7.5 MB,
   in 0.93 s.
+- **One card's map for every cluster that draws it** (2026-12-12, #379, D-075). The bake had
+  grown since: each cluster keeps its UVs in 16 bits of its own range, the baker told triangles
+  apart by their UVs' bits, and on 2026-12-12 it classified 1,262 triangles for the village's
+  lumps (82 maps, level 8 under the 32 MB budget, 1.3 s) and 127,000 with the leaves as
+  shoots (`--twig-leaves`: level 4, 27 % of the micro-triangles unknown, 10–16 s). With each
+  triangle's corners rounded to a sixteenth of a texel: 54 classified for the lumps (32 maps,
+  level 9, 2 MB, 0.2–0.3 s) and 1,756 for the shoots (1,007 maps, level 8, 16 MB, 6 % unknown,
+  1.4–2.3 s; a start 13–19 s → 5–6 s). RTX 5060 Laptop, 2000 × 1125, DLAA, 18:00, two alternating
+  runs each (ms), the same images (D-075):
+
+  | `--twig-leaves` | `shadow/trace` | `gi/probe rays` | `shading/standard` |
+  |---|---|---|---|
+  | the wood's edge (`--view=-40,1.7,178,139.1,12`) | 4.28, 4.06 → 3.48, 3.46 | 18.6, 17.9 → 17.0, 17.3 | 11.29, 11.23 → 10.95, 10.95 |
+  | the main street | 3.44, 3.26 → 2.90, 2.90 | 13.4, 15.7 → 14.6, 14.3 | 9.30, 9.06 → 8.78, 8.96 |
+
+  The lumps' passes are as they were (`shadow/trace` 2.20, 2.20 → 2.29, 2.22 and 2.07, 2.03 →
+  2.03, 2.06): their maps were at level 8, and a level more leaves the same 7 % unknown.
 
 **A cut-out row's triangles alone in the query loop** (#307, 2026-10-19): each mesh's structure
 holds its opaque sections and its cut-out ones as two geometries (D-029). The village, best of

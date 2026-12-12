@@ -675,6 +675,7 @@ impl SceneRays {
                 opaque = s.opaque,
                 unknown = s.unknown,
                 mapped = s.mapped,
+                classified = s.classified,
                 maps = s.maps,
                 micro = ?s.micro,
                 finest = s.level,

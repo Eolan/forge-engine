@@ -14,6 +14,14 @@
 //! cut-out's triangles, `probe_leaf_kept`) has no opaque cut-out micro-triangle: the clear ones are
 //! still skipped. Which micro-triangle a point falls in follows the Vulkan specification's
 //! `BarycentricsToSpaceFillingCurveIndex` ([`curve_index`]).
+//!
+//! Triangles that read the same texels share a map. A cooked mesh keeps each cluster's UVs in 16
+//! bits of the cluster's own range (`forge_geom::page`), so the same card's corners come back a
+//! hundredth of a texel apart from one cluster to the next: each triangle's corners are rounded
+//! to [`SNAP`] of a texel, the map is made for the rounded triangle, and every micro-triangle's
+//! texels are taken [`PAD`] wider, which holds any triangle that rounds to it. The village with
+//! its leaves as shoots (#379) had 127,000 triangles to classify where 1,756 differ, and the
+//! budget brought every map down to level 4, a quarter of their micro-triangles unknown.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -36,6 +44,19 @@ const BUDGET: usize = 32 << 20;
 /// How far an alpha must stand from the cutoff for its side to be sure through the filter's
 /// rounding.
 const MARGIN: f32 = 1.0 / 512.0;
+
+/// The grid a triangle's corners are rounded to before its map is made, texels: triangles whose
+/// corners fall on the same points share the map. A sixteenth: a cluster's 16-bit UVs stand at
+/// most 0.016 texel off in a 2048-texel atlas, and a card cut from an atlas has its corners on
+/// half texels, which the grid holds.
+const SNAP: f32 = 1.0 / 16.0;
+/// How much wider each micro-triangle's texels are taken, texels each way: a triangle that rounds
+/// to a map's stands at most half of [`SNAP`] from it at every corner, so at every point; the
+/// rest for the arithmetic.
+const PAD: f32 = SNAP * 0.5 + 1.0 / 128.0;
+/// The farthest corner a map is made for, texels: past it `f32` no longer holds the grid, and the
+/// triangle is left to the loop's test.
+const SNAP_REACH: f32 = 262_144.0;
 
 /// A micro-triangle's 4-state values.
 const TRANSPARENT: u8 = 0;
@@ -85,6 +106,8 @@ pub(crate) struct Stats {
     pub probes: u32,
     /// Cuts left without maps because every triangle of theirs is unknown.
     pub unknown_cuts: u32,
+    /// Triangles classified: those of the cuts whose corners differ once rounded ([`SNAP`]).
+    pub classified: u32,
     /// Distinct maps, their micro-triangles in each state, and the finest level made.
     pub maps: u32,
     pub micro: [u64; 4],
@@ -93,15 +116,16 @@ pub(crate) struct Stats {
     pub ms: f64,
 }
 
-/// What a not-opaque triangle's map comes from: its row's test and its UVs.
+/// What a not-opaque triangle's map comes from: its row's test and its corners.
 struct Job {
     plane: Arc<AlphaPlane>,
     /// Address modes (u, v): 0 repeat, 1 clamp, 2 mirrored repeat.
     modes: [u32; 2],
-    uv: [[f32; 3]; 2],
     alpha: f32,
     cutoff: f32,
-    corners: [[f32; 2]; 3],
+    /// Its corners in texels as the shader reads them (texel centres at whole numbers), rounded
+    /// to [`SNAP`] ([`snapped`]).
+    texels: [[f32; 2]; 3],
     /// Opaque micro-triangles left unknown ([`CutMaps::probes`]).
     no_opaque: bool,
 }
@@ -162,7 +186,7 @@ pub(crate) fn bake(
     let mut stats = Stats::default();
     let mut entries: Vec<Option<Entries>> = Vec::with_capacity(cuts.len());
     let mut jobs: Vec<Job> = Vec::new();
-    let mut unique: HashMap<(u32, [u32; 6], bool), usize> = HashMap::new();
+    let mut unique: HashMap<(u32, [i32; 6], bool), usize> = HashMap::new();
     for (cut, (list, probes)) in cuts.iter().zip(&bases) {
         let triangles = cut.sections.len() as u32;
         let Some(&base) = list.first() else {
@@ -219,28 +243,30 @@ pub(crate) fn bake(
                     (TextureAlpha::Plane(plane), Some(modes)) => {
                         let corners: [[f32; 2]; 3] =
                             std::array::from_fn(|k| cut.uvs[cut.indices[t * 3 + k] as usize]);
-                        let bits = [
-                            corners[0][0].to_bits(),
-                            corners[0][1].to_bits(),
-                            corners[1][0].to_bits(),
-                            corners[1][1].to_bits(),
-                            corners[2][0].to_bits(),
-                            corners[2][1].to_bits(),
-                        ];
-                        let key = (row_index, bits, no_opaque);
-                        let job = *unique.entry(key).or_insert_with(|| {
-                            jobs.push(Job {
-                                plane,
-                                modes,
-                                uv,
-                                alpha,
-                                cutoff,
-                                corners,
-                                no_opaque,
-                            });
-                            jobs.len() - 1
-                        });
-                        Err(job)
+                        // The triangles that round to the same corners share a job, and its map.
+                        match snapped(&plane, uv, corners) {
+                            None => Ok(opacity_index::UNKNOWN_OPAQUE),
+                            Some(grid) => {
+                                let key = (row_index, grid, no_opaque);
+                                let job = *unique.entry(key).or_insert_with(|| {
+                                    jobs.push(Job {
+                                        plane,
+                                        modes,
+                                        alpha,
+                                        cutoff,
+                                        texels: std::array::from_fn(|k| {
+                                            [
+                                                grid[2 * k] as f32 * SNAP,
+                                                grid[2 * k + 1] as f32 * SNAP,
+                                            ]
+                                        }),
+                                        no_opaque,
+                                    });
+                                    jobs.len() - 1
+                                });
+                                Err(job)
+                            }
+                        }
                     }
                 },
             };
@@ -250,6 +276,7 @@ pub(crate) fn bake(
     }
     // Each job's level by its longest edge in texels, the finest brought down until the maps fit
     // the budget.
+    stats.classified = jobs.len() as u32;
     let levels: Vec<u32> = jobs.iter().map(|j| level_for(j, max_level)).collect();
     let mut cap = max_level;
     while cap > MIN_LEVEL && levels.iter().map(|&l| map_bytes(l.min(cap))).sum::<usize>() > BUDGET {
@@ -269,10 +296,8 @@ pub(crate) fn bake(
         let index = match result.expect("every job classified") {
             Classified::Special(index) => index,
             Classified::Map(level, bytes) => {
-                for (k, count) in stats.micro.iter_mut().enumerate() {
-                    *count += states(&bytes, level)
-                        .filter(|&s| usize::from(s) == k)
-                        .count() as u64;
+                for s in states(&bytes, level) {
+                    stats.micro[usize::from(s)] += 1;
                 }
                 stats.level = stats.level.max(level);
                 *maps
@@ -347,7 +372,7 @@ fn map_bytes(level: u32) -> usize {
 
 /// The level `job`'s triangle takes: micro-triangles about [`TARGET_EDGE`] texels on a side.
 fn level_for(job: &Job, max_level: u32) -> u32 {
-    let c = texel_corners(job);
+    let c = job.texels;
     let edge = (0..3)
         .map(|k| {
             let (a, b) = (c[k], c[(k + 1) % 3]);
@@ -360,14 +385,26 @@ fn level_for(job: &Job, max_level: u32) -> u32 {
     ((edge / TARGET_EDGE).log2().ceil() as u32).clamp(MIN_LEVEL, max_level.max(MIN_LEVEL))
 }
 
-/// `job`'s corners in texels, as the shader reads them: its UVs through the row's transform,
-/// texel centres at halves.
-fn texel_corners(job: &Job) -> [[f32; 2]; 3] {
-    let (w, h) = (job.plane.width as f32, job.plane.height as f32);
-    job.corners.map(|[u, v]| {
+/// A triangle's corners on the grid of [`SNAP`] of a texel, x then y for each: its UVs
+/// (`corners`) through the row's transform `uv` into `plane`'s texels as the shader reads them
+/// (texel centres at whole numbers), rounded. None where a corner is not finite or stands past
+/// [`SNAP_REACH`].
+fn snapped(plane: &AlphaPlane, uv: [[f32; 3]; 2], corners: [[f32; 2]; 3]) -> Option<[i32; 6]> {
+    let (w, h) = (plane.width as f32, plane.height as f32);
+    let mut grid = [0_i32; 6];
+    for (k, [u, v]) in corners.into_iter().enumerate() {
         let t = |r: [f32; 3]| r[0] * u + r[1] * v + r[2];
-        [t(job.uv[0]) * w - 0.5, t(job.uv[1]) * h - 0.5]
-    })
+        for (axis, texel) in [t(uv[0]) * w - 0.5, t(uv[1]) * h - 0.5]
+            .into_iter()
+            .enumerate()
+        {
+            if !texel.is_finite() || texel.abs() > SNAP_REACH {
+                return None;
+            }
+            grid[2 * k + axis] = (texel / SNAP).round() as i32;
+        }
+    }
+    Some(grid)
 }
 
 /// The state every value from `lo` to `hi` (the alpha test's input, the factor applied) gives
@@ -384,7 +421,7 @@ fn sure(lo: f32, hi: f32, cutoff: f32) -> Option<u8> {
 
 /// `job`'s triangle's states at `level`, or its special index when it is wholly one.
 fn classify(job: &Job, level: u32) -> Classified {
-    let c = texel_corners(job);
+    let c = job.texels;
     let state = |a: [f32; 2], b: [f32; 2], d: [f32; 2]| -> u8 {
         let (lo, hi) = alpha_range(job, a, b, d);
         let (lo, hi) = (
@@ -444,11 +481,12 @@ fn states(bytes: &[u8], level: u32) -> impl Iterator<Item = u8> + '_ {
 }
 
 /// The least and greatest alpha among the texels a bilinear tap anywhere in the triangle `a`,
-/// `b`, `d` (texel coordinates, centres at whole numbers) reads: those of its box and one past.
+/// `b`, `d` (texel coordinates, centres at whole numbers) reads, or anywhere within [`PAD`] of it
+/// (the triangles that round to this one): those of its box, so widened, and one past.
 fn alpha_range(job: &Job, a: [f32; 2], b: [f32; 2], d: [f32; 2]) -> (u8, u8) {
     let p = &job.plane;
-    let lo = |k: usize| a[k].min(b[k]).min(d[k]).floor() as i64;
-    let hi = |k: usize| a[k].max(b[k]).max(d[k]).floor() as i64 + 1;
+    let lo = |k: usize| (a[k].min(b[k]).min(d[k]) - PAD).floor() as i64;
+    let hi = |k: usize| (a[k].max(b[k]).max(d[k]) + PAD).floor() as i64 + 1;
     let (mut least, mut most) = (u8::MAX, u8::MIN);
     let width = p.width as usize;
     each_index(lo(1), hi(1), p.height, job.modes[1], |y| {
@@ -602,14 +640,19 @@ mod tests {
         })
     }
 
+    /// The row's transform that leaves the UVs as they are.
+    const PLAIN: [[f32; 3]; 2] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+
     fn job(plane: Arc<AlphaPlane>, corners: [[f32; 2]; 3]) -> Job {
+        let grid = snapped(&plane, PLAIN, corners).expect("corners on the grid");
         Job {
             plane,
             modes: [1, 1],
-            uv: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
             alpha: 1.0,
             cutoff: 0.5,
-            corners,
+            texels: std::array::from_fn(|k| {
+                [grid[2 * k] as f32 * SNAP, grid[2 * k + 1] as f32 * SNAP]
+            }),
             no_opaque: false,
         }
     }
@@ -689,6 +732,90 @@ mod tests {
         let Classified::Map(..) = classify(&near, 3) else {
             panic!("its edge micro-triangles unknown");
         };
+    }
+
+    /// A cluster keeps its UVs in 16 bits of its own range, so one card's corners come back a
+    /// little apart from cluster to cluster: such triangles round to the same corners and share
+    /// a map, and that map is sure for each of them. Where it says solid or clear, every texel a
+    /// tap of the triangle's own micro-triangle reads is so.
+    #[test]
+    fn triangles_a_rounding_apart_share_a_map_that_is_sure_for_each() {
+        // Leaves: solid columns three texels wide every eight, on a 64-texel plane.
+        let leaves = plane(64, 64, |x, _| if x % 8 < 3 { 255 } else { 0 });
+        let exact = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]];
+        let own = snapped(&leaves, PLAIN, exact).expect("on the grid");
+        let Classified::Map(level, bytes) = classify(&job(leaves.clone(), exact), 5) else {
+            panic!("a map");
+        };
+        assert!(states(&bytes, level).any(|s| s == OPAQUE));
+        assert!(states(&bytes, level).any(|s| s == TRANSPARENT));
+        // The same card from clusters of other ranges, each corner up to 0.02 texel off. Its
+        // corners stand on half texels, so none of them reads another texel for it.
+        let n = (1_u32 << level) as f32;
+        for (k, off) in [0.02_f32, -0.02, 0.013, -0.007].into_iter().enumerate() {
+            let near = exact.map(|[u, v]| [u + off / 64.0, v - off / 64.0]);
+            assert_eq!(snapped(&leaves, PLAIN, near), Some(own), "case {k}");
+            let c = near.map(|[u, v]| [u * 64.0 - 0.5, v * 64.0 - 0.5]);
+            for (corners, index) in grid(level) {
+                let s = (bytes[(index / 4) as usize] >> ((index % 4) * 2)) & 3;
+                if s >= UNKNOWN_TRANSPARENT {
+                    continue;
+                }
+                // This triangle's own micro-triangle: the texels its taps read, across.
+                let xs = corners.map(|[u, v]| {
+                    let (u, v) = (u as f32 / n, v as f32 / n);
+                    c[0][0] + u * (c[1][0] - c[0][0]) + v * (c[2][0] - c[0][0])
+                });
+                let lo = xs.iter().copied().fold(f32::MAX, f32::min).floor() as i64;
+                let hi = xs.iter().copied().fold(f32::MIN, f32::max).floor() as i64 + 1;
+                for x in lo.clamp(0, 63)..=hi.clamp(0, 63) {
+                    assert_eq!(x % 8 < 3, s == OPAQUE, "case {k}, {corners:?}, texel {x}");
+                }
+            }
+        }
+        // Corners on the texels' own edges (texel 0, 32 across and down), leaves in runs of
+        // eight: a triangle a rounding to the left reads a texel more on that side, which the
+        // map made for the rounded corners must already count. Its micro-triangle over texels 8
+        // and 9 reads texel 7 too, solid: not sure, where the rounded triangle's own is clear.
+        let runs = plane(64, 64, |x, _| if x % 16 < 8 { 255 } else { 0 });
+        let on_edges = [[0.5, 0.5], [32.5, 0.5], [0.5, 32.5]].map(|[x, y]| [x / 64.0, y / 64.0]);
+        let own_edges = snapped(&runs, PLAIN, on_edges).expect("on the grid");
+        let Classified::Map(level, bytes) = classify(&job(runs.clone(), on_edges), 4) else {
+            panic!("a map");
+        };
+        let n = (1_u32 << level) as f32;
+        let mut widened = 0;
+        for off in [-0.02_f32, 0.02] {
+            let near = on_edges.map(|[u, v]| [u + off / 64.0, v + off / 64.0]);
+            assert_eq!(snapped(&runs, PLAIN, near), Some(own_edges));
+            let c = near.map(|[u, v]| [u * 64.0 - 0.5, v * 64.0 - 0.5]);
+            for (corners, index) in grid(level) {
+                let s = (bytes[(index / 4) as usize] >> ((index % 4) * 2)) & 3;
+                let xs = corners.map(|[u, v]| {
+                    let (u, v) = (u as f32 / n, v as f32 / n);
+                    c[0][0] + u * (c[1][0] - c[0][0]) + v * (c[2][0] - c[0][0])
+                });
+                let lo = xs.iter().copied().fold(f32::MAX, f32::min).floor() as i64;
+                let hi = xs.iter().copied().fold(f32::MIN, f32::max).floor() as i64 + 1;
+                let solid = (lo.clamp(0, 63)..=hi.clamp(0, 63)).filter(|x| x % 16 < 8);
+                let (solid, all) = (solid.count() as i64, hi.min(63) - lo.max(0) + 1);
+                if s < UNKNOWN_TRANSPARENT {
+                    assert_eq!(solid, if s == OPAQUE { all } else { 0 }, "{corners:?}");
+                } else if solid == 0 || solid == all {
+                    // Sure for this triangle alone, left to the test for the others' sake.
+                    widened += 1;
+                }
+            }
+        }
+        assert!(widened > 0, "no micro-triangle the widening left unknown");
+        // Further apart than the grid holds, a map of its own; no map for a corner that is not
+        // a number.
+        let far = exact.map(|[u, v]| [u + 0.2 / 64.0, v]);
+        assert_ne!(snapped(&leaves, PLAIN, far), Some(own));
+        assert_eq!(
+            snapped(&leaves, PLAIN, [[f32::NAN, 0.0], [1.0, 0.0], [0.0, 1.0]]),
+            None
+        );
     }
 
     #[test]
