@@ -1178,7 +1178,8 @@ mesh to test navigations inside the houses"):
     cd/m²) times its area, so 7.6 lux under a lamp of any height. With the night metered on the
     moonlight the owner tried 7.5 and 12 lux and kept 1.9 (2026-10-18); since a night with lamps
     is exposed two stops less (D-080's step 1), 7.6 lux shows as 1.9 did (D-080's step 2,
-    2026-12-12).
+    2026-12-12). The floor went to EV100 +1 the same day, the owner's choice with these lamps:
+    the pools show a stop under that.
   - **Full cut-off:** all the light down to 60° off the vertical, none from 85°. Lit every way,
     a bulb left a dark funnel on the facade over each lamp, its own housing's shadow. It is the
     lamp's emission, `Emission::STREET` (#288).

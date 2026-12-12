@@ -279,8 +279,9 @@ household lights the one or two rooms it is using, with one or two fittings each
 windows follow its rooms (the village at 21:00: 90 house lamps on, where 387 were); the street
 lamps at 4 000 cd/m², 7.6 lux beneath, showing as the owner's 1.9 lux did before the exposure
 floor; fabric shades on 473 of the village's 778 house lamps, their light up and down; the
-open shutters closed for the night by household (90 of the village's 135 at midnight). Left of
-step 2: curtains on the rooms' clear panes.
+open shutters closed for the night by household (90 of the village's 135 at midnight); the
+night's exposure floor at EV100 +1, the owner's choice the same day. Left of step 2: curtains
+on the rooms' clear panes.
 
 **Known faults of the latest commits:** the blinds seen from inside (#424), fixed the same evening.
 

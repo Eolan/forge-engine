@@ -617,8 +617,9 @@ pub const STREETS_HOUSES: usize = 64;
 /// On 2026-10-18 the owner kept 1 000 (1.9 lux) over 4 and 6 times it (7.6 and 11 lux, LED
 /// street lighting's range), with the night metered on the moonlight, EV100 about -2. Since
 /// D-080's step 1 a night with lamps is exposed at EV100 0 at least, two stops less: 4 000 there
-/// shows the pools and the lenses as 1 000 did then. The research's village lantern (1 000 to
-/// 1 500 lm, `research/home-lighting.md` section 8.6) would be 6 500 to 9 800.
+/// shows the pools and the lenses as 1 000 did then. The floor is +1 since the owner's choice of
+/// 2026-12-12, made with these lamps: the pools show a stop under that. The research's village
+/// lantern (1 000 to 1 500 lm, `research/home-lighting.md` section 8.6) would be 6 500 to 9 800.
 pub const STREET_LENS: f32 = 4000.0;
 
 /// The illuminance a street lamp's light is let go below, lux: four times [`LEAST_LUX`], as its

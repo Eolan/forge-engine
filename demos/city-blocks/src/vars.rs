@@ -132,10 +132,11 @@ impl Gallery {
     /// Registers the gallery's settings, from the state its flags gave it.
     pub(crate) fn register_vars(&mut self, s: &mut Settings) {
         let ring_filter = self.renderer.ring_filter;
-        // A night with lamps keyed on its lamps (D-080, the owner's go of 2026-10-31): its exposure
-        // no lower than EV100 0, so a lit window shows its room rather than white. Keyed on the
-        // moon (about EV100 -2), a window's 25 cd/m² stood 12 stops over middle grey. A night
-        // without lamps (the island, a planet) keeps the moonlit key.
+        // A night with lamps keyed on its lamps (D-080): its exposure no lower than EV100 +1
+        // (`LIT_NIGHT_FLOOR`, the owner's choice of 2026-12-12; 0 from 2026-10-31), so a lit
+        // window shows its room rather than white. Keyed on the moon (about EV100 -2), a window's
+        // 25 cd/m² stood 12 stops over middle grey. A night without lamps (the island, a planet)
+        // keeps the moonlit key.
         let time = self.sea_time as f32;
         let lit_night = !self.args.no_lamps
             && self

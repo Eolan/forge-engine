@@ -8907,7 +8907,7 @@ mapping of decals.
 
 *(research: impact-marks.md, decals.md; D-074, D-007)*
 
-## D-080 — A night with lamps keyed on its lamps ✅ (proposed 2026-10-24, #354; the owner, 2026-10-25: keep the moonlit key for now; the owner's go of 2026-10-31: step 1; of 2026-12-12: step 2, the lamps that are on, the street lamps, the shades and the shutters for the night)
+## D-080 — A night with lamps keyed on its lamps ✅ (proposed 2026-10-24, #354; the owner, 2026-10-25: keep the moonlit key for now; the owner's go of 2026-10-31: step 1; of 2026-12-12: step 2, the lamps that are on, the street lamps, the shades and the shutters for the night; the owner, 2026-12-12: the floor at EV100 +1)
 
 **The need:** the owner, on the village at night: the lit windows read "too strong … they are
 house lights, not spotlights". The research (`research/home-lighting.md`) finds Forge's lamps and
@@ -9024,6 +9024,15 @@ are in `reports/2026-12-12-night-lamps/`.
   `--day`'s cycle, whose night keeps the moonlit key) their heads glow at 1 000 cd/m² as they
   did. The map check's junction, shot twice with each build: 0 pixels against the accepted
   image.
+- **Cost:** none. A street lamp reaches as far as it did (`lamps::STREET_LEAST_LUX`: its light let
+  go at 0.2 lux, four times the other lamps' 0.05), so its light is four times the old everywhere
+  and the frame lights no more of the street: `shadow/lamp rays` reads 1.60 to 2.69 ms on four
+  village views at 21:00 and midnight, where it read 1.60 to 2.68 (RTX 5060 Laptop, 1600 x 900,
+  DLAA). Let go at 0.05 lux, twice as far, it read 2.77 to 3.35 ms (the junction 1.69 to 2.77).
+- **Stability:** a still camera in the main street at midnight (EV100 0, DLAA): 150 to 230 pixels
+  of 1.44 M change by more than 2 levels from one frame to the next (0.011 to 0.016 %), where 100
+  to 145 did (0.007 to 0.010 %), the largest change 9 to 11 levels as before. Flying in at 15 m/s,
+  three new bright flecks a frame at most, round the village's lights, as before.
 
 **Step 2, the shades (the same day):** the pendants of the rooms a household sits, eats, sleeps
 or works in, and every sconce, stand under a fabric drum: 473 of the village's 778 house lamps
@@ -9096,9 +9105,14 @@ street shows twice as bright as it did at 0 yesterday. The junction, the house f
 street at 21:00 with the floor at 0, +1 and +2 (`--set r.exposure.night_floor=1`):
 `reports/2026-12-12-night-lamps/floor-0-1-2.png`. At +1 the street and the pools stay readable
 and the windows lose some of their glare; at +2 the village away from its lamps is nearly black.
-The floor stays at 0 (`LIT_NIGHT_FLOOR`) until the owner says.
-- **Cost:** none. A street lamp reaches as far as it did (`lamps::STREET_LEAST_LUX`: its light let go at 0.2 lux, four times the other lamps' 0.05), so its light is four times the old everywhere and the frame lights no more of the street: `shadow/lamp rays` reads 1.60 to 2.69 ms on four village views at 21:00 and midnight, where it read 1.60 to 2.68 (RTX 5060 Laptop, 1600 x 900, DLAA). Let go at 0.05 lux, twice as far, it read 2.77 to 3.35 ms (the junction 1.69 to 2.77).
-- **Stability:** a still camera in the main street at midnight (EV100 0, DLAA): 150 to 230 pixels of 1.44 M change by more than 2 levels from one frame to the next (0.011 to 0.016 %), where 100 to 145 did (0.007 to 0.010 %), the largest change 9 to 11 levels as before. Flying in at 15 m/s, three new bright flecks a frame at most, round the village's lights, as before.
+The floor stayed at 0 (`LIT_NIGHT_FLOOR`) until the owner said.
+
+**The owner (2026-12-12): "Yes, floor at +1".** `LIT_NIGHT_FLOOR` is 1: a night with lamps is
+exposed at EV100 +1 at least, the key the research gives a lit night (§8.2), and
+`r.exposure.night_floor` still sets another. The street lamps keep their 7.6 lux: their pools
+show a stop under what the owner kept in October, as in the picture the choice was made from. A
+night without lamps keeps the moonlit key, and the day is as it was. The village at 21:00 and
+midnight before and after: `reports/2026-12-12-night-lamps/floor-0-to-1.png`.
 
 *(research: home-lighting.md, night-sky.md, local-exposure.md; D-046, D-067)*
 
@@ -14537,7 +14551,7 @@ as above (this is a reading of the claims, not counsel's); or B, or C, or counse
 **Not in this decision:** the picture's own leaves (the cards, the shoots of #379), the tier
 without rays (its heights' crowns, D-108), the impostors' lighting (D-075).
 
-## D-115 — The far steps of crowns whose leaves are shoots: their own impostor from sooner, the rays' crowns refitted 🟡 (proposed 2026-12-12, #379; for the owner to choose; D-075, D-091, D-114)
+## D-115 — The far steps of crowns whose leaves are shoots: their own impostor from sooner, the rays' crowns refitted ✅ (proposed 2026-12-12, #379; the owner the same day: "B, as recommended"; D-075, D-091, D-114)
 
 **The question** (#379, D-091's "next"). The shoots at the twigs' tips are the picture the owner
 accepted (2026-10-31). What stands in for a crown far off is still made from its lumps: the
@@ -14677,3 +14691,6 @@ Then the default, and the owner's walk among the village's trees (#379).
 **For the owner to choose:** B (recommended), A, C or D for the drawn steps; and whether step 1,
 the rays' crowns, goes ahead behind `--twig-leaves` at once, whatever the drawn steps (it changes
 no picture's step and is two numbers and a size).
+
+**The owner (2026-12-12):** "B, as recommended". So B's three steps in their order, each measured
+before the next, the rays' crowns first.

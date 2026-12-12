@@ -39,10 +39,12 @@ const START_READINGS: u32 = 10;
 /// [`AutoExposure::night_floor`]'s default, the automatic range's floor: no floor.
 pub const NO_NIGHT_FLOOR: f32 = -6.0;
 
-/// [`AutoExposure::night_floor`] for a night with lamps (D-080, the owner's go of 2026-10-31):
-/// EV100 0, at which the village's lit windows show their rooms, the lamp-lit paving stays
-/// readable and the moonlit facades go darker (`research/home-lighting.md` §8.2).
-pub const LIT_NIGHT_FLOOR: f32 = 0.0;
+/// [`AutoExposure::night_floor`] for a night with lamps (D-080): EV100 +1, the key
+/// `research/home-lighting.md` §8.2 gives a lit night. The owner's choice of 2026-12-12, from the
+/// floors 0, +1 and +2 side by side: the street stays readable under its lamps and the lit
+/// windows lose some of their glare. It was 0 from 2026-10-31, when the street lamps carried a
+/// quarter of their light and at +1 the street round them went nearly black.
+pub const LIT_NIGHT_FLOOR: f32 = 1.0;
 
 /// Exposure multiplier for an exposure value at ISO 100: the luminance `1.2 · 2^EV100`
 /// (cd/m²) saturates the sensor and maps to 1.
