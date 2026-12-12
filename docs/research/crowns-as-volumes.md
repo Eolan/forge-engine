@@ -96,6 +96,7 @@ by its snippet).
   the same T. It also ends a ray at its first crown taken.
 - **Found on the way, in what Forge already does** (for the owner; #436): the jelly's tinted shadow
   (#180) multiplies the sun's light by the jelly a ray to a point of the sun's disc crossed, which
-  is nearer that claim's words than anything in D-114.
+  is nearer that claim's words than anything in D-114. Since 2026-12-12 that ray goes to the sun's
+  centre, one direction (D-051's amendment): nothing is spread over the light's size.
 - **Still to do before a commercial release:** the holder searches that did not run, and a
   freedom-to-operate check by counsel, as for every patent note here.

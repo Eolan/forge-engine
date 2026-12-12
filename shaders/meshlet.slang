@@ -9566,10 +9566,14 @@ uint shade_pixel<let SHADOWS : int>(uint class_index, uint2 pixel, uint vis)
         else
             s.shadow = sun_shadow(f, surface_scene, shadow_n, sun_disc_point(pixel, f[0].noise_frame), sun_bias);
         // The jelly the sunlight crossed on its way tints it (#180): the rays above see through
-        // jelly, and one more ray, to a point of the disc that turns with TAA's cycle, measures
-        // how much it crossed (TAA averages the points into the tint's penumbra). Not the grass's.
+        // jelly, and one more ray measures how much it crossed. To the sun's centre, one
+        // direction, as a hit's own (`hit_sunlight`): not to a point of its disc, which gave
+        // the tint a penumbra of its own, a few millimetres under a slime, by rays spread over
+        // the light's size whose light through transparent bodies is gathered, which is how
+        // Electronic Arts' US 10,762,695 words its first claim (#436, until counsel has read
+        // it). The shadow's own penumbra is the rays' above. Not the grass's.
         if (!grass && (f[0].flags & FLAG_JELLY) != 0 && any(s.shadow > 0.0))
-            s.shadow *= jelly_transmittance(f, sun_ray(f, surface_scene, shadow_n, sun_disc_point(pixel, f[0].noise_frame), sun_bias));
+            s.shadow *= jelly_transmittance(f, sun_ray(f, surface_scene, shadow_n, float2(0.0), sun_bias));
     }
     // Under the clouds (#145).
     if (resolve_push.cloud_shadow != 0xFFFFFFFFu)

@@ -3320,6 +3320,18 @@ forward pass (D-038).
   committed, each distance counted negative into a body and positive out of it. The point of
   the disc turns with TAA's cycle, which softens the tint's edge into a penumbra, as the
   shadows were before SIGMA (#54).
+  - **Amended 2026-12-12 (#436, the owner: "follow recommendations"): the tint's ray goes to the
+    sun's centre, one direction.** D-114's patent search met Electronic Arts' US 10,762,695 B1
+    (US, live to about 2039-02), whose first claim words shadows as several rays towards a
+    light, in directions within a range set by its size, and an occlusion value made by
+    accumulating the lighting information of the transparent objects they cross. A ray to a
+    point of the disc, its light multiplied by the jelly it crossed, was near those words; a
+    ray to the centre spreads nothing over the light's size, as the hits' own tint rays never
+    did. The tint keeps its colour and loses a penumbra of its own, a few millimetres wide
+    under a slime; the shadow's penumbra is the opaque rays', unchanged. The creatures' lab,
+    five captures: 33 to 1,178 pixels of 2.25 M differ, by 14 levels at most (ꟻLIP means 0.0007
+    to 0.0015), along the pools' edges. A reading of the claim, not counsel's: with the rest
+    before a commercial release.
 
 *Not chosen:* a forward pass after the resolve reading a copy of the scene, as the water and
 the island's slimes do. It needs the body drawn outside the visibility buffer (a forward draw of
@@ -14232,7 +14244,7 @@ density" ran on a general web search only, and the claims of seven Chinese veget
   value: the denoisers' matter, SIGMA being NVIDIA's own SDK), Sony's US 11,704,859 (the GPU's
   hardware traversal and the shader's test of transparent parts: the hardware's and its API's), and,
   in what Forge already does, the jelly's tinted shadow, nearer Electronic Arts' claim than
-  anything here (#436).
+  anything here (#436; since 2026-12-12 its tint's ray goes to the sun's centre alone, D-051).
 
 **For the owner (2026-12-11):** the go on A as amended, with a live patent near it stepped round
 as above (this is a reading of the claims, not counsel's); or B, or C, or counsel first.
