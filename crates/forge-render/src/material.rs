@@ -597,6 +597,10 @@ pub const MATERIAL_MASK_PAIRS: u32 = 262144;
 /// ([`forge_core::material::Parallax`], D-107).
 pub const MATERIAL_RELIEF: u32 = 524288;
 
+/// [`GpuMaterial`]'s flags: with [`MATERIAL_MASKED`], the cut-out's alpha grows with its mip
+/// level in the camera's raster ([`forge_core::material::UvMapping::fuller_far`], D-116).
+pub const MATERIAL_FULLER_FAR: u32 = 2097152;
+
 /// [`GpuMaterial`]'s flags: with [`MATERIAL_INTERIOR`], align each window's room box to its
 /// per-window UVs (`floor(uv)` = room id, `frac(uv)` = pane position) so batched/whole-building
 /// meshes never cut a partition wall through a window (`RenderLayer::interior_uv`).
@@ -1480,6 +1484,11 @@ pub fn gpu_rows(table: &MaterialTable, textures: Option<&TextureSet>) -> Vec<Gpu
                     } else {
                         0
                     }
+                    | if uv.alpha_cutoff.is_some() && uv.fuller_far {
+                        MATERIAL_FULLER_FAR
+                    } else {
+                        0
+                    }
                     | if r.double_sided {
                         MATERIAL_DOUBLE_SIDED
                     } else {
@@ -2014,6 +2023,47 @@ mod tests {
         assert_eq!(plain.flags & MATERIAL_ROOM_ATLAS, 0);
         assert_ne!(plain.flags & MATERIAL_UV, 0);
         assert_ne!(plain.flags & MATERIAL_MASKED, 0);
+    }
+
+    #[test]
+    fn a_cut_out_grows_fuller_far_off_only_where_asked() {
+        let mut table = MaterialTable::new();
+        let cut = UvMapping {
+            alpha_cutoff: Some(0.5),
+            ..UvMapping::default()
+        };
+        let leaves = |uv| RenderLayer {
+            uv: Some(uv),
+            foliage: true,
+            ..RenderLayer::default()
+        };
+        let as_cut = table.add(Material::new("leaves as cut", leaves(cut)));
+        let fuller = table.add(Material::new(
+            "leaves fuller far off",
+            leaves(UvMapping {
+                fuller_far: true,
+                ..cut
+            }),
+        ));
+        // Without a cut-off there is no cut-out to grow.
+        let whole = table.add(Material::new(
+            "not cut out",
+            leaves(UvMapping {
+                fuller_far: true,
+                ..UvMapping::default()
+            }),
+        ));
+        let rows = gpu_rows(&table, None);
+        let flags = |id: forge_core::material::MaterialId| rows[id.0 as usize].flags;
+        assert_eq!(flags(as_cut) & MATERIAL_FULLER_FAR, 0);
+        assert_ne!(flags(fuller) & MATERIAL_FULLER_FAR, 0);
+        assert_eq!(flags(whole) & MATERIAL_FULLER_FAR, 0);
+        // Nothing else of the row changes: the rays meet it as cut.
+        assert_eq!(flags(fuller) & !MATERIAL_FULLER_FAR, flags(as_cut));
+        assert_eq!(
+            rows[fuller.0 as usize].alpha_cutoff,
+            rows[as_cut.0 as usize].alpha_cutoff
+        );
     }
 
     #[test]

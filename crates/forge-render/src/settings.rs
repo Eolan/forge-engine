@@ -62,6 +62,17 @@ pub fn aa_jitter_of(index: usize) -> crate::taa::NativeJitter {
     }
 }
 
+/// Whether the cut-outs that grow fuller as they draw smaller do
+/// ([`forge_core::material::UvMapping::fuller_far`], D-116): the leaves as shoots.
+pub fn fuller_cutouts() -> Spec<bool> {
+    Spec::bool(
+        "r.cutouts.fuller",
+        true,
+        "Leaves that close their gaps as they draw smaller (the leaves as shoots, D-116): 0 \
+         draws them as their map cuts them, to compare. Their impostors keep their bake.",
+    )
+}
+
 /// [`dlss_mode`]'s choices: DLSS's upscaling modes, after DLAA in [`DlssMode::ALL`].
 pub const DLSS_MODES: &[&str] = &["quality", "balanced", "performance", "ultra-performance"];
 

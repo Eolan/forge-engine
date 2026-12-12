@@ -257,7 +257,8 @@ decision is waiting (none is 🟡).
   it stands is the owner's to choose in flight. Before the default: the shoots' own shimmer
   (#440: diagnosed, D-116 ✅, the upscaler following the jitter's cycle on the sky through an open
   crown; four jitter positions at the shown size halve it on a still camera and are the default
-  since 2026-12-12; what is left, six times the lumps' still and twice in a turn, waits for the
+  since 2026-12-12, and the shoots' cut-outs grow fuller far off, a third less again and in a
+  turn too; what is left, four times the lumps' still and 1.5 times in a turn, waits for the
   owner's eye), and their cost on the ground (the main street 46.7 ms for the lumps' 32.4 on the
   laptop).
 - **The wood's exposure** (D-093): done, a quarter of the way.

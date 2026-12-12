@@ -273,6 +273,11 @@ twice:
 - A second pipeline with no face culling draws only them, the UVs interpolated. Its fragment
   shader discards a single-sided row's back faces and a cut-out row's texels whose base colour
   alpha falls under the row's cutoff.
+- A row may grow fuller as it draws smaller (`UvMapping::fuller_far`, D-116: the leaves as
+  shoots): in the camera's raster its alpha is scaled by the mip level its map is read at, up to
+  twice, so leaves a pixel or two across close the gaps an upscaler's jitter turned into
+  shimmer. The rays and the shadow rings' raster meet it as cut; `r.cutouts.fuller 0` draws it
+  as cut.
 
 The other clusters keep a fragment shader without `discard`, and with it the early depth test.
 A scene without such rows records no second draw. The rays meet the same surface:

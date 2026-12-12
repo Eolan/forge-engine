@@ -185,6 +185,7 @@ static const uint MATERIAL_FLAG_DRAWN_AFTER = 8192; // left out of the visibilit
 static const uint MATERIAL_FLAG_MASK_PAIRS = 262144; // with MULTILAYER: its masks two a texture (BC5), the ninth and tenth in mask_texture_8 and _9
 static const uint MATERIAL_FLAG_RELIEF = 524288; // a height map marched in the resolve (D-107, `relief_surface`)
 static const uint MATERIAL_FLAG_INTERIOR_UV = 1048576; // with INTERIOR: align each window's room to its per-window UV cell (`RenderLayer::interior_uv`)
+static const uint MATERIAL_FLAG_FULLER_FAR = 2097152; // with MASKED: the cut-out's alpha grows with its mip level in the camera's raster (`fuller_alpha`, D-116)
 static const uint CUTOUT_GROUND_WINDOW = 1u << 31; // `cluster_cutouts`: windowed ground reaching into the ground window (#197)
 static const uint CUTOUT_LADDER = 1u << 30;        // `describe_cluster`: a cluster of an instance crossing its ladder (D-075), dithered (`cutout_kept`)
 static const uint MESH_WINDOWED_GROUND = 1;     // Mesh::flags: its fragments in the frame's ground window go (#197)
@@ -275,6 +276,8 @@ static const uint OPTION_HEIGHT_LIGHT = 1u << 23;
 static const uint OPTION_HEIGHT_STREETS = 1u << 24;
 // D-110 (`r.rays.fade`): rays test INSTANCE_FADING candidates against their D-106 drawn share.
 static const uint OPTION_FADE_RAYS = 1u << 28;
+// The cut-outs that grow fuller as they draw smaller do (`fuller_alpha`, `r.cutouts.fuller`).
+static const uint OPTION_FULLER_CUTOUTS = 1u << 29;
 static const uint OPTION_RING_MOVERS = 1u << 17;
 // With OPTION_RING: a ring past the scene's far shadows, whose casters are the far shadow rays' world.
 static const uint OPTION_RING_FAR = 1u << 18;
@@ -3556,7 +3559,7 @@ void frag_ring_cutout_main(float4 position : SV_Position, float2 uv : TEXCOORD0,
     float2 dx = ddx(uv);
     float2 dy = ddy(uv);
     // Both faces, as the rays meet them: `true` for the face the camera's raster would test.
-    if (!cutout_kept(push.frame, id, uv, true, ground, dx, dy, slant, position, 1.0))
+    if (!cutout_kept(push.frame, id, uv, true, ground, dx, dy, slant, position, 1.0, false))
         discard;
 }
 
@@ -3566,7 +3569,7 @@ void frag_ring_fallback_cutout_main(float4 position : SV_Position, nointerpolati
     uint id = id_base | triangle;
     float2 dx = ddx(uv);
     float2 dy = ddy(uv);
-    if (!cutout_kept(push.frame, id, uv, true, ground, dx, dy, slant, position, 1.0))
+    if (!cutout_kept(push.frame, id, uv, true, ground, dx, dy, slant, position, 1.0, false))
         discard;
 }
 
@@ -3979,6 +3982,25 @@ GrassHit grass_hit(Frame* f, uint vis, uint2 pixel, float2 size)
 // The cut-outs' alpha test's mip bias (`cutout_kept`): one level finer than the colour's.
 static const float CUTOUT_MIP_BIAS = -1.0;
 
+// A cut-out that grows fuller as it draws smaller (MATERIAL_FLAG_FULLER_FAR, D-116; the alpha
+// scaled by its mip level, as Ben Golus's "mip map alpha scaling"): its alpha times 1 where its
+// map is read at FULLER_FROM's mip level or a finer one, FULLER_RATE more per level past it, up
+// to FULLER_MOST. An open crown's leaves a pixel or two across leave as many gaps onto the sky,
+// which an upscaler's jitter turns into shimmer (#440); the leaves drawn large keep their cut.
+// At level 4 a pixel spans 16 texels, a shoot's card 32 px across in its 2048 atlas. A most of 3
+// steadies a little more and closes the mid crowns seen from the air into dark masses.
+static const float FULLER_FROM = 4.0;
+static const float FULLER_RATE = 1.0;
+static const float FULLER_MOST = 2.0;
+
+// The factor on a fuller cut-out's alpha where a pixel of the window spans `px` texels of its
+// map across and `py` down.
+float fuller_alpha(float2 px, float2 py)
+{
+    float level = 0.5 * log2(max(max(dot(px, px), dot(py, py)), 1e-12));
+    return 1.0 + clamp((level - FULLER_FROM) * FULLER_RATE, 0.0, FULLER_MOST - 1.0);
+}
+
 // How far from the camera the fragment at `position` (`SV_Position`: pixels, and the reversed-Z
 // depth, znear over the view depth) lies, metres.
 float pixel_distance(Frame* f, float4 position)
@@ -3996,8 +4018,9 @@ float pixel_distance(Frame* f, float4 position)
 // the share its bars cover (`grating_coverage`) against the frame's spatio-temporal noise at
 // `pixel`, `duv_dx` and `duv_dy` the UV's change per pixel and `slant` the view's (`card_slant`).
 // `lod_scale` scales that change for the alpha map's mip alone: the view's `texture_lod_scale`,
-// 1 for a draw no upscaler follows (the rings').
-bool cutout_kept(Frame* f, uint id, float2 uv, bool front, float2 ground, float2 duv_dx, float2 duv_dy, float slant, float4 position, float lod_scale)
+// 1 for a draw no upscaler follows (the rings'). `camera`: the camera's raster, where a row that
+// grows fuller far off does (`fuller_alpha`); not the rings'.
+bool cutout_kept(Frame* f, uint id, float2 uv, bool front, float2 ground, float2 duv_dx, float2 duv_dy, float slant, float4 position, float lod_scale, bool camera)
 {
     uint2 pixel = uint2(position.xy);
     uint slot = id >> VISIBILITY_TRIANGLE_BITS;
@@ -4087,6 +4110,16 @@ bool cutout_kept(Frame* f, uint id, float2 uv, bool front, float2 ground, float2
         float2 tdx = float2(dot(mat.uv_u.xy, duv_dx), dot(mat.uv_v.xy, duv_dx)) * scale;
         float2 tdy = float2(dot(mat.uv_u.xy, duv_dy), dot(mat.uv_v.xy, duv_dy)) * scale;
         alpha *= g_sampled_images[NonUniformResourceIndex(mat.albedo_texture)].SampleGrad(g_samplers[NonUniformResourceIndex(mat.sampler)], t, tdx, tdy).a;
+        if (camera && (mat.flags & MATERIAL_FLAG_FULLER_FAR) != 0 && (f[0].options & OPTION_FULLER_CUTOUTS) != 0u)
+        {
+            uint width, height;
+            g_sampled_images[NonUniformResourceIndex(mat.albedo_texture)].GetDimensions(width, height);
+            // The texels a pixel of the window spans, across and down.
+            float2 size = float2(float(width), float(height)) * lod_scale;
+            float2 px = float2(dot(mat.uv_u.xy, duv_dx), dot(mat.uv_v.xy, duv_dx)) * size;
+            float2 py = float2(dot(mat.uv_u.xy, duv_dy), dot(mat.uv_v.xy, duv_dy)) * size;
+            alpha *= fuller_alpha(px, py);
+        }
     }
     return alpha >= mat.alpha_cutoff;
 }
@@ -4096,7 +4129,7 @@ uint frag_cutout_main(float4 position : SV_Position, float2 uv : TEXCOORD0, floa
 {
     float2 dx = ddx(uv);
     float2 dy = ddy(uv);
-    if (!cutout_kept(push.frame, id, uv, front, ground, dx, dy, slant, position, push.frame[0].texture_lod_scale))
+    if (!cutout_kept(push.frame, id, uv, front, ground, dx, dy, slant, position, push.frame[0].texture_lod_scale, true))
         discard;
     return id;
 }
@@ -4107,7 +4140,7 @@ uint frag_fallback_cutout_main(float4 position : SV_Position, nointerpolation ui
     uint id = id_base | triangle;
     float2 dx = ddx(uv);
     float2 dy = ddy(uv);
-    if (!cutout_kept(push.frame, id, uv, front, ground, dx, dy, slant, position, push.frame[0].texture_lod_scale))
+    if (!cutout_kept(push.frame, id, uv, front, ground, dx, dy, slant, position, push.frame[0].texture_lod_scale, true))
         discard;
     return id;
 }

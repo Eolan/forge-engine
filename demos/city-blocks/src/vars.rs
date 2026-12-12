@@ -24,6 +24,8 @@ pub(crate) struct RenderVars {
     fsr_velocity_factor: Var<f64>,
     /// The jitter's positions at the window's size (`r.aa.jitter`, #440).
     aa_jitter: Var<usize>,
+    /// The cut-outs that grow fuller far off do (`r.cutouts.fuller`, D-116).
+    fuller_cutouts: Var<bool>,
     tonemap: Var<usize>,
     bloom: Var<bool>,
     bloom_strength: Var<f64>,
@@ -303,6 +305,7 @@ impl Gallery {
             fsr_sharpness: s.add(rs::fsr_sharpness(rs::FSR_SHARPNESS)),
             fsr_velocity_factor: s.add(rs::fsr_velocity_factor(rs::FSR_VELOCITY_FACTOR)),
             aa_jitter: s.add(rs::aa_jitter()),
+            fuller_cutouts: s.add(rs::fuller_cutouts()),
             tonemap,
             bloom: s.add_from(rs::bloom(true), true, self.bloom_on),
             // A look's own as the setting's default (`--set` and forge.cfg win over it), written as in decimal.
@@ -793,6 +796,9 @@ impl Gallery {
             {
                 fsr.velocity_factor = factor;
             }
+        }
+        if changed(v.fuller_cutouts) {
+            self.renderer.fuller_cutouts = s.get(v.fuller_cutouts);
         }
         if s.changed_since(v.aa_jitter, seen) {
             // Another set of positions: the upscaler's history was made of the other's.

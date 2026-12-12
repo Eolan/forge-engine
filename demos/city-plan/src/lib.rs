@@ -7405,7 +7405,10 @@ const SHOOT_CROWN_DENSITY: f32 = 0.55;
 /// all the way (ꟻLIP's mean from the air, on the green, over the junction), its sun through its
 /// crown's volume: 0.0267, 0.0050, 0.0046 as baked; 0.0266, 0.0046, 0.0046 at 2; 0.0300, 0.0048,
 /// 0.0048 at 3; 0.0355, 0.0054, 0.0052 at 6. As baked a small tree's impostor all but vanished
-/// and a far wood kept no crown; from 2 both stand.
+/// and a far wood kept no crown; from 2 both stand. Fitted again with the shoots' cut-outs fuller
+/// far off (D-116; at four jitter positions, where two images of one scene stand further apart):
+/// 0.0389, 0.0077, 0.0118 at 2 and 0.0389, 0.0079, 0.0118 at 1.5, for 0.0426, 0.0073, 0.0123
+/// before that change.
 const SHOOT_IMPOSTOR_COVER: f32 = 2.0;
 
 /// [`CROWN_CORE`] for a plant whose leaves are shoots: none. A crown of shoots is open to the
@@ -8258,6 +8261,10 @@ impl Scenario for PlanScenario {
                                 normal_strength: LEAF_NORMAL_STRENGTH,
                                 uv: Some(UvMapping {
                                     alpha_cutoff: Some(0.5),
+                                    // The shoots' leaves close their gaps as they draw
+                                    // smaller (D-116): an open crown's shimmer is the sky
+                                    // between leaves a pixel or two across.
+                                    fuller_far: self.leaves == forge_geom::flora::Leaves::Shoots,
                                     ..UvMapping::default()
                                 }),
                                 foliage: true,

@@ -14824,7 +14824,8 @@ the lumps' village draws as it did.
   through the crowns adds none. #440. Diagnosed the same day (D-116): no shading term, but the
   upscaler's picture following the jitter's cycle on the sky seen through an open crown; four
   jitter positions for eight halve it, and are the default since the owner's yes that day
-  (`r.aa.jitter`).
+  (`r.aa.jitter`); the shoots' cut-outs fuller far off take a third more, in a turn too
+  (`r.cutouts.fuller`).
 - **What the shoots cost after steps 1 and 2** (the frame, the lumps' beside it): from the air
   39.2 ms for 30.5, on the main street 46.7 for 32.4 (the geometry 15.0 for 5.9, the probes' rays
   and the shadows about 5 more).
@@ -14937,12 +14938,17 @@ the jitter (the soft shadows', the occlusion's, the probes' turns) keeps its eig
    still and walking, with `--twig-leaves` and without: `city-plan --village 600 --twig-leaves
    --set r.aa.jitter=8` for the cycle before it, or the variable in the console to switch live.
 2. **Fuller cut-outs with distance for the shoots,** on top or instead: a third less flicker
-   for a tenth of the mid crowns' detail. Recommended only if 1 is not enough.
+   for a tenth of the mid crowns' detail. Recommended only if 1 is not enough. Answered: yes
+   (the last section).
 3. **Whether what is left stands in the way of `--twig-leaves` as the default.** It is slight
    per pixel (under 8 levels on 99.85 % of a crown) and the lumps' own outlines do it too.
 
 **Patents.** A rotated grid of four sample positions is the 1990s graphics cards' anti-aliasing
-pattern; no patent in force is known for it and none was searched. Nothing else here is built.
+pattern; no patent in force is known for it and none was searched. The fuller cut-outs (the last
+section) scale a cut-out's alpha by its mip level, a published practice (Golus, 2017). They
+remove no leaf and keep no total area, where Pixar's stochastic simplification (US 7,973,789 B2,
+in force until about 2028-11-10; D-075's research) prunes elements and enlarges the ones it
+keeps; no search was run for them either.
 
 **Accepted and built (2026-12-12): the owner, "Yes, default 4".** The rotated grid's four
 positions are the jitter of every demo that jitters at the size it shows (`NativeJitter`'s
@@ -14975,4 +14981,72 @@ no accepted set of its own:
   positions, so every image drawn with DLAA or FSR differs there until they are taken again on
   this commit (`tools/verify.sh` with `--expect`, `tools/map-check.sh --accept`); the night's
   check fails on them before that. No pass changes, so no timing was taken.
-- **Still the owner's:** 2 and 3 above.
+- **Still the owner's:** 3 above; 2 was answered the same evening (below).
+
+**Fuller cut-outs built (2026-12-12): the owner, "Yes, build them".** A cut-out row may grow
+fuller as it draws smaller (`UvMapping::fuller_far`, `MATERIAL_FLAG_FULLER_FAR`; in city-plan
+the shoots' leaves). In the camera's raster its alpha is scaled by the mip level its map is read
+at, at the window's size and along the pixel's longer way (`fuller_alpha` in `meshlet.slang`):
+times 1 up to level 4 (a pixel spanning 16 texels: a shoot's card 32 px across in its 2048
+atlas), one more per level, twice at most. It is Ben Golus's mip map alpha scaling (2017), which
+he gives to keep a cut-out's cover; here, over mips that keep it already (Castaño's, D-013), to
+close the gaps a pixel no longer resolves. The rays and the shadow rings' raster meet the leaves
+as cut. `r.cutouts.fuller 0` draws them as cut, to compare live (their impostors keep their
+bake). The lumps' leaves are as they were.
+
+- **The ramp, chosen among ten** (the main street, the shoots without their impostor, four
+  jitter positions; over the cycle, the whole image, the crown, the trees 30 m off):
+
+  | From level, per level, at most | Flicker | The crown's detail |
+  |---|---|---|
+  | As cut | 0.84, 1.77, 1.73 % | 11.49 |
+  | 4, 1, **2** (built) | 0.56, 1.19, 1.12 % | 10.01 |
+  | 4, 1, 3 | 0.50, 1.06, 0.97 % | 9.64 |
+  | 4, 1, 4 | 0.48, 1.02, 0.91 % | 9.55 |
+  | 3, 1, 3 | 0.49, 1.05, 0.95 % | 9.57 |
+  | 5, 1, 3 | 0.53, 1.15, 1.01 % | 10.00 |
+  | 4, 2, 3 | 0.49, 1.05, 0.96 % | 9.57 |
+  | 4, 0.5, 2 | 0.56, 1.21, 1.13 % | 10.08 |
+  | Every level, twice | 0.56, 1.19, 1.11 % | 10.00 |
+
+  That view's crown is past level 5 nearly everywhere (its cards 16 px and less, many seen
+  edge-on), so where the ramp starts matters little there; it is what keeps a branch a few
+  metres off as cut. A most of 3 steadies 7 points more and turns the mid crowns seen from the
+  air into dark masses; 2 is what the proposal offered.
+- **As shipped, with the impostors:**
+
+  | | As cut | Fuller |
+  |---|---|---|
+  | Still, over the cycle: the whole image, the crown, 30 m off, the far line | 0.89, 1.76, 1.73, 2.95 % | 0.60, 1.18, 1.13, 1.65 % |
+  | Turning 2 px a frame | 2.69–2.84 % | 1.85–1.94 % |
+  | The crown's detail, its mean level | 11.46, 37.1 | 9.99, 35.3 |
+
+  The lumps: 0.14 % still (their crown 0.04 %), 1.19 to 1.26 % turning. So the shoots now flicker
+  4 times the lumps on a still camera (7 times when #440 was filed) and 1.5 times in a turn
+  (2.2): the first lever that moves the turn.
+- **The look.** Past ten metres a crown reads denser, and about 5 % darker where the sky showed
+  through (`fuller-green.png`, `fuller-main-street.png`); from the air the mid trees drawn as
+  shoots turn from a pale speckle into dark crowns, nearer the impostors beside them
+  (`fuller-air.png`). A near branch keeps its cut (its detail 7.89 → 7.78). ꟻLIP's mean, before
+  against after: 0.040 from the air, 0.033 on the green, 0.028 at the junction.
+- **The impostor's hand-over.** Its cover stays twice over: against the shoots drawn all the way
+  0.0389, 0.0077 and 0.0118 (the air, the green, the junction) at 2 and the same at 1.5, for
+  0.0426, 0.0073 and 0.0123 as cut. The walk-in counts 5 pops for 3: the ground's by two small
+  trees known since the morning (the same tiles; scores 5.1 to 5.6 for 5.0 to 6.8, round the
+  5-level line, where eight jitter positions counted 1 this afternoon), none on a crown. The
+  lumps' walk-in: 0.
+- **Under an upscaler** the crowns take the same change (DLSS performance: the crown's mean
+  level 36.9 → 35.1, DLAA's 37.1 → 35.3), as #382 asks. Its still flicker, led by its longer
+  cycle, does not move (4.08 % of the image both ways).
+- **Cost:** none. The geometry's first pass 13.2 → 13.1 ms from the air, 8.3 → 6.5 at the
+  junction, 5.6 → 5.2 on the green, one run each: fuller leaves hide more behind them.
+- **Checks** (the laptop). The lumps' village draws as before: 0 px on the main street against
+  the build before, and the map check against its accepted set within the run-to-run noise of
+  #437 (9 views at 0 px, the other four 1 to 10 px). The shoots on the mesh path against the
+  fallback, the serial frame: 0 px on the main street; on the green two runs of either path
+  differ by the same 9 px as the paths do, and a mesh run equals a fallback run to the pixel.
+  Validation with the synchronization checks, the shoots with rays, without (`r.rays 0`) and on
+  the fallback: no message. The gate by hand: 1,245 tests, the demos' 66.
+- **Not measured:** DLSS quality and balanced, the night, the RTX 5070 Ti, a walk by eye.
+- **Still the owner's:** 3 above, and whether the crowns' denser look past ten metres is the
+  one wanted (`r.cutouts.fuller` to compare; `FULLER_MOST` and `FULLER_FROM` to move it).

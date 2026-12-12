@@ -2867,7 +2867,11 @@ between frames for the lumps' 0.3 % (#440). It is the upscaler's picture followi
 eight-frame cycle on the sky seen through an open crown, not a shading term (D-116): over four
 jitter positions (the default since that day; `r.aa.jitter 8` for the eight before) half as many
 pixels change, 0.89 % of the image over the cycle for 1.96 %, the lumps' 0.14 for 0.29, and the
-same in a turn. Cut that day without a pixel moved: the rays' opacity micromaps, one for every cluster
+same in a turn. The shoots' leaves also grow fuller as they draw smaller (their alpha scaled by
+the mip level it is read at, up to twice, past cards 32 px across; `r.cutouts.fuller 0` draws
+them as cut): 0.60 % of the image still, and 1.8 to 1.9 % turning 2 px a frame for 2.7 to 2.8
+(the lumps 1.2 to 1.3), for 13 % of a crown's detail (`fuller-green.png`, `fuller-air.png` in
+`reports/2026-12-12-shoots-shimmer/`). Cut that day without a pixel moved: the rays' opacity micromaps, one for every cluster
 that draws a card (D-075), `shadow/trace` 13 to 16 % cheaper and a start 5 to 6 s where it took
 13 to 19.
 

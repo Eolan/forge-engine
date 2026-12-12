@@ -3185,6 +3185,10 @@ Measured on b6b2a400, before the micromaps' fix above.
   since 2026-12-12), the lumps 0.29 and 0.14 %; turning 2 px a frame the same at both (the
   shoots 2.7 to 2.9 %, the lumps 1.2 to 1.3 %). The still-camera figures quoted in this file
   before that day were taken at eight positions, frames ten apart.
+- **The shoots' cut-outs fuller far off** (D-116, `r.cutouts.fuller`): the still shimmer 0.89 →
+  0.60 % of the main street, turning 2.7–2.8 → 1.8–1.9 %. No cost: the geometry's first pass
+  13.2 → 13.1 ms from the air, 8.3 → 6.5 at the junction (`--view=21.6,12,-36.5,-0.0,-30`),
+  5.6 → 5.2 on the green, one run each (fuller leaves hide more behind them).
 - **The options for its far steps and their costs:** D-115.
 
 ## Small meshes' pages shared (#387, 2026-11-01)

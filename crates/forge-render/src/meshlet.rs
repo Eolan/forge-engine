@@ -940,6 +940,10 @@ const OPTION_HEIGHT_STREETS: u32 = 1 << 24;
 /// `options`: rays test [`Visibility::fading`] instances stochastically against their D-106 drawn
 /// share (D-110, `r.rays.fade`, `OPTION_FADE_RAYS`).
 const OPTION_FADE_RAYS: u32 = 1 << 28;
+/// The frame option: the cut-outs that grow fuller as they draw smaller do
+/// ([`forge_core::material::UvMapping::fuller_far`], `r.cutouts.fuller`,
+/// `OPTION_FULLER_CUTOUTS`).
+const OPTION_FULLER_CUTOUTS: u32 = 1 << 29;
 /// `options`, with the heights' light: it takes the street cubes' colour where one stands
 /// (`OPTION_HEIGHT_COLOUR`, #420).
 const OPTION_HEIGHT_COLOUR: u32 = 1 << 26;
@@ -5716,6 +5720,10 @@ pub struct MeshletRenderer {
     /// Whether rays test [`Visibility::fading`] instances stochastically against their D-106 drawn
     /// share (D-110, `r.rays.fade`, off by default until measured on the city flight).
     pub fade_rays: bool,
+    /// Whether the cut-outs that grow fuller as they draw smaller do
+    /// ([`forge_core::material::UvMapping::fuller_far`], `r.cutouts.fuller`): off draws them
+    /// as their maps cut them, to compare.
+    pub fuller_cutouts: bool,
 }
 
 /// What to draw this frame.
@@ -6370,6 +6378,7 @@ impl MeshletRenderer {
             decal_mirrors: true,
             relief: crate::parallax::ReliefSettings::default(),
             fade_rays: false,
+            fuller_cutouts: true,
         })
     }
 
@@ -6989,6 +6998,11 @@ impl MeshletRenderer {
                     0
                 }
                 | if self.fade_rays { OPTION_FADE_RAYS } else { 0 }
+                | if self.fuller_cutouts {
+                    OPTION_FULLER_CUTOUTS
+                } else {
+                    0
+                }
                 | self.relief.option_bits(),
             ground_window: scene.ground_window.get(),
             planet: scene.planet.get().camera,

@@ -122,6 +122,12 @@ pub struct UvMapping {
     /// Where the surface is cut out: pixels whose base colour alpha (`alpha` times the base
     /// colour map's) falls under it are not drawn, and rays pass them (glTF's `MASK`, #171).
     pub alpha_cutoff: Option<f32>,
+    /// With `alpha_cutoff`: the cut-out grows fuller as it draws smaller (D-116). In the camera's
+    /// raster its alpha is scaled up with the mip level its map is read at, so leaves a few
+    /// pixels across close the gaps between them, which an upscaler's jitter turned into
+    /// shimmer; drawn large it is as its map cuts it. The rays and the shadows' own raster meet
+    /// it as cut.
+    pub fuller_far: bool,
     /// The base colour factor's alpha. A layered material's layer ([`Multilayer`]): its opacity,
     /// the share of its mask it covers.
     pub alpha: f32,
@@ -210,6 +216,7 @@ impl Default for UvMapping {
             occlusion_strength: 1.0,
             emissive_texture: None,
             alpha_cutoff: None,
+            fuller_far: false,
             alpha: 1.0,
             levels: None,
             metalness_texture: None,
