@@ -31,7 +31,6 @@ clap = { workspace = true }
 forge-app = { workspace = true }
 forge-audio = { workspace = true }
 forge-core = { workspace = true }
-forge-anim = { workspace = true }
 forge-geom = { workspace = true }
 forge-nav = { workspace = true }
 forge-physics = { workspace = true }
