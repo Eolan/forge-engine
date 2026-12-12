@@ -15051,5 +15051,7 @@ bake). The lumps' leaves are as they were.
   ballad's HDR frame 600 apart (92 px, #71's flake), and the A/B harness and the mesh path
   against the fallback 0 px within the new set.
 - **Not measured:** DLSS quality and balanced, the night, the RTX 5070 Ti, a walk by eye.
-- **Still the owner's:** 3 above, and whether the crowns' denser look past ten metres is the
-  one wanted (`r.cutouts.fuller` to compare; `FULLER_MOST` and `FULLER_FROM` to move it).
+- **The look is kept** (the owner, 2026-12-12, asked whether the denser crowns past ten metres
+  are the look wanted for the shoots: "Keep it"). `r.cutouts.fuller` still compares, and
+  `FULLER_MOST` and `FULLER_FROM` would move it.
+- **Still the owner's:** 3 above.
