@@ -1544,6 +1544,31 @@ gaps between the leaf clumps in a still frame, in every mode: the owner's choice
 2026-12-09). `shading/standard` the same within the runs' spread (3.50 → 3.57 ms with DLAA, 3.36 →
 3.37 with FSR, RTX 5060 Laptop). Images: `reports/2026-12-08-leaf-occlusion/`.
 
+**Amended 2026-12-13: a railing's bars darken the wall behind them; XeGTAO's remedy measured and
+left off (#442).** The owner, walking past the village's balconies on the laptop: "it looks too
+dark between the bars", "it's moving with the camera movement".
+- **What it is:** the bars stand 0.8 m before their wall, inside the occlusion's 1.5 m reach,
+  and a horizon takes whatever a sample meets for solid down to the surface. The wall between
+  the bars reads 63 where it reads 83 without occlusion (24 % darker), and the patch follows
+  the bars' outline as the camera moves.
+- **Where:** the path without the traced bounce (`r.ao.radius`: the laptop, which has no NRD,
+  and the tiers without rays). At the bounce's contact reach (`r.ao.contact`, 0.6 m) the same
+  view reads 83: the main machine's default path does not show it.
+- **XeGTAO's thin occluder compensation** is built as `r.ao.thin` (`GtaoParams::thin_occluders`):
+  a sample's distance along the view axis counts that much more in its falloff. The wall
+  between the bars reads 74 at 0.7 (XeGTAO's most), 79 at 1.5, 81 at 3. But it cannot tell a
+  bar from a wall that runs towards the camera: at 1.5 every view of the map check changes in 9
+  to 25 % of its pixels and the hall's corners go flat. Counting only the samples nearer the
+  camera changes as much (the hall 9.3 % against 9.2 %). So it stays off (0): no image changes.
+- **Also tried:** a plain average in the depth chain, so that a thin occluder fades at the
+  coarse levels. The other views hardly change (0.06 to 1.5 %), and neither does the wall
+  between the bars (62): the bars are resolved where the samples read them.
+- **What would fix it:** occlusion that knows a sample's thickness (sectors of a slice marked
+  as hidden, light passing behind a thin thing), or the thin geometry kept out of the depth the
+  occlusion reads. Neither is researched yet.
+
+Picture: `reports/2026-12-12-night-lamps/balcony-bars-occlusion.png`.
+
 ## D-031 — Reflections start with the sky: Fresnel-weighted, from the sky-view table ✅ (2026-09-25)
 
 Research step (4) is hybrid reflections: rays on the RTX tiers (SSR first, then rays on a

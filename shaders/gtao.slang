@@ -36,6 +36,7 @@ struct Push
     uint dst;                // storage image (r32f)
     uint depth_mips;         // sampled image: the distance chain (gtao_main, denoise_main)
     float ignore_nearer;     // metres: nearer depth counts as empty (0: none; a first-person weapon, #337)
+    float thin;              // XeGTAO's thin occluder compensation (0: none): see `gtao_main`
 };
 
 [[vk::push_constant]]
@@ -179,6 +180,14 @@ void gtao_main(uint3 id : SV_DispatchThreadID)
     float min_s = PIXEL_TOO_CLOSE / screen_radius;
     float2 jitter = float2(interleaved_gradient_noise(id.xy, push.frame, float2(0.0, 0.0)),
         interleaved_gradient_noise(id.xy, push.frame, float2(47.0, 17.0)));
+    // XeGTAO's thin occluder compensation (`r.ao.thin`, 0 by default: none). The depth says
+    // nothing of what is behind a sample, and the horizon takes it for solid down to the
+    // surface: a railing's bars 0.8 m before their wall shade it as a panel would, a dark patch
+    // that follows the bars as the camera moves (#442). With this a sample's distance along
+    // the view axis counts that much more in its falloff, so what stands free before the surface
+    // fades sooner than what lies beside it. It cannot tell a bar from a wall that runs towards
+    // the camera: at 1.5 the bars' patch is gone and a hall's corners are flat (D-030).
+    float stretch = 1.0 + push.thin;
 
     float visibility = 0.0;
     for (uint slice = 0; slice < SLICES; slice++)
@@ -215,8 +224,10 @@ void gtao_main(uint3 id : SV_DispatchThreadID)
             float3 delta1 = view_position(uv1, chain.SampleLevel(point_clamp, uv1, level)) - position;
             float distance0 = length(delta0);
             float distance1 = length(delta1);
-            float weight0 = saturate(distance0 * falloff_mul + falloff_add);
-            float weight1 = saturate(distance1 * falloff_mul + falloff_add);
+            float reach0 = length(float3(delta0.xy, delta0.z * stretch));
+            float reach1 = length(float3(delta1.xy, delta1.z * stretch));
+            float weight0 = saturate(reach0 * falloff_mul + falloff_add);
+            float weight1 = saturate(reach1 * falloff_mul + falloff_add);
             float cos0 = lerp(low_horizon0, dot(delta0 / max(distance0, 1e-6), view), weight0);
             float cos1 = lerp(low_horizon1, dot(delta1 / max(distance1, 1e-6), view), weight1);
             horizon0 = max(horizon0, cos0);

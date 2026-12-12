@@ -1032,6 +1032,8 @@ struct Gallery {
     ao_on: bool,
     /// `r.ao.ignore_nearer`: what the occlusion leaves out near the camera, metres (#337).
     ao_ignore_nearer: f32,
+    /// `r.ao.thin`: the occlusion's thin occluder compensation ([`AO_THIN`]).
+    ao_thin: f32,
     /// `r.ao.contact`: how far the occlusion reaches under D-088's bounce, metres.
     ao_contact: f32,
     /// Diffuse light from probes (issue #53), on while `probes_on`; `probes_live` while they
@@ -2626,6 +2628,7 @@ impl Gallery {
             gtao,
             ao_on,
             ao_ignore_nearer: 0.0,
+            ao_thin: AO_THIN,
             ao_contact: AO_CONTACT,
             probes,
             region_check,
@@ -4227,6 +4230,9 @@ impl Demo for Gallery {
                         self.args.ao_radius
                     },
                     ignore_nearer: self.ao_ignore_nearer,
+                    // Where the occlusion reaches `r.ao.radius`; the bounce's contacts are
+                    // short of what stands free before a wall, and keep their match.
+                    thin_occluders: if bounce_planned { 0.0 } else { self.ao_thin },
                 },
             )
         });
@@ -9251,6 +9257,14 @@ const PROBE_FOCUS_STEP: f32 = 2.0;
 /// 0.6 brought the Bistro in clay and the village's room nearest the path; 1.5 darkened Exterior_1
 /// twice, GTAO over the rays' own occlusion.
 const AO_CONTACT: f32 = 0.6;
+/// The occlusion's thin occluder compensation (`r.ao.thin`, XeGTAO's) where it reaches
+/// `r.ao.radius` (no traced bounce): none. The owner, walking past the village's balconies, saw
+/// the wall "too dark between the bars", a patch that moved with the camera (#442): the bars
+/// stand 0.8 m before their wall, inside the 1.5 m reach, and the horizon takes each for solid
+/// down to the wall, 24 % darker between them than beside them. At 0.7 (XeGTAO's most) 11 % is
+/// left and at 1.5 5 %, but every view of the village changes in 9 to 25 % of its pixels and the
+/// halls' corners go flat: the setting stays for the A/B, off.
+const AO_THIN: f32 = 0.0;
 
 #[cfg(test)]
 mod tests {

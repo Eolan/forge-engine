@@ -89,6 +89,7 @@ Options:
 - `--no-ao` leaves the sky's light unoccluded (`r.ao`), `--ao-radius M`
   sets how far an occluder reaches (1.5 m; under D-088's traced bounce `r.ao.contact`, 0.6 m, the
   contacts its denoiser blurs), `--show-ao` shows the occlusion in grey (`r.show.ao`).
+  `r.ao.thin` is XeGTAO's thin occluder compensation, off (D-030's amendment of 2026-12-13).
 - `--no-probes` lights the shaded sides with the open sky's light instead of the probes'
   (`r.probes`), `--show-gi` shows that light alone on white surfaces (`r.show.gi`),
   `--probe-rays N` sets the rays per probe (128), `--probe-cascades N` the cascades (5) and

@@ -217,6 +217,7 @@ command line": `--no-ao` and `--set r.ao=0` give the same image to the pixel.
 | `r.gi.heights`, `r.gi.heights_reach`, `r.gi.heights_reflectance` | without rays, the open sky's light as the buildings round a surface leave it (D-108 step 6): directions marched against the static casters' heights seen from above; how far a direction is marched, metres; and what a blocked direction's face is taken to reflect (a scene's look may give its own: the village's 0.3) | 0, 1; 8 to 1024; 0 to 1 | 1 without rays; 256; 0.15 |
 | `r.gi.heights_directions`, `r.gi.heights_steps`, `r.gi.heights_street_cubes` | light from the heights: the directions a marched pixel takes each frame (one half-resolution pixel in four is marched), the steps a direction takes out to its reach, and whether the street cubes' ambient light stays over it where they stand (a room's cube always does) | 1 to 32; 4 to 48; 0, 1 | 4; 12; 0 |
 | `r.ao.ignore_nearer` | what the ambient occlusion leaves out near the camera: a first-person weapon or hands cast no dark halo on the wall behind them (#337) | 0..2 m | 0 |
+| `r.ao.thin` | the ambient occlusion's thin occluder compensation (XeGTAO's), where it reaches `r.ao.radius`: a railing's bars shade the wall behind them less, and the halls' corners go flat with it (#442, D-030) | 0..8 | 0 |
 | `r.ao.material` | how a material's occlusion map joins GTAO on the sky's and the probes' light: their product, or their minimum, which does not darken twice a crevice both see (D-107) | multiply, min | min |
 | `r.pom` | relief inside surfaces from their height maps; rows without one are not touched (D-107) | 0, 1 | 1 |
 | `r.pom.steps`, `r.pom.shadow_steps` | the most steps of the relief's march along the view, and along the sun and the strongest lamp (0: no self-shadow) | 4..64; 0..16 | 32; 8 |
@@ -243,6 +244,7 @@ command line": `--no-ao` and `--set r.ao=0` give the same image to the pixel.
 | `r.reflections.sky`, `r.reflections.rays` | the sky's reflection, mirror rays | 0, 1 | 1, 1 |
 | `r.reflections.motion` | the smooth surfaces' motion vectors moved towards what they reflect, so the upscaler follows the reflections (off: the surfaces) | 0, 1 | 1 |
 | `r.reflections.decals` | mirror rays from the surfaces decals make smooth, a puddle on rough ground (off: their sky's light alone; #395) | 0, 1 | 1 |
+| `r.glass.sheers` | the sheers households hang behind their windows' clear glass (D-080 step 2); off, every pane bare | 0, 1 | 1 |
 | `r.reflections.mode` | the smooth surfaces' reflections by rays, or from the screen (D-108), which needs none | rays, screen | rays, or screen on a device without ray queries |
 | `r.reflections.screen_steps`, `r.reflections.thickness` | screen reflections: the most steps a ray takes, and how far behind a surface it may be and meet it, metres | 8 to 256, 0.02 to 8 | 64, 0.6 |
 | `r.reflections.cubes`, `r.reflections.cube_budget` | screen reflections: a miss reads the scene's reflection cubes (they need `r.shadows.mode rings`), and the faces a frame may draw | 0, 1; 0 to 6 | 1; 1 |

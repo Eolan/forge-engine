@@ -43,9 +43,10 @@ struct GtaoPush {
     dst: u32,
     depth_mips: u32,
     ignore_nearer: f32,
+    thin: f32,
 }
 
-const _: () = assert!(std::mem::size_of::<GtaoPush>() == 64);
+const _: () = assert!(std::mem::size_of::<GtaoPush>() == 68);
 
 /// What a frame's occlusion needs.
 #[derive(Clone, Copy, Debug)]
@@ -65,6 +66,11 @@ pub struct GtaoParams {
     /// nothing). A first-person weapon or hands (#337) then darken no wall behind them and
     /// take no occlusion themselves.
     pub ignore_nearer: f32,
+    /// XeGTAO's thin occluder compensation (0: none): how much more a sample's distance along
+    /// the view axis counts in its falloff than its distance across. The depth says nothing of
+    /// what is behind a sample, and the horizon takes it for solid: with this, what stands free
+    /// before a surface (a railing's bars before their wall) occludes it less.
+    pub thin_occluders: f32,
 }
 
 /// The passes' pipelines.
@@ -139,6 +145,7 @@ impl Gtao {
             radius: params.radius,
             frame: params.frame as u32,
             ignore_nearer: params.ignore_nearer,
+            thin: params.thin_occluders,
             ..GtaoPush::zeroed()
         };
         for level in 0..DEPTH_MIPS {

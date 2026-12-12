@@ -355,6 +355,19 @@ pub fn shadow_history(default: i64) -> Spec<i64> {
     )
 }
 
+/// The ambient occlusion's thin occluder compensation (XeGTAO's).
+pub fn ao_thin(default: f64) -> Spec<f64> {
+    Spec::float(
+        "r.ao.thin",
+        default,
+        0.0..=8.0,
+        "How much more a sample's distance along the view counts in the ambient occlusion's \
+         falloff (0: none): what stands free before a surface, a railing's bars before their \
+         wall, then shades it less. Where the occlusion reaches r.ao.radius, not under the \
+         traced bounce.",
+    )
+}
+
 /// What the ambient occlusion leaves out near the camera (#337).
 pub fn ao_ignore_nearer(default: f64) -> Spec<f64> {
     Spec::float(
