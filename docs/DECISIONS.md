@@ -9024,6 +9024,10 @@ are in `reports/2026-12-12-night-lamps/`.
   `--day`'s cycle, whose night keeps the moonlit key) their heads glow at 1 000 cd/m² as they
   did. The map check's junction, shot twice with each build: 0 pixels against the accepted
   image.
+- **Since #438 (the same evening) a head is dark by day:** at a held hour from 7:00 to 17:00,
+  and in a run without an hour, the lamps are off and their heads an off-white diffuser.
+  `--day`'s cycle keeps the glow, the only sign of its lamps. The main street at 15:00 changes
+  in 38 pixels, at 21:00 in none.
 - **Cost:** none. A street lamp reaches as far as it did (`lamps::STREET_LEAST_LUX`: its light let
   go at 0.2 lux, four times the other lamps' 0.05), so its light is four times the old everywhere
   and the frame lights no more of the street: `shadow/lamp rays` reads 1.60 to 2.69 ms on four

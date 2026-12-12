@@ -1180,6 +1180,9 @@ mesh to test navigations inside the houses"):
     is exposed two stops less (D-080's step 1), 7.6 lux shows as 1.9 did (D-080's step 2,
     2026-12-12). The floor went to EV100 +1 the same day, the owner's choice with these lamps:
     the pools show a stop under that.
+  - **Dark by day** (#438, 2026-12-12): at a held hour from 7:00 to 17:00, and in a run
+    without an hour, the heads do not glow: an off-white diffuser. `--day`'s cycle, whose
+    lamps are not lit as lamps, keeps their 1 000 cd/m², the only sign of them.
   - **Full cut-off:** all the light down to 60° off the vertical, none from 85°. Lit every way,
     a bulb left a dark funnel on the facade over each lamp, its own housing's shadow. It is the
     lamp's emission, `Emission::STREET` (#288).

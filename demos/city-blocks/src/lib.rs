@@ -750,7 +750,7 @@ pub struct Args {
     /// this many seconds, and the exposure follows it (issue #57); then the night as long, under
     /// the Moon and the stars (D-046, issue #164), and again.
     #[arg(long)]
-    day: Option<f32>,
+    pub day: Option<f32>,
     /// The sun held where `--day` has it this far through the cycle (0 sunrise, 0.5 noon, 1
     /// sunset, 1.5 midnight), the exposure metered from the scene as `--day`'s.
     #[arg(long, conflicts_with = "day")]

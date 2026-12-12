@@ -8297,14 +8297,20 @@ impl Scenario for PlanScenario {
         // owner kept 1 000, and at 3 000 their halos read too strong; a night with lamps is two
         // stops less exposed since D-080's step 1, where 4 000 shows as 1 000 did. Their light is
         // a lamp's (`forge_render::lamps::street_lights`), so the probes leave their glow out, as
-        // a house's globes. Where the street lamps are not lit as lamps (by day, and through
-        // `--day`'s cycle, whose night keeps the moonlit key), the heads glow as they always did,
-        // at a quarter of it.
+        // a house's globes. Through `--day`'s cycle the street lamps are not lit as lamps (its
+        // night keeps the moonlit key), and the heads glow as they always did, at a quarter of
+        // it: the only sign of them there. At a held hour of the day, and in a run without an
+        // hour, the lamps are off and their heads dark (#438): an off-white diffuser.
         let lit = args
             .time_of_day
             .map(hour_of_day)
             .is_some_and(street_lamps_on);
-        let head = forge_render::lamps::STREET_LENS * if lit { 1.0 } else { 0.25 };
+        let head = forge_render::lamps::STREET_LENS
+            * match (lit, args.day.is_some()) {
+                (true, _) => 1.0,
+                (false, true) => 0.25,
+                (false, false) => 0.0,
+            };
         materials.add_rows(
             "plan-lamp",
             vec![
