@@ -917,6 +917,16 @@ impl SceneRays {
             .map_or(0, AccelerationStructure::address)
     }
 
+    /// The crowns' volumes' spheres' table's address (D-114: eight floats a sphere, as
+    /// `shaders/crowns.slang` reads them), 0 without crowns.
+    pub fn crowns_address(&self) -> u64 {
+        if self.crown_spheres == 0 {
+            0
+        } else {
+            self._crowns.address()
+        }
+    }
+
     /// A dynamic scene's tables (#220), for the worker that writes its new meshes' cuts;
     /// `None` for a scene built whole.
     pub(crate) fn tables(&self) -> Option<RayTables> {

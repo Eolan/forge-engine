@@ -170,6 +170,12 @@ pub struct BakeSource {
     /// A digest of what draws it that the rows only name by index: its textures' inputs (their
     /// seeds and sizes), for the derived cache's key; the textures' code is in it already.
     pub inputs: u64,
+    /// How many times over its impostor's cover is taken (`Kind::cover` in
+    /// `shaders/impostor_draw.slang`): a texel the leaves cover a share `a` of is drawn with the
+    /// chance `1 − (1 − a)^cover`. 1: as baked, each texel its true share. More for a crown the
+    /// frame itself draws fuller far off than its true cover: thin leaf cards, whose far mips
+    /// round their cover up (city-plan's shoots, D-115). Not in the bake's key: no atlas changes.
+    pub cover: f32,
 }
 
 include!(concat!(env!("OUT_DIR"), "/code_digests.rs"));
@@ -639,6 +645,8 @@ pub struct ImpostorBake {
     /// Its leaves' row's sheen and two colours (`GpuMaterial::sheen`, `GpuMaterial::tones`).
     sheen: ([f32; 3], f32, f32, f32),
     tones: [[f32; 3]; 2],
+    /// Its source's ([`BakeSource::cover`]).
+    cover: f32,
     /// The atlases drawn: block-compressed ([`ATLAS_FORMATS`]), every level.
     atlases: [GraphImage; ATLASES],
     /// Their blocks ([`blocks_at`]): written by the compression and read back, or found in the
@@ -716,6 +724,7 @@ impl ImpostorBake {
             radius: source.mesh.radius.max(1e-3),
             sheen: source.rows[source.leaves.0 as usize].sheen(),
             tones: source.rows[source.leaves.0 as usize].tones(),
+            cover: source.cover,
             atlases: [
                 atlas(0, "impostor albedo")?,
                 atlas(1, "impostor normal")?,
@@ -755,6 +764,7 @@ impl ImpostorBake {
             radius: self.radius,
             sheen: self.sheen,
             tones: self.tones,
+            cover: self.cover,
             fade_px,
             fade_band,
         }
@@ -1054,6 +1064,7 @@ pub struct ImpostorKind {
     radius: f32,
     sheen: ([f32; 3], f32, f32, f32),
     tones: [[f32; 3]; 2],
+    cover: f32,
     fade_px: f32,
     fade_band: f32,
 }
@@ -1086,6 +1097,11 @@ pub struct ImpostorInstance {
     /// on its own band, the two parting their pixels by a second noise (`ladder_fade_noise`,
     /// #363).
     pub ladder: Option<(f32, f32)>,
+    /// The size on screen at which its meshes fade, where that is its model's own and not its
+    /// kind's: each model given its fade at its own size (`MeshletSceneBuilder::set_fade`), as
+    /// city-plan's plants of shoots, which fade straight into their impostors where their own
+    /// lumps stand a few pixels across (D-115). None: its kind's.
+    pub fade_px: Option<f32>,
 }
 
 /// A scene's impostors (D-075 step 4): the meshes to bake and the plants drawn with them.
@@ -1100,6 +1116,11 @@ pub struct ImpostorSet {
     pub fade_px: f32,
     /// The fade's band.
     pub fade_band: f32,
+    /// The impostors' sun rays meet the plants' crowns as volumes of leaves
+    /// ([`ImpostorView::crowns`], D-114's far shadow rays' own), not as their opaque stand-ins:
+    /// for crowns that are open, whose leaves the stand-ins left in their own shade (city-plan's
+    /// shoots, D-115).
+    pub sun_through_crowns: bool,
 }
 
 /// What the impostors' draw takes of the frame.
@@ -1150,6 +1171,11 @@ pub struct ImpostorView {
     /// The sun's shadow rings (D-108 step 5): the sun's shadow where there is no structure to
     /// trace (a device without ray queries). None: the sun is seen there.
     pub sun_rings: Option<crate::SunRings>,
+    /// The crowns' volumes of leaves (D-114): their structure and their spheres' table
+    /// (`SceneRays::crowns_tlas_address`, `SceneRays::crowns_address`), which the sun's rays
+    /// meet where the impostors were made to ([`ImpostorSet::sun_through_crowns`]); `None`: the
+    /// scene has none.
+    pub crowns: Option<(u64, u64)>,
     /// The render's size.
     pub extent: vk::Extent2D,
 }
@@ -1174,11 +1200,13 @@ struct GpuImpostor {
     pad: u32,
 }
 
-/// The size on screen at which a plant is half faded into its impostor: its kind's `fade_px`,
-/// held to its ladder's size (`ladder`), as its meshes' fade ([`crate::meshlet::step_after`]).
-/// That assumes one ladder into each faded mesh (city-plan adds the shells per model): the
-/// builder holds a mesh several ladders cross into to the smallest of them.
-fn instance_fade(fade_px: f32, ladder: Option<(f32, f32)>) -> f32 {
+/// The size on screen at which a plant is half faded into its impostor: its model's `own`
+/// ([`ImpostorInstance::fade_px`]) or else its kind's `fade_px`, held to its ladder's size
+/// (`ladder`), as its meshes' fade ([`crate::meshlet::step_after`]). That assumes one ladder into
+/// each faded mesh (city-plan adds the shells per model): the builder holds a mesh several
+/// ladders cross into to the smallest of them.
+fn instance_fade(fade_px: f32, own: Option<f32>, ladder: Option<(f32, f32)>) -> f32 {
+    let fade_px = own.unwrap_or(fade_px);
     ladder.map_or(fade_px, |(px, _)| crate::meshlet::step_after(fade_px, px))
 }
 
@@ -1197,7 +1225,7 @@ struct GpuKind {
     through: [f32; 3],
     power: f32,
     tone_a: [f32; 3],
-    pad_a: u32,
+    cover: f32,
     tone_b: [f32; 3],
     pad_b: u32,
 }
@@ -1231,6 +1259,10 @@ struct GpuImpostorFrame {
     probes: u64,
     /// The sun's shadow rings' record (D-108), read where there is no structure; 0: none.
     rings: u64,
+    /// The crowns' volumes' spheres and their structure (D-114), which the sun's rays meet in
+    /// the stand-ins' stead; 0: the stand-ins.
+    crowns: u64,
+    crowns_tlas: u64,
 }
 
 const _: () = assert!(std::mem::size_of::<GpuImpostor>() == 96);
@@ -1240,6 +1272,7 @@ const _: () = assert!(std::mem::offset_of!(GpuImpostorFrame, instances) == 224);
 const _: () = assert!(std::mem::offset_of!(GpuImpostorFrame, cloud_frame) == 256);
 const _: () = assert!(std::mem::offset_of!(GpuImpostorFrame, tlas_movers) == 272);
 const _: () = assert!(std::mem::offset_of!(GpuImpostorFrame, probes) == 280);
+const _: () = assert!(std::mem::offset_of!(GpuImpostorFrame, crowns) == 296);
 
 /// The impostors drawn (D-075 step 4): far plants as quads facing the camera, each showing its
 /// kind's atlases blended from the three frames around the view, drawn after the resolve and
@@ -1253,18 +1286,22 @@ pub struct Impostors {
     instances: Buffer,
     count: u32,
     frames: Vec<Buffer>,
+    /// Their sun rays meet the crowns as volumes of leaves ([`ImpostorSet::sun_through_crowns`]).
+    sun_through_crowns: bool,
     /// Writes the pixels' motion too, when the motion vectors were made before.
     with_motion: Pipeline,
     color_only: Pipeline,
 }
 
 impl Impostors {
-    /// The impostors of `instances`, of `kinds`.
+    /// The impostors of `instances`, of `kinds`; `sun_through_crowns` as
+    /// [`ImpostorSet::sun_through_crowns`].
     pub fn new(
         device: &Arc<Device>,
         shaders: &ShaderCompiler,
         kinds: Vec<ImpostorKind>,
         instances: &[ImpostorInstance],
+        sun_through_crowns: bool,
     ) -> Result<Self> {
         let table: Vec<GpuKind> = kinds
             .iter()
@@ -1280,7 +1317,7 @@ impl Impostors {
                 through: k.sheen.0,
                 power: k.sheen.3,
                 tone_a: k.tones[0],
-                pad_a: 0,
+                cover: k.cover.max(0.0),
                 tone_b: k.tones[1],
                 pad_b: 0,
             })
@@ -1303,7 +1340,7 @@ impl Impostors {
                     id: i.id,
                     ladder_px: i.ladder.map_or(0.0, |l| l.0.max(1.0)),
                     ladder_band: i.ladder.map_or(0.0, |l| l.1.clamp(0.01, 0.9)),
-                    fade_px: instance_fade(kinds[i.kind as usize].fade_px, i.ladder),
+                    fade_px: instance_fade(kinds[i.kind as usize].fade_px, i.fade_px, i.ladder),
                 }
             })
             .collect();
@@ -1387,6 +1424,7 @@ impl Impostors {
             instances: instance_table,
             count: instances.len() as u32,
             frames,
+            sun_through_crowns,
             with_motion: with_motion?,
             color_only: color_only?,
         })
@@ -1418,6 +1456,11 @@ impl Impostors {
         let frame_buffer = &self.frames[slot.index];
         let clouds = view.clouds;
         let probes = view.sky.and(view.probes);
+        // The crowns as volumes for the sun's rays, where these impostors ask and the scene has
+        // them.
+        let crowns = view
+            .crowns
+            .filter(|c| self.sun_through_crowns && c.0 != 0 && c.1 != 0);
         // Written when the pass runs, where the cloud map's index is known.
         let mut block = GpuImpostorFrame {
             view_proj: view.view_proj.to_cols_array(),
@@ -1443,6 +1486,8 @@ impl Impostors {
             tlas_movers: view.movers_tlas.map_or(0, |(address, _)| address),
             probes: probes.map_or(0, |p| p.address),
             rings: crate::SunRings::address(view.sun_rings),
+            crowns: crowns.map_or(0, |c| c.1),
+            crowns_tlas: crowns.map_or(0, |c| c.0),
         };
         let address = frame_buffer.address();
         let atlases: Vec<ImageHandle> = self
@@ -1722,10 +1767,20 @@ mod tests {
             let [cards, shells] = [7, 8].map(|seed| builder.add_mesh(&rock(seed)));
             builder.set_ladder(cards, shells, ladder_px, 0.25);
             builder.set_fade(shells, 40.0, 0.25);
-            let fade = instance_fade(40.0, Some((ladder_px, 0.25)));
+            let fade = instance_fade(40.0, None, Some((ladder_px, 0.25)));
             assert_eq!(fade, builder.ladder_px(shells), "ladder at {ladder_px} px");
             assert_eq!(fade, ladder_px.min(40.0));
         }
-        assert_eq!(instance_fade(40.0, None), 40.0);
+        assert_eq!(instance_fade(40.0, None, None), 40.0);
+        // A model that fades itself at its own size, no shells between (D-115: a plant of
+        // shoots): its impostor takes over at that size, whatever its kind's.
+        let mut builder = MeshletSceneBuilder::new();
+        let shoots = builder.add_mesh(&rock(9));
+        builder.set_fade(shoots, 55.0, 0.25);
+        assert_eq!(
+            instance_fade(40.0, Some(55.0), None),
+            builder.ladder_px(shoots)
+        );
+        assert_eq!(instance_fade(40.0, Some(55.0), None), 55.0);
     }
 }

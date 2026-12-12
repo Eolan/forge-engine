@@ -7400,6 +7400,14 @@ const CROWN_CORE: f32 = 0.6;
 /// a half.
 const SHOOT_CROWN_DENSITY: f32 = 0.55;
 
+/// How many times over a plant of shoots' impostor takes its cover
+/// (`forge_render::impostor::BakeSource::cover`, D-115 step 2): twice. Against the shoots drawn
+/// all the way (ꟻLIP's mean from the air, on the green, over the junction), its sun through its
+/// crown's volume: 0.0267, 0.0050, 0.0046 as baked; 0.0266, 0.0046, 0.0046 at 2; 0.0300, 0.0048,
+/// 0.0048 at 3; 0.0355, 0.0054, 0.0052 at 6. As baked a small tree's impostor all but vanished
+/// and a far wood kept no crown; from 2 both stand.
+const SHOOT_IMPOSTOR_COVER: f32 = 2.0;
+
 /// [`CROWN_CORE`] for a plant whose leaves are shoots: none. A crown of shoots is open to the
 /// sun at its middle too, where a crown of lumps is a hundred lumps of cards one over another.
 const SHOOT_CROWN_CORE: f32 = 0.0;
@@ -8514,6 +8522,8 @@ impl Scenario for PlanScenario {
                 centre: Vec3,
                 radius: f32,
                 ladder_px: f32,
+                /// It fades at that size itself, straight into its impostor (a crown of shoots).
+                own_fade: bool,
             }
             let mut models: std::collections::HashMap<u16, Vec<Grown>> = Default::default();
             // Each species' impostors (D-075 step 4), one for each individual: its kind, the middle
@@ -8555,6 +8565,12 @@ impl Scenario for PlanScenario {
                                     leaves: forge_core::material::MaterialId(
                                         flora_rows[usize::from(sp)].0 + 2,
                                     ),
+                                    // A crown of shoots is drawn fuller far off than its
+                                    // true cover (D-115 step 2).
+                                    cover: match self.leaves {
+                                        forge_geom::flora::Leaves::Lumps => 1.0,
+                                        forge_geom::flora::Leaves::Shoots => SHOOT_IMPOSTOR_COVER,
+                                    },
                                     // The leaf atlas's and its normals' seed and size, and the
                                     // shoots' atlas's in its stead under `--twig-leaves`.
                                     inputs: match self.leaves {
@@ -8580,14 +8596,26 @@ impl Scenario for PlanScenario {
                         // lumps' size as its diameter holds their mean diameter.
                         // With `--impostors` the shells fade in turn where the plant's impostor
                         // takes their pixels (D-075 step 4).
+                        // A crown of shoots has no shells (D-115 step 2): closed lumps are another
+                        // tree beside it. It fades at that size straight into its impostor, which
+                        // is baked from the shoots themselves; without impostors it keeps the
+                        // shells, to have a far step at all.
                         let mut ladder_px = 0.0;
+                        let mut own_fade = false;
                         if let Some(px) = args.tree_ladder() {
-                            let next = builder.add_mesh(&shells);
                             let across = 2.0 * mesh.radius / lump;
                             ladder_px = px * across;
-                            builder.set_ladder(id, next, ladder_px, TREE_LADDER_BAND);
-                            if let Some(fade) = drawn_impostors {
-                                builder.set_fade(next, fade, IMPOSTOR_FADE_BAND);
+                            if self.leaves == forge_geom::flora::Leaves::Shoots
+                                && drawn_impostors.is_some()
+                            {
+                                builder.set_fade(id, ladder_px, IMPOSTOR_FADE_BAND);
+                                own_fade = true;
+                            } else {
+                                let next = builder.add_mesh(&shells);
+                                builder.set_ladder(id, next, ladder_px, TREE_LADDER_BAND);
+                                if let Some(fade) = drawn_impostors {
+                                    builder.set_fade(next, fade, IMPOSTOR_FADE_BAND);
+                                }
                             }
                         }
                         // Placed with the ladder whatever the distance, so `--far-shadows 0` keeps
@@ -8620,6 +8648,7 @@ impl Scenario for PlanScenario {
                             // over at another size, both drawn or neither over a band).
                             radius: builder.mesh_radius(id),
                             ladder_px,
+                            own_fade,
                         }
                     })
                     .collect();
@@ -8700,7 +8729,8 @@ impl Scenario for PlanScenario {
                         scale: size,
                         cull_radius: model.radius * scale.max_element(),
                         id: plant as u32,
-                        ladder: Some((model.ladder_px, TREE_LADDER_BAND)),
+                        ladder: (!model.own_fade).then_some((model.ladder_px, TREE_LADDER_BAND)),
+                        fade_px: model.own_fade.then_some(model.ladder_px),
                     });
                 }
                 if let Some(proxy) = model.proxy {
@@ -9097,6 +9127,9 @@ impl Scenario for PlanScenario {
                     instances: impostor_instances,
                     fade_px: args.impostors().unwrap_or(0.0),
                     fade_band: IMPOSTOR_FADE_BAND,
+                    // A crown of shoots is open: its impostor's sun through its volume of leaves
+                    // (D-115 step 2).
+                    sun_through_crowns: self.leaves == forge_geom::flora::Leaves::Shoots,
                 }),
                 canopy,
                 perches,

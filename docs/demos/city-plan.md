@@ -2855,7 +2855,11 @@ day: no shells for these crowns and their own impostor from sooner, fitted to th
 step is built: the probes' rays meet a crown of shoots as its lumps at 0.35 of their radius (the
 leaves at 0.98 to 0.99 of the path tracer's light), and the far shadow rays as its volume of
 leaves without cores at 0.55 of its density (level with the shoots' own shadows, the walk-in 1
-pop where it had 3). Cut that day without a pixel moved: the rays' opacity micromaps, one for every cluster
+pop where it had 3). Its second too: a plant of shoots has no shells and fades straight into
+its impostor, whose cover is taken twice over and whose sun goes through the crowns' volumes:
+a far wood keeps its crowns and a small tree stays in sight, the frame 5 ms shorter from the
+air (`step2-far-and-mid.png` there). Its third, the crossing from twice the size on larger
+frames, is where the geometry's cost goes. Cut that day without a pixel moved: the rays' opacity micromaps, one for every cluster
 that draws a card (D-075), `shadow/trace` 13 to 16 % cheaper and a start 5 to 6 s where it took
 13 to 19.
 

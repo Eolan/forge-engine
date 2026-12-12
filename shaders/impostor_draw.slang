@@ -9,6 +9,7 @@ import probes;
 import impostor_layout;
 import brdf;
 import shadow_rings;
+import crowns;
 
 static const float CELL_SIZE = 1024.0;
 // The far shadow rays' world (`RAY_SHADOW_FAR` in meshlet.slang, D-075 step 3): the plants'
@@ -48,7 +49,7 @@ struct Kind
     float3 through;   // the share of the sun's light through the leaves (their row's `scatter`)
     float power;
     float3 tone_a;    // the leaves' row's two colours, which each instance mixes by its id: the
-    uint pad_a;       // bake drew their mean
+    float cover;      // bake drew their mean; how many times over its cover is taken (1: as baked)
     float3 tone_b;
     uint pad_b;
 };
@@ -98,6 +99,9 @@ struct Frame
     uint64_t tlas_movers;            // the movers' structure (#79), 0 for none
     ProbeField* probes;              // this frame's light probes, as the resolve's, or null
     RingSet* rings;                  // the sun's shadow rings (D-108), read where there is no structure; null: none
+    float* crowns;                   // the crowns' volumes' spheres (D-114, crowns.slang), with
+    uint64_t crowns_tlas;            // their structure: the sun's rays meet them; 0: the stand-ins.
+                                     // Read only where a kind's `cover` is set (`crowns_of`).
 };
 
 struct Push
@@ -275,33 +279,69 @@ void blend_rest(Kind kind, Views w, float coverage[3], out float3 normal, out fl
 // opaque), as the far cards' shadow rays meet it, then into the movers' as the resolve's rays do
 // (`ray_blocked_except` in meshlet.slang): a plane or a ship passing over shades the far woods as
 // it shades the near trees (the owner, 2026-10-25).
-bool blocked_in(uint64_t tlas, RayDesc ray)
+bool blocked_in(uint64_t tlas, RayDesc ray, uint world)
 {
     if (tlas == 0)
         return false;
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_CLOSEST_HIT_SHADER | RAY_FLAG_FORCE_OPAQUE> q;
-    q.TraceRayInline(RaytracingAccelerationStructure(tlas), RAY_FLAG_NONE, RAY_SHADOW_FAR, ray);
+    q.TraceRayInline(RaytracingAccelerationStructure(tlas), RAY_FLAG_NONE, world, ray);
     q.Proceed();
     return q.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
 }
 
+// Whether the crowns' structure stops the ray (D-114, `crowns_block` in meshlet.slang): a plant's
+// wood, or a sphere of its crown's leaves, taken at random by the ray's chord through it
+// (`crown_taken`, by `noise`).
+bool crowns_block(Frame* f, uint64_t tlas, RayDesc ray, float noise)
+{
+    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_CLOSEST_HIT_SHADER | RAY_FLAG_FORCE_OPAQUE> q;
+    q.TraceRayInline(RaytracingAccelerationStructure(tlas), RAY_FLAG_NONE, 0xFF, ray);
+    while (q.Proceed())
+    {
+        float entered;
+        if (q.CandidateType() == CANDIDATE_PROCEDURAL_PRIMITIVE
+            && crown_taken(f[0].crowns, q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateObjectRayOrigin(), q.CandidateObjectRayDirection(), q.RayTMin(), q.CommittedRayT(), noise, entered))
+            q.CommitProceduralPrimitiveHit(entered);
+    }
+    return q.CommittedStatus() != COMMITTED_NOTHING;
+}
+
+// The crowns' structure the sun's rays meet, 0 for the stand-ins. The shaders compile at run time
+// from the checkout, so a build made before the frame held the crowns can meet this file: it
+// wrote no `cover` (0 where the table's padding was) and its frame ends before these fields.
+// Nothing past the old frame is read for it; without this its rays took a stray address and the
+// device was lost.
+uint64_t crowns_of(Frame* f, Kind kind)
+{
+    return kind.cover > 0.0 ? f[0].crowns_tlas : 0;
+}
+
 // The share of the sun `relative` sees: the far shadows' world and the movers' where the entry
 // traces (`RAYS`) and the scene has a structure, else the sun's shadow rings (D-108 step 5).
-float sun_seen<let RAYS : int>(Frame* f, float3 relative, float3 sun, float turn)
+// `crowns`: `crowns_of`.
+float sun_seen<let RAYS : int>(Frame* f, float3 relative, float3 sun, float turn, uint64_t crowns)
 {
     if (RAYS == 0 || f[0].tlas == 0)
         return ring_sun(f[0].rings, relative, turn);
-    return sun_blocked(f, relative, sun) ? 0.0 : 1.0;
+    return sun_blocked(f, relative, sun, turn, crowns) ? 0.0 : 1.0;
 }
 
-bool sun_blocked(Frame* f, float3 relative, float3 sun)
+bool sun_blocked(Frame* f, float3 relative, float3 sun, float noise, uint64_t crowns)
 {
     RayDesc ray;
     ray.Origin = f[0].camera_in_scene + relative + sun * 0.02;
     ray.Direction = sun;
     ray.TMin = 0.0;
     ray.TMax = 1e5;
-    return blocked_in(f[0].tlas, ray) || blocked_in(f[0].tlas_movers, ray);
+    // Open crowns (D-115: leaves as shoots): the far shadows' world without the plants' opaque
+    // stand-ins, then the crowns as volumes of leaves, each taken at random by the ray's chord
+    // through it, as the far shadow rays meet them (D-114). Behind its own stand-in a crown's
+    // leaves stood in their own shade, and a far wood read dark beside its shoots.
+    // The crowns first: in a wood they stop most rays, and the scene's structure is then not
+    // traced.
+    if (crowns != 0)
+        return crowns_block(f, crowns, ray, noise) || blocked_in(f[0].tlas, ray, RAY_SHADOW_FAR_CROWNS) || blocked_in(f[0].tlas_movers, ray, RAY_SHADOW_FAR);
+    return blocked_in(f[0].tlas, ray, RAY_SHADOW_FAR) || blocked_in(f[0].tlas_movers, ray, RAY_SHADOW_FAR);
 }
 
 // The sun's share through the clouds (#145) at `world` (the rays' frame), as the resolve takes it
@@ -359,7 +399,12 @@ Shaded shade<let RAYS : int>(Varyings v)
         discard;
     float coverages[3];
     float4 albedo = blended_albedo(kind, w, coverages);
-    if (albedo.a <= noise.y)
+    // Its cover as drawn: as baked, each texel its true share of leaves, or taken `kind.cover`
+    // times over. The frame draws a far crown of thin leaf cards fuller than its true cover (their
+    // far mips round it up), and its impostor, true to the leaves, stood thin beside it (D-115).
+    // (0, or 1: as baked. A table written before the field holds 0 there.)
+    float kept = kind.cover == 1.0 || kind.cover <= 0.0 ? albedo.a : 1.0 - pow(saturate(1.0 - albedo.a), kind.cover);
+    if (kept <= noise.y)
         discard;
     float3 normal;
     float3 point;
@@ -398,7 +443,7 @@ Shaded shade<let RAYS : int>(Varyings v)
             interleaved_gradient_noise(pixel, f[0].noise_frame, float2(23.0, 11.0)),
             interleaved_gradient_noise(pixel, f[0].noise_frame, float2(5.0, 37.0)),
             interleaved_gradient_noise(pixel, f[0].noise_frame, float2(41.0, 3.0))) - 0.5;
-        shadow = sun_seen<RAYS>(f, relative + wander * (SHADOW_WANDER * kind.radius * imp.scale), sun, wander.x + 0.5);
+        shadow = sun_seen<RAYS>(f, relative + wander * (SHADOW_WANDER * kind.radius * imp.scale), sun, wander.x + 0.5, crowns_of(f, kind));
         shadow *= cloud_light(f, f[0].camera_in_scene + relative, sun);
     }
     // The sky's light on leaves that agree that much: from their normal's, towards the mean of its

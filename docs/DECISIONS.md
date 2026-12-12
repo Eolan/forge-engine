@@ -14730,3 +14730,56 @@ numbers and pictures are as they were.
   on the lumps' village: nine views at 0 px of the accepted set, the others within #437's noise
   (81 px at most).
 - **Next:** step 2, the impostor fitted to the shoots and the shells dropped for them.
+
+**Step 2 built (2026-12-12): the shoots hand over to their own impostor.** Behind `--twig-leaves`;
+the lumps' village draws as it did.
+- **No shells:** a plant of shoots fades at the size its shells took over (its lumps 9 px
+  across), straight into its impostor (`MeshletSceneBuilder::set_fade` on the plant itself,
+  `ImpostorInstance::fade_px`: each model at its own size). Without impostors (`--impostors 0`)
+  it keeps the shells, to have a far step at all.
+- **Its cover, taken twice over** (`BakeSource::cover`, `Kind::cover` in
+  `shaders/impostor_draw.slang`; city-plan's `SHOOT_IMPOSTOR_COVER`): a texel the leaves cover a
+  share `a` of is drawn with the chance 1 − (1 − a)². The bake holds a crown's true cover, and
+  the frame draws far shoots fuller than that. As baked, a small tree's impostor all but
+  vanished and a far wood kept no crown.
+- **Its sun through the crowns' volumes** (`ImpostorSet::sun_through_crowns`): the impostor's sun
+  ray meets the crowns as the far shadow rays do (D-114, step 1's density), each sphere taken
+  at random by its chord, not the lumps' opaque stand-ins, behind which a crown of shoots stood
+  in its own shade (fuller and so lit, the far wood read 13 % darker than its shoots). The
+  crowns are traced first: they stop most rays in a wood.
+- **Against the shoots drawn all the way** (ꟻLIP's mean; `step2-far-and-mid.png`: the shoots all
+  the way, step 1, step 2, the far wood then the trees by the village):
+
+  | | From the air | The green | The junction from 12 m |
+  |---|---|---|---|
+  | The lumps' own ladder against their cards | 0.022 | 0.0038 | 0.0024 |
+  | Step 1 (shells at 9 px, impostors at 40) | 0.0335 | 0.0062 | 0.0050 |
+  | No shells, the impostor as baked, its sun's ray against the stand-ins | 0.0257 | 0.0044 | 0.0045 |
+  | The same, its cover three times over | 0.0408 | 0.0051 | 0.0057 |
+  | **Step 2: cover twice over, its sun through the crowns** | **0.0266** | **0.0046** | **0.0046** |
+  | The same at 1, 3 and 6 times | 0.0267, 0.0300, 0.0355 | 0.0050, 0.0048, 0.0054 | 0.0046, 0.0048, 0.0052 |
+
+  ꟻLIP likes the thin impostor as much as the fitted one; the pictures do not: as baked, the
+  small trees are ghosts (`mid-trees.png`, the right). The step's own aim was the lumps'
+  ladder's distance: not reached, by a fifth from the air and on the green, and by more at the
+  junction.
+- **What is left:** the far wood reads 13 % brighter than its shoots and paler (sRGB 49, 72, 51
+  for 41, 69, 41), by the sky's reflection on the impostor: without it the same patch reads 40,
+  66, 36. The lumps' impostors stand as far from their cards there in blue (44 for 35), so the
+  impostor's reflection is left as it is; a third of it would match this view. And its frames
+  are soft at 50 px across: step 3's larger frames.
+- **The walk-in:** 1 pop of 5 levels or more, step 1's own (frame 789); none at the hand-over.
+- **The cost** (two alternating runs each, ms): from the air the frame 44.4 → 39.4, the
+  geometry 22.4 → 15.9 (no shells, and no band where both are drawn: 44.3 → 36.0 M triangles),
+  `impostors/draw` 1.61 → 3.75, of it 1.9 for the crowns' volumes (1.87 with the stand-ins); the
+  main street 47.7 → 46.6, the geometry 16.9 → 15.0, `impostors/draw` 0.85 → 1.89.
+- **An older build with this shader:** the frame's record gained the crowns' two addresses, and
+  the shaders compile at run time from the checkout. A build from before would have traced a
+  stray address (the device was lost in a trial); the shader reads them only where a kind's
+  `cover` is set, which such a build leaves at 0, and it then draws as it did (0 px).
+- **Checks:** the gate (1,243 tests, city-plan's and city-blocks' 66; clippy without
+  `--all-features` on the laptop); validation with synchronization on the shoots, the lumps and
+  the shoots without rays, silent; the map check on the lumps' village, ten views at 0 px of the
+  accepted set (the air's, with its impostors, among them), three within #437's noise (81 px at
+  most); the final build against the fitted run, 0 px.
+- **Next:** step 3, the crossing at 18 px on frames of 128 texels.

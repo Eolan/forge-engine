@@ -3169,6 +3169,11 @@ Measured on b6b2a400, before the micromaps' fix above.
   density, smaller proxies for the probes): `shadow/trace` 3.59 → 4.18 ms on the wood from above
   and 1.87 → 2.04 from the air, a far ray going further before a leaf takes it (the shoots' own
   shadows everywhere 4.91 and 2.41); `gi/probe rays` as before.
+- **With D-115's step 2** (2026-12-12: no shells, the shoots straight into their impostor, its
+  sun through the crowns' volumes), two alternating runs each: from the air the frame 44.4 →
+  39.4 ms, the geometry's passes 22.4 → 15.9 (44.3 → 36.0 M triangles), `impostors/draw` 1.61 →
+  3.75 (1.87 with the stand-ins' rays: the crowns' volumes cost 1.9); the main street 47.7 →
+  46.6, the geometry 16.9 → 15.0, `impostors/draw` 0.85 → 1.89.
 - **The options for its far steps and their costs:** D-115.
 
 ## Small meshes' pages shared (#387, 2026-11-01)

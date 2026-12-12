@@ -3383,6 +3383,7 @@ impl Demo for Gallery {
                         &ctx.shaders,
                         kinds,
                         &set.instances,
+                        set.sun_through_crowns,
                     )?);
                 }
             }
@@ -4743,6 +4744,10 @@ impl Demo for Gallery {
                     }),
                     probes,
                     sun_rings: targets.rings.map(|r| r.sun()),
+                    crowns: self
+                        .scene
+                        .rays()
+                        .map(|r| (r.crowns_tlas_address(), r.crowns_address())),
                     extent,
                 },
                 taa_frame.color,
