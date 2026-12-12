@@ -14783,3 +14783,45 @@ the lumps' village draws as it did.
   accepted set (the air's, with its impostors, among them), three within #437's noise (81 px at
   most); the final build against the fitted run, 0 px.
 - **Next:** step 3, the crossing at 18 px on frames of 128 texels.
+
+**Step 3 measured (2026-12-12): not built. The crossing stays at 9 px, for the owner to move.**
+- **At 18 px the billboards show.** A tree 100 to 120 px across as its impostor is a soft, pale
+  puff beside its shoots' open crown and branches (`crossings.png`: the shoots all the way, the
+  impostor from 9, 13 and 18 px; the trees by the river, then the wood by the village). Against
+  the shoots drawn all the way the ladder stands nearly twice as far from the air and over four
+  times at the junction.
+- **Frames of 128 texels change nothing there** (a trial build, every impostor on them): 0.0485,
+  0.0118 and 0.0199 of ꟻLIP for 0.0486, 0.0118 and 0.0198 on frames of 64, and at 9 px 0.0265,
+  0.0046, 0.0046 for 0.0266, 0.0046, 0.0046; 243 MiB more. What shows is three views blended and
+  a cover drawn by chance, not the texels.
+- **The curve** (step 2's build, frames of 64; ꟻLIP against the shoots all the way; the frame and
+  its geometry's passes, two alternating runs each, ms; the lumps' village 30.5 and 9.6 from the
+  air, 32.4 and 5.9 on the main street):
+
+  | The lumps across at the crossing | 9 px (step 2) | 11 px | 13 px | 18 px |
+  |---|---|---|---|---|
+  | ꟻLIP from the air, on the green, at the junction | 0.0266, 0.0046, 0.0046 | 0.0334, 0.0067, 0.0073 | 0.0394, 0.0082, 0.0105 | 0.0486, 0.0118, 0.0198 |
+  | From the air: the frame, the geometry, the triangles | 39.2, 15.9, 36.0 M | 32.1, 8.9, 17.7 M | 29.8, 6.7, 12.0 M | 25.9, 3.5, 4.5 M |
+  | The main street | 46.7, 15.0, 27.7 M | 43.1, 11.7, 20.0 M | 41.6, 10.0, 16.3 M | 38.9, 7.4, 10.3 M |
+  | `impostors/draw` from the air, on the street | 3.74, 1.90 | 3.96, 2.17 | 4.05, 2.43 | 4.06, 2.97 |
+  | The walk-in's pops | 1 | not run | 0 | 0 |
+  | A still camera from the air, pixels changing between frames 10 apart | 0.99–1.33 % | not run | 0.91–1.19 % | 0.79–1.10 % |
+
+  Every step nearer costs look, steadily; none is free. At 11 px the ladder stands where it
+  stood this morning with its shells (0.0335 from the air) and the geometry is under the lumps'
+  from the air.
+- **C's middle step is not built either.** D-115 named it for this case. By its trial it stands
+  0.036, 0.0069 and 0.011 from the shoots, a crossing at 12 to 13 px's distance, for a geometry
+  of 14.5 ms from the air (measured before step 2 took 4 ms off that view: about 10 by estimate
+  now) where that crossing takes 7 to 8. The curve beats it, with no new mesh to cook.
+- **For the owner:** where on the curve the shoots' crossing stands. It is `--tree-ladder PX`
+  with `--twig-leaves` (9 by default), to fly with at 11, 13 and 18. Recommended: 9 px while the
+  shoots' own shimmer stands (below), then 11 px at most, judged in flight.
+- **Found on the way, before the default:** the shoots shimmer. A still camera's frames 10
+  apart differ on 2.0 to 2.3 % of the main street's pixels and 1.0 to 1.3 % from the air, where
+  the lumps' differ on 0.3 and 0.2 %. It is the leaves' own (as much without the sun's shadows),
+  not the far steps': the impostors flicker less than the shoots they replace, and their sun
+  through the crowns adds none. #440.
+- **What the shoots cost after steps 1 and 2** (the frame, the lumps' beside it): from the air
+  39.2 ms for 30.5, on the main street 46.7 for 32.4 (the geometry 15.0 for 5.9, the probes' rays
+  and the shadows about 5 more).

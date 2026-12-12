@@ -252,8 +252,11 @@ decision is waiting (none is 🟡).
   accepted; before it is the default it needs its far steps made from the shoots, and its cost cut
   (1.3 to 2.5 ms more in the village then). Its far steps are D-115 (✅ 2026-12-12): steps 1 and 2
   built (the rays' crowns: smaller proxies, volumes without cores; no shells, the shoots straight
-  into their impostor, its cover and its sun fitted); then the crossing from twice the size on
-  larger frames, where the cost is.
+  into their impostor, its cover and its sun fitted); the crossing from twice the size was
+  measured and not built (the impostors show at 100 px; larger frames change nothing), so where
+  it stands is the owner's to choose in flight. Before the default: the shoots' own shimmer
+  (#440), and their cost on the ground (the main street 46.7 ms for the lumps' 32.4 on the
+  laptop).
 - **The wood's exposure** (D-093): done, a quarter of the way.
 - **The wood's light** (#381): D-114 (✅ 2026-12-11), each crown a volume of leaves for the rays,
   taken as a hit at random by a ray's chord through it (its patent search finished the same day,

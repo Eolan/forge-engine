@@ -2859,7 +2859,11 @@ pop where it had 3). Its second too: a plant of shoots has no shells and fades s
 its impostor, whose cover is taken twice over and whose sun goes through the crowns' volumes:
 a far wood keeps its crowns and a small tree stays in sight, the frame 5 ms shorter from the
 air (`step2-far-and-mid.png` there). Its third, the crossing from twice the size on larger
-frames, is where the geometry's cost goes. Cut that day without a pixel moved: the rays' opacity micromaps, one for every cluster
+frames, was measured and not built: at 18 px the impostors show as soft puffs, and frames of 128
+texels change nothing of it (`crossings.png`). The crossing is `--tree-ladder PX`, 9 by default;
+the frame from the air is 39 ms there, 32 at 11 px and 26 at 18, the lumps' village 30.5. Seen
+on the way: the shoots shimmer on a still camera, 2.0 to 2.3 % of the main street's pixels
+between frames for the lumps' 0.3 % (#440). Cut that day without a pixel moved: the rays' opacity micromaps, one for every cluster
 that draws a card (D-075), `shadow/trace` 13 to 16 % cheaper and a start 5 to 6 s where it took
 13 to 19.
 

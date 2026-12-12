@@ -3174,6 +3174,11 @@ Measured on b6b2a400, before the micromaps' fix above.
   39.4 ms, the geometry's passes 22.4 → 15.9 (44.3 → 36.0 M triangles), `impostors/draw` 1.61 →
   3.75 (1.87 with the stand-ins' rays: the crowns' volumes cost 1.9); the main street 47.7 →
   46.6, the geometry 16.9 → 15.0, `impostors/draw` 0.85 → 1.89.
+- **Where the shoots' crossing stands** (D-115 step 3, measured, not built; `--tree-ladder PX`,
+  two alternating runs each; the frame and the geometry's passes): from the air 39.2 and 15.9 ms
+  at 9 px (the default), 32.1 and 8.9 at 11, 29.8 and 6.7 at 13, 25.9 and 3.5 at 18, the lumps'
+  village 30.5 and 9.6; on the main street 46.7 and 15.0, 43.1 and 11.7, 41.6 and 10.0, 38.9 and
+  7.4, the lumps 32.4 and 5.9. Frames of 128 texels: 243 MiB more for the same picture.
 - **The options for its far steps and their costs:** D-115.
 
 ## Small meshes' pages shared (#387, 2026-11-01)
