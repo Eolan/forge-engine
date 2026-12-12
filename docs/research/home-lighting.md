@@ -25,7 +25,7 @@ Labels: **[standard] [paper] [data sheet] [docs] [web] [patent]**. Each source i
 >    The same exposure is what made real street lamps look too bright, so they can go back to real values: 1,000–1,500 lm lanterns at 4–5 m, giving 3–7.5 lux on the lane.
 > 5. No patent stands in the way of the values. Bosch's lit-window patent (US 10,380,790 B2, and now EP 3238179 B1, granted 2026-02-11) is avoided by taking each window's lamp and covering from its house, never from floors laid out in texture space.
 
-> **Since** (D-080): the night with lamps is keyed at EV100 0 (step 1, 2026-10-31), and a household lights the one or two rooms it is using, with one or two fittings each (step 2's first part, 2026-12-12: §3.4, §8.3's "on at a time" and §8.5's share of windows; `residents::evening_rooms`). The fittings' lumens by room (§8.3), the shades (§8.4), the coverings (§8.5) and the lanterns (§8.6) are not built.
+> **Since** (D-080): the night with lamps is keyed at EV100 0 (step 1, 2026-10-31), and a household lights the one or two rooms it is using, with one or two fittings each (step 2's first part, 2026-12-12: §3.4, §8.3's "on at a time" and §8.5's share of windows; `residents::evening_rooms`). The street lamps carry four times their light since the same day (7.6 lux beneath, 610 lm at 4.5 m): what the owner had kept before the exposure floor, under §8.6's 1,000–1,500 lm, which would glare at EV100 0 (D-080). The fittings' lumens by room (§8.3), the shades (§8.4), the coverings (§8.5) and §8.6's brackets and spacing are not built.
 
 **Contents**
 

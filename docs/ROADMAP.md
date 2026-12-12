@@ -276,8 +276,9 @@ decision is waiting (none is 🟡).
 
 **The night with lamps (D-080), since:** step 2's first part built on 2026-12-12: after dark a
 household lights the one or two rooms it is using, with one or two fittings each, and a house's
-windows follow its rooms (the village at 21:00: 90 house lamps on, where 387 were). Left of step
-2: the shades, the shutters and curtains, the lanterns.
+windows follow its rooms (the village at 21:00: 90 house lamps on, where 387 were); the street
+lamps at 4 000 cd/m², 7.6 lux beneath, showing as the owner's 1.9 lux did before the exposure
+floor. Left of step 2: the shades, the shutters and curtains.
 
 **Known faults of the latest commits:** the blinds seen from inside (#424), fixed the same evening.
 

@@ -5586,7 +5586,7 @@ again (`demos/physics-lab.md`).
     - **Now a lamp under each head** (`forge_render::lamps::street_lights` since #296, under
       `forge_geom::street::lamp`'s lenses):
       - its intensity is the lens's luminance times its area: 109 cd, so 1.9 lux under an 8 m
-        lamp, at 2 700 K;
+        lamp, at 2 700 K (four times that since D-080's step 2, 2026-12-12);
       - on from 17:00 to 7:00;
       - it lights the outside's region only, not the rooms behind the windows
         (`Lamp::outside`);
@@ -8905,7 +8905,7 @@ mapping of decals.
 
 *(research: impact-marks.md, decals.md; D-074, D-007)*
 
-## D-080 — A night with lamps keyed on its lamps ✅ (proposed 2026-10-24, #354; the owner, 2026-10-25: keep the moonlit key for now; the owner's go of 2026-10-31: step 1; of 2026-12-12: step 2, the lamps that are on)
+## D-080 — A night with lamps keyed on its lamps ✅ (proposed 2026-10-24, #354; the owner, 2026-10-25: keep the moonlit key for now; the owner's go of 2026-10-31: step 1; of 2026-12-12: step 2, the lamps that are on and the street lamps)
 
 **The need:** the owner, on the village at night: the lit windows read "too strong … they are
 house lights, not spotlights". The research (`research/home-lighting.md`) finds Forge's lamps and
@@ -8997,11 +8997,33 @@ light on every storey that had one: 387 of the village's 778 house lamps at 21:0
 - **The patents** (research/home-lighting.md §7, Bosch's US 10,380,790 B2 and EP 3238179 B1):
   untouched. A room is lit by its household's hour in the simulated population, its kind and
   its home's draw, and a window by its room; nothing is drawn along a floor in texture space.
-- **Left of step 2:** the shades, the shutters and curtains, and the lanterns.
+- **Left of step 2:** the shades, and the shutters and curtains.
 
 Tests `a_household_lights_one_or_two_rooms_after_dark` (residents) and
 `a_village_home_lights_one_or_two_lamps_after_dark` (city-plan). The before and after pictures
 are in `reports/2026-12-12-night-lamps/`.
+
+**Step 2, the street lamps (the same day):** their lens goes from 1 000 to 4 000 cd/m²
+(`lamps::STREET_LENS`; the light follows the lens, D-065), so 7.6 lux under a lamp where 1.9 were.
+- **Why 4 times:** on 2026-10-18 the owner kept 1 000 over 4 and 6 times it, with the night metered
+  on the moonlight (EV100 about -2). Step 1 exposes a night with lamps at EV100 0 at least, two
+  stops less, and the pools the owner had kept went two stops down with it. At 4 000 they and the
+  lenses show as they did then.
+- **Against the research's values** (§8.6: lanterns of 1 000 to 1 500 lm at 4 to 5 m, 10 to 20 lux
+  beneath): a 4.5 m lantern now carries 610 lm, a 6 m one 1 090, an 8 m post's arm 1 940 (150,
+  270 and 480 before). The research's lantern would be 6 500 to 9 800 cd/m². At EV100 0 its pool
+  would show at about 50 nits, over the research's own check (8 to 25, §8.8, written for
+  EV100 +1) and over what the owner kept (about 37). It fits a floor of +1, which the owner
+  turned down for the streets round the lamps. Tried at 6 500 beside 4 000:
+  `reports/2026-12-12-night-lamps/lanterns-1000-4000-6500.png`.
+- **The posts stay:** the village's lamps already stand at 4 to 6 m on posts (4.5 m in the
+  lanes, every 24 m). The research's wall brackets every 15 to 20 m are not built.
+- **By day nothing changes:** where the street lamps are not lit as lamps (by day, and through
+  `--day`'s cycle, whose night keeps the moonlit key) their heads glow at 1 000 cd/m² as they
+  did. The map check's junction, shot twice with each build: 0 pixels against the accepted
+  image.
+- **Cost:** none. A street lamp reaches as far as it did (`lamps::STREET_LEAST_LUX`: its light let go at 0.2 lux, four times the other lamps' 0.05), so its light is four times the old everywhere and the frame lights no more of the street: `shadow/lamp rays` reads 1.60 to 2.69 ms on four village views at 21:00 and midnight, where it read 1.60 to 2.68 (RTX 5060 Laptop, 1600 x 900, DLAA). Let go at 0.05 lux, twice as far, it read 2.77 to 3.35 ms (the junction 1.69 to 2.77).
+- **Stability:** a still camera in the main street at midnight (EV100 0, DLAA): 150 to 230 pixels of 1.44 M change by more than 2 levels from one frame to the next (0.011 to 0.016 %), where 100 to 145 did (0.007 to 0.010 %), the largest change 9 to 11 levels as before. Flying in at 15 m/s, three new bright flecks a frame at most, round the village's lights, as before.
 
 *(research: home-lighting.md, night-sky.md, local-exposure.md; D-046, D-067)*
 

@@ -597,13 +597,28 @@ pub const STREETS_HOUSES: usize = 64;
 
 /// A street lamp's lens luminance, cd/m², in its red channel (its colour 1, 0.78, 0.55;
 /// `forge_geom::street::lamp`'s section 1): shielded LEDs at 2 700 K behind a frosted diffuser.
-/// At 4 and 6 times it (7.5 and 12 lux under a lamp, LED street lighting's range) the owner
-/// preferred this (2026-10-18).
-pub const STREET_LENS: f32 = 1000.0;
+/// 4 000 since D-080's step 2 (2026-12-12): 7.6 lux under a lamp, 610 lm from a 4.5 m lantern
+/// and 1 940 lm from an 8 m post's arm.
+///
+/// On 2026-10-18 the owner kept 1 000 (1.9 lux) over 4 and 6 times it (7.6 and 11 lux, LED
+/// street lighting's range), with the night metered on the moonlight, EV100 about -2. Since
+/// D-080's step 1 a night with lamps is exposed at EV100 0 at least, two stops less: 4 000 there
+/// shows the pools and the lenses as 1 000 did then. The research's village lantern (1 000 to
+/// 1 500 lm, `research/home-lighting.md` section 8.6) would be 6 500 to 9 800.
+pub const STREET_LENS: f32 = 4000.0;
+
+/// The illuminance a street lamp's light is let go below, lux: four times [`LEAST_LUX`], as its
+/// lens is four times what it was (D-080's step 2). Its reach is the one it had, so its light is
+/// four times the old everywhere within it and the frame lights no more of the street with it:
+/// let go at [`LEAST_LUX`], twice as far, the village's `shadow/lamp rays` went from 1.7 to
+/// 2.8 ms (RTX 5060 Laptop). What is let go shows as it did with the night metered on the
+/// moonlight.
+pub const STREET_LEAST_LUX: f32 = 4.0 * LEAST_LUX;
 
 /// The street lamps' lights (D-065, #296; city-plan's until then): one under each arm's lens
 /// (`forge_geom::street`), its intensity the lens's luminance times its area, so the light on the
-/// road matches the glow seen (about 1.9 lux under an 8 m lamp, eight times a full moon's). They
+/// road matches the glow seen (about 7.6 lux under a lamp of any height, its lens scaled with
+/// it). They
 /// light the outside's region only (D-068), the street and not the rooms behind the windows,
 /// where they took the house lamps' places. `lamps`: each lamp's foot, scale, turn about +Y and
 /// whether it has its second arm.
@@ -630,7 +645,7 @@ pub fn street_lights(lamps: &[(Vec3, f32, f32, bool)]) -> Vec<Lamp> {
                 emission: Emission::STREET,
                 shadows: true,
                 fog: 1.0,
-                range: None,
+                range: Some((lens * scale * scale / STREET_LEAST_LUX).sqrt()),
                 channels: 0,
                 above_floor: 0.0,
                 stand_in: false,
@@ -1538,6 +1553,33 @@ mod tests {
         let all = every(&lamps, Vec3::ZERO);
         assert_eq!(all.len(), 101);
         assert_eq!(all[100].position_radius[0], 5000.0);
+    }
+
+    /// D-080's step 2: a street lamp's light is four times what it was, the same under a lamp
+    /// of any height, and reaches no further than it did.
+    #[test]
+    fn a_street_lamp_gives_its_lux_beneath_at_any_height_within_its_old_reach() {
+        for scale in [0.5_f32, 0.5625, 0.75, 1.0] {
+            let l = street_lights(&[(Vec3::ZERO, scale, 0.0, false)])[0];
+            let beneath = l.candela / (l.position.y * l.position.y);
+            assert!((beneath - 7.62).abs() < 0.05, "{scale}: {beneath} lux");
+            // The reach its lens of 1 000 cd/m² had, let go at `LEAST_LUX`.
+            assert!(
+                (l.reach() - reach(l.candela * 0.25)).abs() < 1e-3,
+                "{scale}"
+            );
+        }
+        // An 8 m post's arm carries about 1 940 lm, a 4.5 m lantern about 610.
+        let lumens = |scale: f32| {
+            let l = street_lights(&[(Vec3::ZERO, scale, 0.0, false)])[0];
+            l.candela * l.emission.solid_angle()
+        };
+        assert!((1900.0..1980.0).contains(&lumens(1.0)), "{}", lumens(1.0));
+        assert!(
+            (590.0..630.0).contains(&lumens(0.5625)),
+            "{}",
+            lumens(0.5625)
+        );
     }
 
     #[test]

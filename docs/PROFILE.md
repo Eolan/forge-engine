@@ -1873,6 +1873,12 @@ something stands out). Two things to watch:
     1.026 → 1.072 ms and the frame 4.916 → 4.955 ms with the far lamps (`--no-far-lamps` the
     base); every lamp shadowed instead (`--all-lamps`) 6.331 ms, `shading/standard` 1.629 ms and
     `shadow/lamp rays` 0.770 ms.
+  - *2026-12-12, the street lamps at four times their light (D-080's step 2):* the village at
+    21:00 and midnight, 1600 × 900, DLAA, RTX 5060 Laptop, four views (the junction, the main
+    street, the green, a house front). With each lamp's light let go at 0.2 lux
+    (`STREET_LEAST_LUX`, the reach it had) `shadow/lamp rays` reads 1.60 to 2.69 ms, where it
+    read 1.60 to 2.68. Let go at the other lamps' 0.05 lux, twice as far, it read 2.77 to
+    3.35 ms: every pixel of the street within reach of more lamps.
 
 ## Loading `city-plan`: the village and the city (#274, 2026-10-16)
 

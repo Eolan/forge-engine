@@ -1174,8 +1174,11 @@ mesh to test navigations inside the houses"):
   the heads, the facade beside the corner lamp lit to its height and no higher.*
 
   The 49 street lamps' 98 heads are lamps after dark (17:00 to 7:00), no longer glow alone:
-  - **Matched to the lens:** 109 cd at 2 700 K, the lens's luminance times its area, so 1.9 lux
-    under a lamp. The owner tried 7.5 and 12 lux and kept 1.9.
+  - **Matched to the lens:** 436 cd at 2 700 K under an 8 m post, the lens's luminance (4 000
+    cd/m²) times its area, so 7.6 lux under a lamp of any height. With the night metered on the
+    moonlight the owner tried 7.5 and 12 lux and kept 1.9 (2026-10-18); since a night with lamps
+    is exposed two stops less (D-080's step 1), 7.6 lux shows as 1.9 did (D-080's step 2,
+    2026-12-12).
   - **Full cut-off:** all the light down to 60° off the vertical, none from 85°. Lit every way,
     a bulb left a dark funnel on the facade over each lamp, its own housing's shadow. It is the
     lamp's emission, `Emission::STREET` (#288).

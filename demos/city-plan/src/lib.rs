@@ -8174,11 +8174,19 @@ impl Scenario for PlanScenario {
                     .expect("a species' rows")
             })
             .collect();
-        // Lamp heads of about 1 000 cd/m²: shielded LEDs at 2 700 K behind a frosted diffuser (the
-        // style bible's lighting). At 3 000 their halos read too strong (the owner). Their light
-        // is a lamp's (`forge_render::lamps::street_lights`), so the probes leave their glow out, as
-        // a house's globes.
-        let head = forge_render::lamps::STREET_LENS;
+        // Lamp heads of 4 000 cd/m² (`STREET_LENS`): shielded LEDs at 2 700 K behind a frosted
+        // diffuser (the style bible's lighting). With the night metered on the moonlight the
+        // owner kept 1 000, and at 3 000 their halos read too strong; a night with lamps is two
+        // stops less exposed since D-080's step 1, where 4 000 shows as 1 000 did. Their light is
+        // a lamp's (`forge_render::lamps::street_lights`), so the probes leave their glow out, as
+        // a house's globes. Where the street lamps are not lit as lamps (by day, and through
+        // `--day`'s cycle, whose night keeps the moonlit key), the heads glow as they always did,
+        // at a quarter of it.
+        let lit = args
+            .time_of_day
+            .map(hour_of_day)
+            .is_some_and(street_lamps_on);
+        let head = forge_render::lamps::STREET_LENS * if lit { 1.0 } else { 0.25 };
         materials.add_rows(
             "plan-lamp",
             vec![
