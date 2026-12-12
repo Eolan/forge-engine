@@ -65,6 +65,8 @@ pub(crate) struct RenderVars {
     reflection_motion: Var<bool>,
     /// The decals' mirror rays (`r.reflections.decals`, #395).
     decal_reflections: Var<bool>,
+    /// The sheers behind the clear panes (`r.glass.sheers`, D-080 step 2).
+    glass_sheers: Var<bool>,
     /// Rays meet fading instances by chance matching their drawn share (`r.rays.fade`, D-110).
     ray_fade: Var<bool>,
     /// The settings that are a bit of the culling flags: shadows, reflections, culling, LOD and
@@ -381,6 +383,7 @@ impl Gallery {
                 true,
                 self.renderer.decal_mirrors,
             ),
+            glass_sheers: s.add(rs::glass_sheers(true)),
             ray_fade: s.add_from(rs::ray_fade(false), false, self.renderer.fade_rays),
             pom: s.add(rs::pom(self.renderer.relief.enabled)),
             pom_steps: s.add(rs::pom_steps(i64::from(self.renderer.relief.steps))),
@@ -892,6 +895,9 @@ impl Gallery {
         }
         if changed(v.ray_fade) {
             self.renderer.fade_rays = s.get(v.ray_fade);
+        }
+        if let Some(glass) = self.glass.as_mut() {
+            glass.look.sheers = s.get(v.glass_sheers);
         }
         self.renderer.relief = forge_render::parallax::ReliefSettings {
             enabled: s.get(v.pom),

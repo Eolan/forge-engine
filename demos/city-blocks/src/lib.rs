@@ -5950,6 +5950,7 @@ fn split_panes(
             to.lamp
                 .push(panes.lamp.get(c).copied().unwrap_or(forge_render::NO_LAMP));
             to.pane.push(panes.pane.get(c).copied().unwrap_or(0));
+            to.sheer.push(panes.sheer.get(c).copied().unwrap_or(0.0));
         }
     }
     (taken, rest)
@@ -5982,6 +5983,9 @@ fn glass_check_sets(panes: &forge_render::GlassPanes) -> Vec<(forge_render::Glas
             }
             if let Some(&pane) = panes.pane.get(c) {
                 set.pane.push(pane - key);
+            }
+            if let Some(&sheer) = panes.sheer.get(c) {
+                set.sheer.push(sheer);
             }
         }
     }

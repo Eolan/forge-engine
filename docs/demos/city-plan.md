@@ -1074,6 +1074,9 @@ mesh to test navigations inside the houses"):
     glass: 1 116 triangles in the village.
     - Each pane shows the room through what Fresnel lets pass, and reflects by its mirror ray:
       the street from outside, the room from inside.
+    - They blend farthest first (2026-12-12): each frame sorts their triangles by distance
+      (`back_to_front`). In the order stored, a side window seen through the front one went
+      over it, and left a dark red rectangle where its blind stood.
     - Past the frame's lamps, a lit room's glow shows on its panes: its strongest lamp's light by
       the share the frame leaves unlit, at any distance, less when seen aslant (#284; it faded in
       from 30 to 60 m by its facade's draw before, not its room's lamps). A pane whose room has
@@ -1098,6 +1101,19 @@ mesh to test navigations inside the houses"):
     its own lit by 0.6 of the sky the window sees, its hem a soft step a pixel wide
     (`GlassFrame::pane_heights`, each pane's lowest and highest corner). The house view's left
     window shows one; a still camera's frames change as before (1 006–1 428 px).
+  - **Sheers** (D-080 step 2, 2026-12-12): behind every window of the homes that keep them
+    (45 % of homes by the home's own draw, `residents::sheers`; 148 of the village's 671 panes),
+    a voile across the whole pane (`GlassPanes::sheer`, in the panes' table beside their
+    heights).
+    - A quarter of what is behind shows through its weave. The cloth is lit by the sky on its
+      near face, by the daylight through it when seen from the room, and at night by its room's
+      lamp at any distance: 4.3 and 4.6 cd/m² on the house view's lit windows, 11.7 and 13.3
+      bare.
+    - Soft folds 9 cm apart, faded out where a pixel covers a quarter of one: a still camera's
+      frames change as before (911–1 120 px with them, 903–1 125 without).
+    - From the room it hangs before the blind. The daylight into the room stays the bare
+      window's.
+    - `r.glass.sheers 0` draws every pane bare.
   - **Grime without textures** (#339, step 2's first part): each pane's haze varies in soft
     patches 0.35 m across, from 0.4 to 1.6 of its level, and dust settles along its foot (up to
     0.12 more over its lowest 12 cm). Both stay low in frequency; a still camera's frames change

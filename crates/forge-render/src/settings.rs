@@ -528,6 +528,15 @@ pub fn decal_reflections(default: bool) -> Spec<bool> {
     )
 }
 
+/// The sheers behind the clear panes (D-080 step 2).
+pub fn glass_sheers(default: bool) -> Spec<bool> {
+    Spec::bool(
+        "r.glass.sheers",
+        default,
+        "The sheers households hang behind their windows' clear glass; off, every pane bare.",
+    )
+}
+
 /// D-110: stochastic ray-fade candidate testing for instances crossing a D-106 handover.
 pub fn ray_fade(default: bool) -> Spec<bool> {
     Spec::bool(

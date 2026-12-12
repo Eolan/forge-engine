@@ -3180,6 +3180,8 @@ fn kit(
     let mut offices_lit = (0, 0);
     // The homes' open shutters after dark, and how many their households closed.
     let mut shutters = (0, 0);
+    // The clear panes, and how many hang a sheer behind them.
+    let mut sheers = (0, 0);
     let size = tiles.size;
     let (dressed, _stats) = facades::dress(d.grammar, structures, masses, near, d.top, d.seed);
     // The houses whose insides are drawn (`city::interior`): their doors stand open, the way in.
@@ -3249,6 +3251,16 @@ fn kit(
             let use_ = unit.map(|k| s.units[k].use_);
             let shop = name.starts_with("shop") || use_ == Some(units::Use::Shop);
             let office = use_ == Some(units::Use::Office);
+            // Its sheer (D-080 step 2): a home's household keeps them at all its windows or at
+            // none, by the home's own draw; the court's windows, the frosted ones and the doors
+            // have none.
+            let sheer = matches!(
+                name,
+                "window" | "window_plain" | "window_closed" | "window_low" | "bay" | "balcony"
+            ) && piece
+                .storey
+                .and_then(|k| residents::home_at(s, usize::from(k), inside))
+                .is_some_and(|home| residents::sheers(piece.mass, home));
             let mut by_residents = residents
                 .filter(|_| !shop && !office)
                 .and_then(|r| r.lit(s, unit, spot));
@@ -3379,8 +3391,11 @@ fn kit(
                 };
                 // Each window's glass one pane (#325), numbered as laid out.
                 let pane = glass.pane.last().map_or(0, |&n| n + 1);
+                sheers.0 += 1;
+                sheers.1 += usize::from(sheer);
                 for &i in &p.indices {
                     glass.pane.push(pane);
+                    glass.sheer.push(if sheer { 1.0 } else { 0.0 });
                     let (q, n) = (
                         Vec3::from(p.positions[i as usize]),
                         Vec3::from(p.normals[i as usize]),
@@ -3508,12 +3523,14 @@ fn kit(
             format!(
                 "the residents' lights: {} of {} households at home and awake, {lit} of \
                  {windows} homes' windows lit ({in_flat} in their flats), {} of {} shutters \
-                 closed for the night, {offices_on} of {offices} offices' windows, found in \
-                 {:.0} ms",
+                 closed for the night, sheers behind {} of {} clear panes, {offices_on} of \
+                 {offices} offices' windows, found in {:.0} ms",
                 r.households.1,
                 r.households.0,
                 shutters.1,
                 shutters.0,
+                sheers.1,
+                sheers.0,
                 r.seconds * 1e3
             )
         }),

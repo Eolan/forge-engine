@@ -8907,7 +8907,7 @@ mapping of decals.
 
 *(research: impact-marks.md, decals.md; D-074, D-007)*
 
-## D-080 — A night with lamps keyed on its lamps ✅ (proposed 2026-10-24, #354; the owner, 2026-10-25: keep the moonlit key for now; the owner's go of 2026-10-31: step 1; of 2026-12-12: step 2, the lamps that are on, the street lamps, the shades and the shutters for the night; the owner, 2026-12-12: the floor at EV100 +1)
+## D-080 — A night with lamps keyed on its lamps ✅ (proposed 2026-10-24, #354; the owner, 2026-10-25: keep the moonlit key for now; the owner's go of 2026-10-31: step 1; of 2026-12-12: step 2, the lamps that are on, the street lamps, the shades and the shutters for the night; the owner, 2026-12-12: the floor at EV100 +1; the sheers the same evening)
 
 **The need:** the owner, on the village at night: the lit windows read "too strong … they are
 house lights, not spotlights". The research (`research/home-lighting.md`) finds Forge's lamps and
@@ -8999,7 +8999,7 @@ light on every storey that had one: 387 of the village's 778 house lamps at 21:0
 - **The patents** (research/home-lighting.md §7, Bosch's US 10,380,790 B2 and EP 3238179 B1):
   untouched. A room is lit by its household's hour in the simulated population, its kind and
   its home's draw, and a window by its room; nothing is drawn along a floor in texture space.
-- **Left of step 2:** the curtains.
+- **Left of step 2 then:** the curtains (the sheers came the same evening, below).
 
 Tests `a_household_lights_one_or_two_rooms_after_dark` (residents) and
 `a_village_home_lights_one_or_two_lamps_after_dark` (city-plan). The before and after pictures
@@ -9091,14 +9091,59 @@ drawn as `window_closed` or the new `balcony_closed`), each window by its own dr
   behind closed shutters is not counted.
 - **In full day nothing changes:** a window follows the night's rules by its own draw over
   dusk and dawn, none of them between 8:00 and 16:00.
-- **Not built:** the ground floors' windows have no shutters to close (`window_low`), and the
-  rooms' clear panes no curtains: a sheer per window chosen by its household needs the glass
-  pass to take a covering per pane (#339's roller blinds are drawn by each pane's own hash).
-  That is what is left of the coverings. A sheer hides the room and its lamp behind an even
-  glow; it does not dim the window much (§4.1: 3 to 8 cd/m² against a bare room's 4 to 11).
+- **Not built:** the ground floors' windows have no shutters to close (`window_low`). The
+  rooms' clear panes had no curtains either: the sheers came the same evening (below).
 
 Test `a_sleeping_house_closes_more_shutters_than_one_that_is_up` (residents). Pictures:
 `reports/2026-12-12-night-lamps/shutters-junction.png`.
+
+**Step 2, the sheers (the same evening; the owner: "go on"):** a home's household keeps sheers
+at its windows or keeps none (`residents::sheers`: 45 % of homes, the faked rooms' share, from
+the owner's "many French homes keep sheers so the street cannot see in"). In the village 148 of
+the 671 clear panes hang one: every window of such a home but the court's, the frosted ones and
+the doors.
+- **Drawn by the glass pass** (`GlassPanes::sheer`, `glass.slang`): each pane's entry in the
+  heights' table carries it, beside #339's roller blinds, which stay each pane's own draw. The
+  cloth lets a quarter of the light straight through its weave, scatters 0.30 of it on and
+  sends 0.45 back. Soft folds 9 cm apart vary it by up to a fifth, faded out where a pixel
+  covers a quarter of one.
+- **From the street by day** the window is a pale veil lit by the sky, the room dim behind it.
+  **At night** it glows evenly with its room's lamp, at any distance: the house view's two lit
+  windows measure 4.3 and 4.6 cd/m² (§4.1: 3 to 8) where the bare panes showed their rooms at
+  11.7 and 13.3. Both still read near white at EV100 +1: that is the exposure, as the research
+  said.
+- **From the room** it hangs before the blind and the glass (the probes' rooms tell the side,
+  as #424's blinds): by day the garden shows dimly through it, and at night it is a cloth lit
+  by the lamp where the bare pane was black.
+- **Not modelled:** the daylight into the room stays the bare window's (a real sheer halves it
+  and softens the sun's patch on the floor), and from the room the glass's reflection is not
+  veiled.
+- **The panes blend farthest first** (the owner, on a capture of the house front: a rectangle
+  in the right window "look like a defect, like if the draw order is not right"). It was: the
+  panes were blended in the order stored. A side window seen through the front one went over
+  it: its blind replaced the near pane's reflection and sheer, and the mirror rays' pass then
+  took away a sky reflection that was no longer there, which left a dark red rectangle, on
+  bare glass too. Each frame now sorts the panes' triangles by distance (`glass.rs`,
+  `back_to_front`: 1 342 in the village, nothing measurable on the CPU).
+  `reports/2026-12-12-night-lamps/glass-order-before-after.png`.
+- **Stability and cost:** a still camera on the house front changes 911 to 1 120 pixels a
+  frame with the sheers and 903 to 1 125 without; `glass/draw` takes 0.10 ms either way (the
+  laptop).
+- **By day the images change where a sheered window shows:** the map check's house view in
+  0.88 % of its pixels, the room 4.4 %, the door 0.21 %, and under 0.1 % at the junction, in the
+  garden, on the green and from the air. The other views change by 0 to 72 pixels: #438's lamp
+  heads and #439's noise. With `r.glass.sheers 0` the house view changes in 814 pixels (the
+  side window under the front one) and every other view within 56; the main street at 21:00
+  equals the build before, 0 pixels.
+- **The patents** (Bosch's US 10,380,790 B2 and EP 3238179 B1): untouched. A sheer is its home's
+  draw (the mass and the unit) on the window's own pane; nothing is a function along a floor in
+  texture space.
+- **Left of the coverings:** an opaque curtain drawn at night (§8.5's 10 %), and shutters on the
+  ground floors.
+
+Tests `nearly_half_the_homes_keep_sheers_at_every_window` (residents),
+`a_pane_carries_its_span_and_its_sheer` and `the_panes_are_drawn_farthest_first`
+(forge-render). Pictures: `reports/2026-12-12-night-lamps/sheers-house.png`, `sheers-room.png`.
 
 **For the owner, after step 2 (2026-12-12): the floor at EV100 +1?** With fewer lamps, shades
 and shutters, a lit window still reads near white from the street. That is the exposure, as the

@@ -389,6 +389,29 @@ pub fn unit_at(s: &Structure, storey: usize, p: DVec2) -> Option<usize> {
         .position(|u| u.storey == storey && u.pieces.iter().any(|q| geom::contains(q, p)))
 }
 
+/// The home of `s` a window on `storey` belongs to, from a point `p` just inside it: the unit
+/// holding `p` on its storey, else on the nearest storey that has one there (a village house is
+/// one unit, on its ground storey). `None` where that unit is no home.
+pub fn home_at(s: &Structure, storey: usize, p: DVec2) -> Option<usize> {
+    let mut storeys: Vec<usize> = (0..s.storeys.len()).collect();
+    storeys.sort_by_key(|&k| k.abs_diff(storey));
+    storeys
+        .into_iter()
+        .find_map(|k| unit_at(s, k, p))
+        .filter(|&k| matches!(s.units[k].use_, Use::Home(_)))
+}
+
+/// The share of homes whose household keeps sheers at its windows, so that the street cannot
+/// see in (D-080 step 2): the faked rooms' (`ROOM_CURTAINS` in `meshlet.slang`, the owner's).
+pub const SHEERS: f64 = 0.45;
+
+/// Whether the household of home `unit` of mass `mass` keeps sheers at its windows: a draw of
+/// the home's own, [`SHEERS`] of them, the same at every hour.
+pub fn sheers(mass: u32, unit: usize) -> bool {
+    let draw = crate::mix(u64::from(mass) << 20 | (unit as u64) << 4 | 0x5) % 1000;
+    (draw as f64) < SHEERS * 1000.0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -413,6 +436,52 @@ mod tests {
                 assert!((0.0..=1.0).contains(&share(state, lit)));
             }
         }
+    }
+
+    /// D-080 step 2: nearly half the homes keep sheers, a home the same answer each time, and
+    /// a window upstairs in a house of one unit belongs to the home on its ground storey.
+    #[test]
+    fn nearly_half_the_homes_keep_sheers_at_every_window() {
+        const HOMES: u32 = 4000;
+        let with = (0..HOMES)
+            .filter(|&h| sheers(h / 4, (h % 4) as usize))
+            .count();
+        let share = with as f64 / f64::from(HOMES);
+        assert!((share - SHEERS).abs() < 0.04, "{share}");
+        assert_eq!(sheers(7, 1), sheers(7, 1));
+        let size = 600.0;
+        let city = plan(&example::site(size, 10.0), &example::params(size));
+        let masses = forge_procgen::city::mass::masses(
+            &city,
+            &forge_procgen::city::bible::StyleBible::default(),
+            7,
+        );
+        let structures = structure::structures(&city, &masses);
+        let (mut upstairs, mut found) = (0, 0);
+        for s in structures.iter().filter(|s| s.storeys.len() > 1) {
+            for (k, u) in s.units.iter().enumerate() {
+                if !matches!(u.use_, Use::Home(_)) {
+                    continue;
+                }
+                let Some(p) = u
+                    .pieces
+                    .iter()
+                    .map(|q| geom::centroid(q))
+                    .zip(&u.pieces)
+                    .find(|(p, q)| geom::contains(q, *p))
+                    .map(|(p, _)| p)
+                else {
+                    continue;
+                };
+                assert_eq!(home_at(s, u.storey, p), Some(k));
+                // A storey with no unit of its own there: the nearest one's.
+                for storey in (0..s.storeys.len()).filter(|&o| unit_at(s, o, p).is_none()) {
+                    upstairs += 1;
+                    found += usize::from(home_at(s, storey, p).is_some());
+                }
+            }
+        }
+        assert_eq!(found, upstairs, "{found} of {upstairs} upstairs windows");
     }
 
     /// D-080 step 2: a household up after dark lights one or two rooms, by what it is doing.

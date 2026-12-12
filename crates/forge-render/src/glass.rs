@@ -30,7 +30,7 @@ use forge_gpu::{
     ImageAccess, ImageHandle, MemoryCategory, MemoryLocation, Pipeline, Result, ShaderCompiler,
     ShaderStage, TransientDesc, VertexPipelineDesc, vk,
 };
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec3, Vec4};
 
 use crate::meshlet::RayRequests;
 use crate::meshlet::dynamic::Ranges;
@@ -64,6 +64,11 @@ pub struct GlassPanes {
     /// time ([`Glass::set_pane`]: a sash raised, a window smashed); none given, every corner is
     /// pane 0.
     pub pane: Vec<u32>,
+    /// Each corner's sheer (D-080 step 2): 1 where a voile hangs behind its pane, across the
+    /// whole of it, 0 for bare glass; a pane takes the greatest of its corners'. None given, no
+    /// pane has one; they need the panes' ids ([`Self::pane`]). Whose windows have them is the
+    /// scene's choice (a household's), not the pane's hash as the roller blinds are.
+    pub sheer: Vec<f32>,
 }
 
 impl GlassPanes {
@@ -107,6 +112,9 @@ pub struct GlassLook {
     /// ([`GlassPanes::glow`], [`GlassPanes::lamp`]),
     /// where the frame's lamps ([`crate::lamps::nearest`]) stop lighting the rooms.
     pub glow: [f32; 2],
+    /// Whether the panes' sheers are drawn ([`GlassPanes::sheer`]; `r.glass.sheers`): off, every
+    /// pane is bare glass, as before D-080's step 2.
+    pub sheers: bool,
 }
 
 impl Default for GlassLook {
@@ -115,6 +123,7 @@ impl Default for GlassLook {
             transmission: 0.92,
             reflectance: 0.04,
             glow: [30.0, 60.0],
+            sheers: true,
         }
     }
 }
@@ -172,9 +181,10 @@ struct GpuGlassFrame {
     sun_light: [f32; 4],
     pane_heights: u64,
     probes: u64,
+    order: u64,
 }
 
-const _: () = assert!(std::mem::size_of::<GpuGlassFrame>() == 208);
+const _: () = assert!(std::mem::size_of::<GpuGlassFrame>() == 216);
 
 /// The panes and their passes (D-065's part 4).
 pub struct Glass {
@@ -195,7 +205,13 @@ pub struct Glass {
     panes: Vec<[f32; 12]>,
     /// Per frame slot: the panes' transforms as that slot's frames read them.
     pane_buffers: Vec<Buffer>,
-    /// Each pane's lowest and highest corner as given (#339's blinds), when the panes have ids.
+    /// Each triangle's middle as given and its pane, the row of its transform: what a frame
+    /// sorts them by ([`back_to_front`]).
+    centres: Vec<(Vec3, u32)>,
+    /// Per frame slot: the triangles in the order that slot's frame draws them.
+    orders: Vec<Buffer>,
+    /// Each pane's lowest and highest corner as given (#339's blinds) and its sheer (D-080), when
+    /// the panes have ids.
     heights: Option<Buffer>,
     /// The panes' edits so far, and per frame slot how many its buffer holds.
     edits: u64,
@@ -241,8 +257,11 @@ impl PaneSets {
 const PANE_IDENTITY: [f32; 12] = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
 
 /// A pane's height span when the panes have no ids: far below, neither dirtied along its foot
-/// nor blinded (#339).
-const NO_SPAN: [f32; 2] = [-1e30, -1e30];
+/// nor blinded (#339), and no sheer.
+const NO_SPAN: [f32; 4] = [-1e30, -1e30, 0.0, 0.0];
+
+/// Bytes of a pane's entry in the heights' table: its span, its sheer and a spare.
+const SPAN_BYTES: u64 = 16;
 
 /// `panes`' corners as the shader reads them: pane `i` moved by transform `first + i`, its
 /// condition that of key `key + i`.
@@ -269,21 +288,58 @@ fn gpu_corners(panes: &GlassPanes, first: u32, key: u32) -> Vec<GpuGlassVertex> 
         .collect()
 }
 
+/// Each of `panes`' triangles' middle as given and its pane, `first` and its id.
+fn triangle_centres(panes: &GlassPanes, first: u32) -> Vec<(Vec3, u32)> {
+    (0..panes.triangle_count())
+        .map(|t| {
+            let middle = panes.positions[3 * t..3 * t + 3].iter().sum::<Vec3>() / 3.0;
+            (middle, first + panes.pane.get(3 * t).copied().unwrap_or(0))
+        })
+        .collect()
+}
+
+/// The first `count` triangles in the order a frame draws them from `camera`: farthest first,
+/// by their middles (`centres`) moved as their panes are (`rows`, [`Glass::set_pane`]). The
+/// panes blend over what is behind them, and a blend is not commutative: drawn as stored, a far
+/// pane seen through a near one took the near one's reflection, haze and sheer down by what it
+/// stops itself (D-080 step 2: a side window showed as a dark rectangle through a sheer).
+fn back_to_front(
+    centres: &[(Vec3, u32)],
+    rows: &[[f32; 12]],
+    camera: Vec3,
+    count: usize,
+) -> Vec<u32> {
+    let far: Vec<f32> = centres[..count.min(centres.len())]
+        .iter()
+        .map(|&(c, pane)| {
+            let p = c.extend(1.0);
+            let r = rows.get(pane as usize).copied().unwrap_or([0.0; 12]);
+            let row = |k: usize| Vec4::from_slice(&r[4 * k..4 * k + 4]).dot(p);
+            Vec3::new(row(0), row(1), row(2)).distance_squared(camera)
+        })
+        .collect();
+    let mut order: Vec<u32> = (0..far.len() as u32).collect();
+    order.sort_by(|&a, &b| far[b as usize].total_cmp(&far[a as usize]));
+    order
+}
+
 /// How many panes `panes` has: its greatest id and one.
 fn panes_in(panes: &GlassPanes) -> u32 {
     panes.pane.iter().max().map_or(1, |&p| p + 1)
 }
 
-/// Each of `panes`' `count` panes' lowest and highest corner as given (#339's blinds).
-fn pane_spans(panes: &GlassPanes, count: usize) -> Vec<[f32; 2]> {
+/// Each of `panes`' `count` panes' lowest and highest corner as given (#339's blinds), then its
+/// sheer ([`GlassPanes::sheer`], the greatest of its corners') and a spare.
+fn pane_spans(panes: &GlassPanes, count: usize) -> Vec<[f32; 4]> {
     if panes.pane.is_empty() {
         return vec![NO_SPAN; count];
     }
-    let mut spans = vec![[f32::MAX, f32::MIN]; count];
-    for (p, id) in panes.positions.iter().zip(&panes.pane) {
+    let mut spans = vec![[f32::MAX, f32::MIN, 0.0, 0.0]; count];
+    for (i, (p, id)) in panes.positions.iter().zip(&panes.pane).enumerate() {
         let span = &mut spans[*id as usize];
         span[0] = span[0].min(p.y);
         span[1] = span[1].max(p.y);
+        span[2] = span[2].max(panes.sheer.get(i).copied().unwrap_or(0.0));
     }
     spans
 }
@@ -323,6 +379,7 @@ impl Glass {
             vertices,
             (corners.len() / 3 * 3) as u32,
             vec![PANE_IDENTITY; pane_count],
+            triangle_centres(panes, 0),
             heights,
             unlit_count,
             None,
@@ -349,7 +406,7 @@ impl Glass {
             u64::from(capacity.corners) * std::mem::size_of::<GpuGlassVertex>() as u64,
             "glass panes",
         )?;
-        let heights = gpu(u64::from(capacity.panes) * 8, "glass pane heights")?;
+        let heights = gpu(u64::from(capacity.panes) * SPAN_BYTES, "glass pane heights")?;
         Self::build(
             device,
             shaders,
@@ -357,6 +414,7 @@ impl Glass {
             0,
             // A row past the panes, always zero: the pane the corners a set gave back are on.
             vec![[0.0; 12]; capacity.panes as usize + 1],
+            vec![(Vec3::ZERO, capacity.panes); capacity.corners as usize / 3],
             Some(heights),
             capacity.lamps,
             Some(PaneSets {
@@ -377,6 +435,7 @@ impl Glass {
         vertices: Buffer,
         vertex_count: u32,
         pane_rows: Vec<[f32; 12]>,
+        centres: Vec<(Vec3, u32)>,
         heights: Option<Buffer>,
         unlit_count: u32,
         sets: Option<PaneSets>,
@@ -445,6 +504,17 @@ impl Glass {
                 Ok(buffer)
             })
             .collect::<Result<_>>()?;
+        let orders = (0..FRAMES_IN_FLIGHT)
+            .map(|i| {
+                device.create_buffer(BufferDesc {
+                    size: (centres.len() as u64 * 4).max(4),
+                    usage: vk::BufferUsageFlags::STORAGE_BUFFER,
+                    location: MemoryLocation::CpuToGpu,
+                    category: MemoryCategory::Frame,
+                    name: &format!("glass draw order {i}"),
+                })
+            })
+            .collect::<Result<_>>()?;
         let frames = (0..FRAMES_IN_FLIGHT)
             .map(|i| {
                 device.create_buffer(BufferDesc {
@@ -467,6 +537,8 @@ impl Glass {
             unlit_count,
             panes: pane_rows,
             pane_buffers,
+            centres,
+            orders,
             heights,
             edits: 0,
             written: (0..FRAMES_IN_FLIGHT).map(|_| AtomicU64::new(0)).collect(),
@@ -530,7 +602,7 @@ impl Glass {
             ),
             (
                 heights,
-                u64::from(first_pane) * 8,
+                u64::from(first_pane) * SPAN_BYTES,
                 bytemuck::cast_slice(&pane_spans(panes, pane_count as usize)),
             ),
         ]) {
@@ -541,6 +613,10 @@ impl Glass {
         for p in first_pane..first_pane + pane_count {
             self.panes[p as usize] = PANE_IDENTITY;
             sets.live[p as usize] = true;
+        }
+        let first_triangle = first_corner as usize / 3;
+        for (t, centre) in triangle_centres(panes, first_pane).into_iter().enumerate() {
+            self.centres[first_triangle + t] = centre;
         }
         self.edits += 1;
         let set = PaneSet {
@@ -622,6 +698,11 @@ impl Glass {
             .collect();
         device.write_buffers_staged(&writes)?;
         sets.leaving.retain(|&(at, _)| at > drawn);
+        for set in &done {
+            let triangles =
+                set.corners.0 as usize / 3..(set.corners.0 + set.corners.1) as usize / 3;
+            self.centres[triangles].fill((Vec3::ZERO, sets.live.len() as u32));
+        }
         for set in done {
             sets.corners.give(set.corners.0, set.corners.1);
             sets.panes.give(set.panes.0, set.panes.1);
@@ -726,6 +807,17 @@ impl Glass {
             panes.write(0, &self.panes);
             self.written[slot.index].store(self.edits, Ordering::Relaxed);
         }
+        // The triangles farthest first, for the blend.
+        let order = &self.orders[slot.index];
+        let farthest_first = back_to_front(
+            &self.centres,
+            &self.panes,
+            params.camera,
+            self.vertex_count as usize / 3,
+        );
+        if !farthest_first.is_empty() {
+            order.write(0, &farthest_first);
+        }
         let gpu = GpuGlassFrame {
             view_proj: params.view_proj.to_cols_array(),
             camera: params.camera.extend(0.0).to_array(),
@@ -746,10 +838,14 @@ impl Glass {
             sky: sky.address(),
             sky_light: sky.light.address,
             unlit: self.unlit[slot.index].address(),
-            sun: params.sun.extend(0.0).to_array(),
+            sun: params
+                .sun
+                .extend(if self.look.sheers { 1.0 } else { 0.0 })
+                .to_array(),
             sun_light: params.sun_light.extend(0.0).to_array(),
             pane_heights: self.heights.as_ref().map_or(0, Buffer::address),
             probes: params.probes.map_or(0, |p| p.address),
+            order: order.address(),
         };
         frame_buffer.write(0, &[gpu]);
         // The frame's depth by its sampled handle, known once the graph runs.
@@ -850,5 +946,69 @@ impl Glass {
             view_proj: params.view_proj,
             probe_base: params.probes.is_some(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// D-080 step 2: a pane's entry holds its span and its sheer, the greatest of its corners';
+    /// panes without ids have neither.
+    #[test]
+    fn a_pane_carries_its_span_and_its_sheer() {
+        let corner = |y: f32| Vec3::new(0.0, y, 0.0);
+        let mut panes = GlassPanes {
+            positions: vec![
+                corner(1.0),
+                corner(2.2),
+                corner(1.0),
+                corner(4.0),
+                corner(5.0),
+            ],
+            pane: vec![0, 0, 0, 1, 1],
+            sheer: vec![0.0, 1.0, 0.0],
+            ..GlassPanes::default()
+        };
+        assert_eq!(
+            pane_spans(&panes, 2),
+            [[1.0, 2.2, 1.0, 0.0], [4.0, 5.0, 0.0, 0.0]]
+        );
+        panes.sheer.clear();
+        assert_eq!(pane_spans(&panes, 2)[0], [1.0, 2.2, 0.0, 0.0]);
+        panes.pane.clear();
+        assert_eq!(pane_spans(&panes, 2), [NO_SPAN; 2]);
+        assert_eq!(std::mem::size_of::<[f32; 4]>() as u64, SPAN_BYTES);
+    }
+
+    /// The panes are drawn farthest first, from wherever the camera stands, and a moved pane
+    /// by where it is now.
+    #[test]
+    fn the_panes_are_drawn_farthest_first() {
+        let at = |z: f32| {
+            [
+                Vec3::new(0.0, 0.0, z),
+                Vec3::new(1.0, 0.0, z),
+                Vec3::new(0.0, 1.0, z),
+            ]
+        };
+        let panes = GlassPanes {
+            positions: [at(2.0), at(8.0), at(5.0)].concat(),
+            pane: vec![0, 0, 0, 1, 1, 1, 2, 2, 2],
+            ..GlassPanes::default()
+        };
+        let centres = triangle_centres(&panes, 0);
+        let mut rows = vec![PANE_IDENTITY; 3];
+        let camera = Vec3::new(0.3, 0.3, 0.0);
+        assert_eq!(back_to_front(&centres, &rows, camera, 3), [1, 2, 0]);
+        assert_eq!(
+            back_to_front(&centres, &rows, Vec3::new(0.3, 0.3, 10.0), 3),
+            [0, 2, 1]
+        );
+        // The first two alone, as a frame that draws no more.
+        assert_eq!(back_to_front(&centres, &rows, camera, 2), [1, 0]);
+        // The nearest pane moved 20 m away is drawn first.
+        rows[0][11] = 20.0;
+        assert_eq!(back_to_front(&centres, &rows, camera, 3), [0, 1, 2]);
     }
 }

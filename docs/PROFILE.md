@@ -1819,6 +1819,10 @@ something stands out). Two things to watch:
     - `glass/reflections` takes 0.035–0.141 ms. The most is in the street view of a house's
       front, from its windows' mirror rays. It is a full-screen dispatch whose other pixels
       return at once.
+    - *2026-12-12, the sheers and the panes' order (D-080 step 2):* the house front at 15:00
+      on the laptop (RTX 5060), a still camera: `glass/draw` 0.098 ms with the sheers and 0.095
+      without, `glass/requests` 0.022 ms either way. Sorting the village's 1 342 pane triangles
+      each frame does not show on the CPU (`cpu/declare passes` 3.41 and 3.34 ms).
   - *2026-10-18, ReSTIR DI and the street lamps (D-065):* the village at 22:00 under DLAA, the
     serial frame (`FORGE_ASYNC=0`), best of three.
     - **`--lamp-restir`, every lamp by ReSTIR, in the hall:** `shadow/lamp restir` takes
