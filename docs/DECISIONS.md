@@ -14499,3 +14499,144 @@ as above (this is a reading of the claims, not counsel's); or B, or C, or counse
 
 **Not in this decision:** the picture's own leaves (the cards, the shoots of #379), the tier
 without rays (its heights' crowns, D-108), the impostors' lighting (D-075).
+
+## D-115 — The far steps of crowns whose leaves are shoots: their own impostor from sooner, the rays' crowns refitted 🟡 (proposed 2026-12-12, #379; for the owner to choose; D-075, D-091, D-114)
+
+**The question** (#379, D-091's "next"). The shoots at the twigs' tips are the picture the owner
+accepted (2026-10-31). What stands in for a crown far off is still made from its lumps: the
+shells and where they take over (D-075), the proxies the probes' rays meet (#297), the far
+shadows' stand-ins and volumes (D-114). Only the impostors are baked from the drawn mesh, so
+from the shoots. Before `--twig-leaves` can be the village's default: what should each far step
+be, and where should it take over? Measured on 2026-12-12 on the RTX 5060 Laptop (2000 × 1125,
+DLAA, 18:00), every option through flags or through a trial build that is not in the tree
+(`reports/2026-12-12-twig-leaf-steps/`: the scripts, the trial's patch, the pictures).
+
+**What today's far steps do to the shoots:**
+- **They take over late.** A plant crosses to its shells where its lumps stand 9 px across: a
+  tree's sphere 49 to 59 px, a grown holm oak 340 m off, where one of its shoots' cards is three
+  quarters of a pixel (a lump's card is 2 to 3 px there). Five to ten times the lumps' triangles
+  are drawn (from the air 44.3 M for 8.8 M), and the frame is 7 to 18 ms longer than the lumps'
+  30 to 34: the geometry 5.6 to 13.4 ms of it, then the probes' rays, the shadows and the shading
+  (`docs/PROFILE.md`).
+- **The shells are another tree.** Closed, opaque lumps where the shoots leave a crown open: past
+  the crossing a wood stands dense and dark, and a small tree turns into a smooth ball
+  (`far-wood.png`: drawn all the way, the shells alone, the impostors straight after;
+  `mid-trees.png`: drawn all the way, today's ladder, the impostors straight after; in each the
+  shoots' row, then the lumps', whose three columns agree).
+- **The impostor is made of the shoots and does not look like them.** It is thin and dull: a
+  small tree's all but vanishes, a far wood keeps no crown. Its frames hold a crown's true cover
+  (each texel the mean of 4 × 4), where the frame draws far shoots with their cover rounded up
+  (the far mips, D-091), and its sun ray meets the lumps' opaque stand-in. Likely causes, not
+  isolated.
+- **Each against the shoots drawn all the way** (the crossing put out of reach, the shadows the
+  shoots' own; ꟻLIP's mean over the whole image):
+
+  | | From the air | The green | The junction from 12 m |
+  |---|---|---|---|
+  | The lumps' own ladder against their cards (the default since 2026-10-25) | 0.022 | 0.0038 | 0.0024 |
+  | The shoots, today's ladder (shells at 9 px, impostors at 40) | 0.033 | 0.0063 | 0.0050 |
+  | The shoots, the shells alone (`--impostors 0`) | 0.041 | 0.0084 | 0.0057 |
+  | The shoots, no shells: their impostor straight after them (`--impostors 400`) | 0.028 | 0.0049 | 0.0047 |
+
+  ꟻLIP ranks the impostor above the shells. On the pictures neither stands for the shoots: one
+  is too full, the other too empty.
+- **The far shadows are the lumps'.** Past 60 m, against the shoots' own shadows everywhere
+  (`--far-shadows 0`): ꟻLIP's mean, the mean error in levels and the change of the image's mean
+  luminance, on the wood from above (every pixel past 60 m) and from the air:
+
+  | | The wood from above | From the air |
+  |---|---|---|
+  | The lumps: their volumes (D-114) against their cards' shadows | 0.040, 1.5, −0.01 EV | 0.029, 1.1, −0.02 EV |
+  | The shoots: the opaque stand-ins (`--crown-proxies`) | 0.127, 6.2, −0.22 EV | 0.064, 2.9, −0.09 EV |
+  | The shoots: the volumes as shipped (density 1, an opaque core of 0.6) | 0.108, 5.1, −0.17 EV | 0.056, 2.4, −0.06 EV |
+  | Trial: a core of 0.3 | 0.089, 4.1, −0.11 EV | 0.044, 1.8, −0.04 EV |
+  | Trial: no core | 0.085, 3.9, −0.09 EV | 0.040, 1.7, −0.03 EV |
+  | Trial: no core, density 0.7 | 0.074, 3.2, −0.04 EV | 0.031, 1.3, −0.01 EV |
+  | Trial: no core, density 0.5 | 0.072, 3.0, +0.02 EV | 0.025, 1.1, 0.00 EV |
+
+  D-114 gave the volumes a core because a crown of lumps is closed to the sun at its middle. A
+  crown of shoots is not, and its leaves clump at the twigs' tips: it shades as a medium of
+  about 0.55 of its leaf area would (`far-shadows.png`: the shoots' own, the volumes as shipped,
+  without cores at 0.5, the stand-ins). What is left from above, 0.07, is the dapple no sphere
+  draws. `shadow/trace` on the wood from above: the shoots' own shadows 4.96 ms, the volumes
+  3.36, without cores 3.64, and 3.89 at half the density (a ray goes further before a leaf
+  takes it).
+- **The probes' proxies are too solid.** The leaves' light under the wood, the probes' against
+  the path's (D-114 step 2's measure, `leaf.sh`'s three views with `--twig-leaves`): through
+  today's proxies (three fifths of each lump) 0.87, 0.89 and 0.87 of the path's, 5 to 14 % of the
+  leaves' blocks under half of it, where the lumps' crowns read 0.97, 0.97 and 1.02. Trials: the
+  proxies at 0.45 of each lump 0.91, 0.92 and 0.91 (1 to 4 % of the blocks under half); at 0.3,
+  1.04, 1.03 and 1.06 (none under half, the blocks' 10th to 90th percentile 0.94 to 1.29). The
+  probes' rays cost the same at each (11.7 to 15.8 ms).
+- **The walk-in** (`tools/pop-check.sh`'s, at 1600 × 900): the lumps 0 pops of 5 levels or more,
+  the shoots 3, which the night's check would fail (2 at most). The same 3 with the shells,
+  without them, and with the impostor from 18 px: on the ground by two small trees, low in the
+  view near the walk's end, not at a drawn step. With the shoots' own shadows everywhere, or the
+  volumes without cores at 0.55, 2: one is the far shadows' hand-over at 60 m; the others are
+  not identified.
+- **The tier without rays** is close as it is: its far shadow rings, drawn from the stand-ins,
+  against the shoots' own from above: ꟻLIP 0.009, −0.01 EV (the lumps 0.004).
+
+**Where the shoots' cost is.** The geometry's passes by where the first crossing stands (ms, two
+alternating runs each, one at 36 px; the shoots handing over to their impostor as it is today,
+`--tree-ladder PX --impostors 400`; the lumps' village 9.6 from the air and 6.0 on the main
+street):
+
+| The lumps across at the crossing | 9 px (today) | 18 px | 36 px |
+|---|---|---|---|
+| A tree's sphere there | 49 to 59 px | 100 to 120 px | 200 to 235 px |
+| From the air: the geometry, the triangles drawn | 21.6, 44.3 M | 5.1, 6.5 M | 1.4, 1.0 M |
+| The main street | 16.1, 27.8 M | 8.5, 11.9 M | 5.2, 4.4 M |
+
+The band between 9 and 18 px, where a shoot's card is under a pixel and a half, holds three
+quarters of the geometry's time from the air and half of it on the main street; at 18 px the
+geometry is under the lumps' from the air and 2.5 ms over it on the street, whose near trees are
+drawn shoot by shoot as they should be.
+
+**The options for the drawn steps:**
+
+| | What | Measured | For | Against |
+|---|---|---|---|---|
+| **A. The lumps' steps kept, refitted** | The shells and the impostor as they are made, their sizes and tones fitted to the shoots | Today's: 0.033, 0.0063, 0.0050 of ꟻLIP; the geometry 21.6 and 16.1 ms | The least work | A closed shell cannot be an open crown; nothing of the cost |
+| **B. The shoots, then their own impostor, from twice the size** (recommended) | No shells for a crown of shoots. Its impostor takes over where its lumps stand 18 px across, on frames of 128 texels (64 today), its cover baked as the frame draws the shoots at that size and its sun's light through its crown's volume | The geometry 5.1 ms from the air (under the lumps' 9.6) and 8.5 on the main street (the lumps 6.0). With today's impostor, unfitted, at that size: ꟻLIP 0.045, 0.012 and 0.019 on the three views, blurred and thin (`nearer-crossing.png`, the middle) | One far step, made of the picture it follows; the cost gone where it is | A billboard 110 px across in close flight: its 64 views blend, and thin crowns may ghost. 324 MB of atlases for 81 (81 kinds). The fit is to make and to judge by eye |
+| **C. A middle step of the same shoots, drawn simpler** | Between the shoots and B's impostor kept at today's size: every shoot kept, its card flat (2 triangles for 4), the twigs under 2 cm left out, from where the lumps stand 27 px across | Trial: the geometry 14.5 ms from the air and 14.6 on the main street. The ladder with it against the shoots drawn all the way: 0.036, 0.0069 and 0.011 of ꟻLIP, where the impostor straight after the shoots gives 0.028, 0.0049 and 0.0047; from the air it changes 12 % of the pixels by more than 2 levels, −0.004 EV (`nearer-crossing.png`, the right) | The same leaves in the same places, and no new look to fit | A third of the extra cost only, every shoot still drawn to 340 m; a crossing the numbers do see |
+| **D. A middle step of tip sprays** | One card for each twig tip, a picture of its own shoots baked for each species, between the shoots and the impostor | Not measured | A card a tip, where a tip carries up to forty shoots and a holm oak 42,750 in all | An atlas to bake and a third look to fit; Pixar's US 7,973,789 B2 to read against it first |
+
+**The rays' crowns, whichever is chosen:**
+- **The far shadows:** the volumes without cores, at 0.55 of their density, for a crown of
+  shoots. Two numbers; the lumps keep theirs while they are drawn.
+- **The probes:** smaller proxies for a crown of shoots, about 0.35 of each lump (0.45 gives
+  0.91 of the path's light on the leaves, 0.3 gives 1.04), settled on the leaves' light and on
+  the street's shade under the trees together (#297's measure, not run here: with the lumps the
+  shade stood +0.04 EV at a half).
+- **The stand-ins:** as they are for the tier without rays. The impostor's sun ray is B's.
+
+**Recommendation: B, in three steps,** each measured against the shoots drawn all the way
+before the next:
+1. **The rays' crowns for shoots** (above): no drawn step changes. The far shadows within 0.03
+   EV of the shoots' own, the leaves under the probes at 0.95 to 1.05 of the path's.
+2. **The impostor fitted to the shoots at today's size, the shells dropped for them:** its cover
+   and its light, until the ladder stands no further from the shoots than the lumps' does from
+   their cards (0.022 from the air, 0.0038 on the green, 0.0024 at the junction), a small tree
+   stays in sight, and the walk-in pops no more than the lumps' (its two pops left to find).
+3. **The crossing at 18 px on frames of 128 texels:** the geometry's cost, the walk-in, and the
+   owner's flight over the wood. Should the billboards show at that size, C's middle step with
+   the impostor back at 9 px.
+
+Then the default, and the owner's walk among the village's trees (#379).
+
+**Patents** (a reading, not counsel's; no new search was run for this proposal):
+- **B** adds no technique: D-075's impostor (its layout R. Brucks', its crossing the dither whose
+  patent expired in 2018), larger frames, another fit.
+- **C** keeps every shoot and simplifies each one's shape, which `research/forests-and-grass.md`
+  names as outside Pixar's US 7,973,789 B2 (US, active to about 2028-11-10; claim 1: a subset of
+  a model's elements selected and modified, a modified element standing for an unselected one).
+  The twigs it leaves out are stood for by nothing.
+- **D** is near that claim: one card standing for a tip's forty shoots. Not before the claim is
+  read against it, or the owner's word.
+- **The rays:** D-114's search stands (no ray accumulates through a crown; a density and a core
+  change nothing of that).
+
+**For the owner to choose:** B (recommended), A, C or D for the drawn steps; and whether step 1,
+the rays' crowns, goes ahead behind `--twig-leaves` at once, whatever the drawn steps (it changes
+no picture's step and is two numbers and a size).

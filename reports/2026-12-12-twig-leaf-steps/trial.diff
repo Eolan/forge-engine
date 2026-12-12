@@ -1,0 +1,224 @@
+The far steps' trial hooks (#379, D-115), not for a commit; applies to 284165d6 (git apply).
+Read from the environment by a build with it: FORGE_TRIAL_CROWN_CORE and FORGE_TRIAL_CROWN_DENSITY
+(the crowns' volumes for the far shadows), FORGE_TRIAL_CROWN_PROXY and FORGE_TRIAL_CROWN_SHADOW
+(the probes' proxies' and the stand-ins' share of each lump), FORGE_TRIAL_LITE=PX (with --twig-leaves:
+a middle mesh of the same shoots, each card flat and the twigs under 2 cm left out, from where the
+lumps stand PX pixels across).
+
+diff --git a/crates/forge-geom/src/flora.rs b/crates/forge-geom/src/flora.rs
+index fd914cee..f598bc17 100644
+--- a/crates/forge-geom/src/flora.rs
++++ b/crates/forge-geom/src/flora.rs
+@@ -37,6 +37,16 @@ pub struct GrownPlant {
+     pub height: f32,
+     /// Its crown's width, at least 10 cm.
+     pub crown: f32,
++    /// TRIAL #379: its shoots drawn simpler, with `FORGE_TRIAL_LITE` and [`Leaves::Shoots`].
++    pub lite: Option<TriMesh>,
++}
++
++/// TRIAL #379: a number from the environment, or `default`.
++pub fn trial(name: &str, default: f32) -> f32 {
++    std::env::var(name)
++        .ok()
++        .and_then(|v| v.parse().ok())
++        .unwrap_or(default)
+ }
+ 
+ /// Species `s` grown in `conditions` and meshed (`forge_flora::grow::individual` gives a forest's
+@@ -79,6 +89,19 @@ pub fn grow_plant_with(s: &Species, conditions: &Conditions, leaves: Leaves) ->
+         lumps,
+         height: graph.height().max(0.1),
+         crown: graph.crown_width().max(0.1),
++        // TRIAL #379
++        lite: (leaves == Leaves::Shoots && std::env::var("FORGE_TRIAL_LITE").is_ok()).then(|| {
++            let mut mesh = TriMesh::default();
++            if shrub {
++                twigs(&mut mesh, &graph, None, SHRUB_TWIG);
++            } else {
++                wood(&mut mesh, &graph, SHOOT_WOOD);
++            }
++            shoots_with(&mut mesh, &graph, s, true);
++            let missing = mesh.positions.len() - mesh.uvs.len();
++            mesh.uvs.extend(std::iter::repeat_n([0.0, 0.0], missing));
++            mesh
++        }),
+     }
+ }
+ 
+@@ -115,14 +138,14 @@ pub fn grown_mesh(g: &TreeGraph, shrub: bool, broad: bool, lift: f32, spray: Lea
+ /// the leaves' colour, opaque). A probe ray crossing a crown tested each leaf card it met against
+ /// the leaf atlas (a candidate each), and the probes' light is too soft to show a leaf.
+ pub fn grown_proxy(g: &TreeGraph, shrub: bool, broad: bool, lift: f32) -> TriMesh {
+-    proxy_of(g, shrub, broad, lift, CROWN_PROXY)
++    proxy_of(g, shrub, broad, lift, trial("FORGE_TRIAL_CROWN_PROXY", CROWN_PROXY)) // TRIAL #379
+ }
+ 
+ /// [`grown_mesh`]'s plant as the shadow rays from far points see it (D-075 step 3): its wood, and
+ /// each lump of its crown a closed shell of [`CROWN_SHADOW`] of the lump's radius (section 3,
+ /// opaque), whose shadow stands for the cards' without a candidate to test.
+ pub fn grown_shadow_proxy(g: &TreeGraph, shrub: bool, broad: bool, lift: f32) -> TriMesh {
+-    proxy_of(g, shrub, broad, lift, CROWN_SHADOW)
++    proxy_of(g, shrub, broad, lift, trial("FORGE_TRIAL_CROWN_SHADOW", CROWN_SHADOW)) // TRIAL #379
+ }
+ 
+ /// [`grown_mesh`]'s plant's wood alone (D-114): what the far shadow rays meet of it beside its
+@@ -810,6 +833,11 @@ pub fn shoot_mesh(g: &TreeGraph, s: &Species) -> TriMesh {
+ /// own way about its stem. Their normals bend out from the crown's middle, so the crown is lit
+ /// as one mass of leaves.
+ pub fn shoots(mesh: &mut TriMesh, g: &TreeGraph, s: &Species) {
++    shoots_with(mesh, g, s, false);
++}
++
++/// TRIAL #379: [`shoots`], each card flat (two triangles) with `flat`.
++fn shoots_with(mesh: &mut TriMesh, g: &TreeGraph, s: &Species, flat: bool) {
+     if g.leaves.is_empty() || s.look.leaf <= 0.0 || s.look.leaf_area <= 0.0 {
+         return;
+     }
+@@ -906,6 +934,30 @@ pub fn shoots(mesh: &mut TriMesh, g: &TreeGraph, s: &Species) {
+                 std::mem::swap(&mut u0, &mut u1);
+             }
+             let um = (u0 + u1) * 0.5;
++            // TRIAL #379: the card unfolded, as wide, its four corners.
++            if flat {
++                let (left, right) = (-across * half, across * half);
++                let corners = [
++                    (foot + left, [u0, v1]),
++                    (foot + right, [u1, v1]),
++                    (foot + right + up, [u1, v0]),
++                    (foot + left + up, [u0, v0]),
++                ];
++                let missing = mesh.positions.len() - mesh.uvs.len();
++                mesh.uvs.extend(std::iter::repeat_n([0.0, 0.0], missing));
++                let base = mesh.positions.len() as u32;
++                for (p, uv) in corners {
++                    let bent =
++                        ((p - middle).normalize_or(normal) * 2.0 + normal).normalize_or(normal);
++                    mesh.positions.push(p.to_array());
++                    mesh.normals.push(bent.to_array());
++                    mesh.uvs.push(uv);
++                }
++                mesh.indices
++                    .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
++                mesh.sections.extend([2, 2]);
++                continue;
++            }
+             // The stem down the card's middle, its foot over the middle of the cell's `v1` edge.
+             let corners = [
+                 (foot + left, [u0, v1]),
+diff --git a/demos/city-plan/src/lib.rs b/demos/city-plan/src/lib.rs
+index 9289e71c..c240cb6a 100644
+--- a/demos/city-plan/src/lib.rs
++++ b/demos/city-plan/src/lib.rs
+@@ -6984,7 +6984,11 @@ impl PlanScenario {
+                         // Its crown as a volume of leaves for the far shadow rays (D-114): its lumps
+                         // as spheres, of the extinction its species' leaf area gives them.
+                         let spheres = forge_geom::flora::crown_spheres(&plant.lumps, CROWN_SPHERES);
+-                        let extinction = CROWN_DENSITY
++                        // TRIAL #379
++                        let extinction = forge_geom::flora::trial(
++                            "FORGE_TRIAL_CROWN_DENSITY",
++                            CROWN_DENSITY,
++                        )
+                             * forge_geom::flora::crown_extinction(
+                                 &spheres,
+                                 s.look.leaf_area,
+@@ -6998,22 +7002,28 @@ impl PlanScenario {
+                                     centre: centre.to_array(),
+                                     radius,
+                                     extinction,
+-                                    core: radius * CROWN_CORE,
++                                    // TRIAL #379
++                                    core: radius
++                                        * forge_geom::flora::trial(
++                                            "FORGE_TRIAL_CROWN_CORE",
++                                            CROWN_CORE,
++                                        ),
+                                 })
+                                 .collect(),
+                             wood,
++                            lite: plant.lite.is_some(),
+                         });
++                        // TRIAL #379: a proxy of another share kept apart in the cache.
++                        let proxy_name = match std::env::var("FORGE_TRIAL_CROWN_PROXY") {
++                            Ok(share) => format!("{name}-proxy-trial{share}"),
++                            Err(_) => name.clone() + "-proxy",
++                        };
+                         // And its crown as the probes' rays see it (#297), right after it, then its
+                         // crown's shells, the next step on its ladder, its far shadows' proxy
+                         // (D-075, `--tree-ladder`), and its wood alone where it has some (D-114).
+                         let mut meshes = vec![
+                             (Cow::Owned(plant.mesh), kept, name.clone(), size),
+-                            (
+-                                Cow::Owned(plant.proxy),
+-                                options,
+-                                name.clone() + "-proxy",
+-                                size,
+-                            ),
++                            (Cow::Owned(plant.proxy), options, proxy_name, size),
+                             (
+                                 Cow::Owned(plant.shells),
+                                 options,
+@@ -7028,7 +7038,16 @@ impl PlanScenario {
+                             ),
+                         ];
+                         if wood {
+-                            meshes.push((Cow::Owned(plant.wood), options, name + "-wood", size));
++                            meshes.push((
++                                Cow::Owned(plant.wood),
++                                options,
++                                name.clone() + "-wood",
++                                size,
++                            ));
++                        }
++                        // TRIAL #379
++                        if let Some(lite) = plant.lite {
++                            meshes.push((Cow::Owned(lite), kept, name + "-lite", size));
+                         }
+                         meshes
+                     }
+@@ -7130,6 +7149,8 @@ struct CookedPlan {
+ struct PlantCrown {
+     spheres: Vec<forge_render::raytrace::CrownSphere>,
+     wood: bool,
++    /// TRIAL #379: its lighter mesh follows too.
++    lite: bool,
+ }
+ 
+ /// The crowns' volumes' extinction over what their species' leaf area gives them
+@@ -8258,6 +8279,10 @@ impl Scenario for PlanScenario {
+                         let wood = leaves
+                             .wood
+                             .then(|| cooked.next().expect("a plant's wood cooked").0);
++                        // TRIAL #379
++                        let lite = leaves
++                            .lite
++                            .then(|| cooked.next().expect("a plant's lite mesh cooked").0);
+                         let proxy = proxies.then(|| builder.add_mesh(&proxy));
+                         let id = builder.add_mesh(&mesh);
+                         // Each individual has its impostor (`--impostors`, `--impostor-bake`):
+@@ -8310,9 +8335,21 @@ impl Scenario for PlanScenario {
+                             let next = builder.add_mesh(&shells);
+                             let across = 2.0 * mesh.radius / lump;
+                             ladder_px = px * across;
+-                            builder.set_ladder(id, next, ladder_px, TREE_LADDER_BAND);
+-                            if let Some(fade) = drawn_impostors {
+-                                builder.set_fade(next, fade, IMPOSTOR_FADE_BAND);
++                            // TRIAL #379: the lighter mesh between the plant and its shells, from
++                            // where a lump stands `FORGE_TRIAL_LITE` pixels across.
++                            if let Some(lite) = &lite {
++                                let lite_id = builder.add_mesh(lite);
++                                if let Some(fade) = drawn_impostors {
++                                    builder.set_fade(next, fade, IMPOSTOR_FADE_BAND);
++                                }
++                                builder.set_ladder(lite_id, next, ladder_px, TREE_LADDER_BAND);
++                                let lite_px = forge_geom::flora::trial("FORGE_TRIAL_LITE", 27.0);
++                                builder.set_ladder(id, lite_id, lite_px * across, TREE_LADDER_BAND);
++                            } else {
++                                builder.set_ladder(id, next, ladder_px, TREE_LADDER_BAND);
++                                if let Some(fade) = drawn_impostors {
++                                    builder.set_fade(next, fade, IMPOSTOR_FADE_BAND);
++                                }
+                             }
+                         }
+                         // Placed with the ladder whatever the distance, so `--far-shadows 0` keeps

@@ -3131,6 +3131,42 @@ the scene's own structure, the same frame; the impostors' sun rays through the c
 `impostors/draw` 1.74 → 2.61 ms from the air for no pop less, so they keep the opaque stand-ins.
 The rays hold 90,000 triangles more (the plants' wood alone, 2,154,457 → 2,244,342).
 
+## The village with its leaves as shoots (`--twig-leaves`, D-091, #379, 2026-12-12)
+
+What the prototype costs today, before anything of D-115 is built. RTX 5060 Laptop, 2000 × 1125,
+DLAA, 18:00, the lumps against the shoots, three alternating runs each, medians (ms). The
+frame's time is the first round's, taken with the machine otherwise idle: a second session's
+work on the CPU stretched the later rounds' frames by up to 10 ms, their passes unchanged.
+Measured on b6b2a400, before the micromaps' fix above.
+
+| | From the air | The main street | The green | The wood's edge (`-40,1.7,178,139.1,12`) | The wood from above (`-40,60,178,139.1,-50`) |
+|---|---|---|---|---|---|
+| The frame | 30.1 → 45.1 | 32.7 → 48.2 | 30.3 → 37.4 | 33.6 → 51.8 | 30.7 → 48.0 |
+| Triangles drawn (M) | 8.8 → 44.3 | 4.4 → 27.8 | 2.5 → 12.4 | 2.2 → 22.7 | 3.4 → 27.5 |
+| The geometry's passes | 9.6 → 23.0 | 6.0 → 17.2 | 4.3 → 10.0 | 5.0 → 14.8 | 6.4 → 16.9 |
+| of them `meshlet pass 1` | 8.2 → 20.0 | 4.6 → 13.2 | 2.9 → 6.2 | 4.0 → 11.5 | 5.4 → 14.9 |
+| and `cluster cull 1` | 0.9 → 2.1 | 0.7 → 1.9 | 0.9 → 2.2 | 0.6 → 1.5 | 0.5 → 1.4 |
+| `gi/probe rays` | 6.1 → 6.5 | 10.5 → 13.5 | 8.2 → 8.6 | 10.4 → 17.5 | 9.2 → 11.5 |
+| `shadow/trace` | 1.64 → 1.78 | 2.15 → 3.63 | 1.33 → 1.70 | 2.29 → 4.12 | 2.21 → 3.57 |
+| The shadows' passes (their denoiser's three filters with it) | 4.8 → 5.1 | 5.2 → 8.0 | 5.1 → 5.5 | 5.0 → 10.4 | 7.4 → 9.7 |
+| `shading/standard` | 7.4 → 8.1 | 8.5 → 9.7 | 9.3 → 9.8 | 10.8 → 11.4 | 9.1 → 13.1 |
+
+- **Where it goes:** the geometry first, 5.6 to 13.4 ms: five to ten times the triangles, every
+  shoot drawn out to where its tree's lumps stand 9 px across: a tree's sphere 49 to 59 px, a
+  grown holm oak 340 m off, where one of its shoots' cards is three quarters of a pixel (a
+  lump's card is 2 to 3 px there).
+  Then the probes' rays (0.3 to 7.1 ms: their hits' sun rays through the shoots), the shadows
+  (0.3 to 5.3 ms: the trace, and a denoiser that filters more of the screen under dappled shade)
+  and the shading (0.5 to 4.0 ms).
+- **What the scene holds:** 381.9 M triangles placed where the lumps' village has 108.6 M, 19.4 M
+  clusters for 7.8 M, 952 MiB of geometry for 555, the rays' structures 4.59 M triangles and 347
+  MiB for 2.24 M and 175; VRAM 2.19 GiB for 1.84. A grown holm oak is 228,848 triangles (42,750
+  shoots of four, its wood and twigs 57,800), a lime 210,154, an olive 60,098, a plane 68,587, an
+  Aleppo pine 44,227, the shrubs 300 to 14,000.
+- **With the micromaps' fix** (above): `shadow/trace` 3.47 at the wood's edge and 2.90 on the main
+  street, a start 5 to 6 s where it took 13 to 19.
+- **The options for its far steps and their costs:** D-115.
+
 ## Small meshes' pages shared (#387, 2026-11-01)
 
 The scene builder packs every mesh whose pages hold at most 64 KiB together (up to eight pages)

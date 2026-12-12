@@ -2840,6 +2840,17 @@ crowns' ladder (proxies, shells, far shadows) is still the lumps'. Images:
 `reports/2026-10-31-flora/` (`green-before.png`, `green-after.png`, `shoot-atlas.png`,
 `street-tree-after.png`, `street-tree-lumps.png`).
 
+**Measured again on 2026-12-12** (#379; RTX 5060 Laptop, 2000 × 1125, `docs/PROFILE.md`): the
+frame 37 to 52 ms where the lumps take 30 to 34, the geometry 5.6 to 13.4 ms of the difference.
+Every shoot is drawn out to where its tree stands 49 to 59 px across (340 m for a grown holm
+oak, a shoot's card under a pixel there), and past it neither far step looks like the shoots: the
+lumps' shells are too full, the shoots' own impostors too thin, the far shadows 0.17 EV too
+dark, the leaves under the probes at 0.87 to 0.89 of the path tracer's light
+(`reports/2026-12-12-twig-leaf-steps/`). What the far steps should be is D-115, proposed, for the
+owner. Cut that day without a pixel moved: the rays' opacity micromaps, one for every cluster
+that draws a card (D-075), `shadow/trace` 13 to 16 % cheaper and a start 5 to 6 s where it took
+13 to 19.
+
 ## Trunks' feet and bark, rooms by the window (2026-11-22)
 
 - **A trunk's foot** (`forge_geom::flora::wood`): a root of 8 cm of radius or more widens, 1.2 to 1.3
