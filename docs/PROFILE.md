@@ -3077,6 +3077,17 @@ instance draws. The driver does make pipelines side by side; each is slow while 
 every core. Each shading pipeline's two parts are now logged when either takes half a second
 ("a shading pipeline made": `compile_ms`, `driver_ms`).
 
+**The city's own 34 s, with every shader cached** (the same day): the rays' structures took 31 s
+of its start for 1.4 M traced triangles (`blas_ms`), where the village's 2.2 M take half a
+second. Splitting each cut's cut-out sections from the rest (#307), the builder read every
+instance's mesh's sections whole to count its rows: a million rocks, 40,000 sections each. Each
+cut's rows are now counted once. Starts, RTX 5060 Laptop, shaders cached: the city (every page
+resident) 33.8 → 3.1 s (`blas_ms` 31,348 → 112), streamed 4.1 s; the island 14.7 → 3.8 s (6,074 →
+635). The images: 0 pixels (the asteroids, the island, the materials lab, the city, the village).
+A start after a change to the renderer's code still bakes the scene's impostors again (their
+cache's key holds a digest of `meshlet.rs` and the shaders: the village's 81 kinds, 30 to 40 s
+once).
+
 ## The crowns as volumes of leaves for the far shadows (D-114 step 1, #381, 2026-12-11)
 
 Past 60 m the sun's shadow rays met each plant's opaque shadow proxy; they now meet its wood and

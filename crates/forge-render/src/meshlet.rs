@@ -3246,11 +3246,17 @@ impl MeshletSceneBuilder {
             // instances with such rows stay non-opaque as a whole (`tlas_instances_main`).
             if self.dynamic.is_none() {
                 let mut masked = vec![0_u32; cuts.len()];
+                // Each cut's rows once, not once an instance: the city's million rocks each read
+                // their mesh's 40,000 sections for it, 31 s of its start (the owner, 2026-12-12:
+                // "the loadings seem to be too long compared to what it loads").
+                let rows: Vec<u32> = cuts
+                    .iter()
+                    .map(|cut| cut.sections.iter().max().map_or(0, |&s| s + 1).min(32))
+                    .collect();
                 for inst in &self.instances {
-                    let Some(cut) = cuts.get(inst.mesh as usize) else {
+                    let Some(&rows) = rows.get(inst.mesh as usize) else {
                         continue;
                     };
-                    let rows = cut.sections.iter().max().map_or(0, |&s| s + 1).min(32);
                     for s in 0..rows {
                         let row = self.materials.get((inst.material + s) as usize);
                         if row.is_some_and(GpuMaterial::ray_masked) {
