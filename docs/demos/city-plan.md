@@ -521,7 +521,10 @@ picture, the shadows and the mirrors the cards alone (`forge_render::Visibility`
 `--leaf-probes` sends the probes' rays through the cards again. Under the main street's holm oaks
 the frame went 6.16 → 4.64 ms and the probes' rays 3.02 → 1.49 ms; the light there is 0.15 EV
 darker than through the cards, elsewhere within 0.07 EV (D-036; `docs/PROFILE.md`). A proxy has
-40–60 % of its plant's triangles, mostly its wood.
+40–60 % of its plant's triangles, mostly its wood. Against the path tracer (2026-12-12, D-114
+step 2: three views of the wood, without clouds), the leaves' light through the proxies is 0.97
+to 1.02 of the path's, through the cards 0.98 to 1.21; the crowns' volumes of leaves, which the
+far shadow rays meet, were tried for the probes and left out (0.79 to 0.85).
 
 **The trees' ladder** (D-075 step 2, #302, 2026-10-19; not yet the default). With
 `--tree-ladder [PX]` each grown plant crosses from its leaf cards to its crown's closed shells

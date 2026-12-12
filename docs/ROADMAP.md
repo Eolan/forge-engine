@@ -257,8 +257,11 @@ decision is waiting (none is 🟡).
   research/crowns-as-volumes.md; one live claim near it, Electronic Arts' US 10,762,695, stepped
   round by accumulating nothing through a crown; the jelly's tinted shadow met the same claim:
   #436). Step 1 built: the far shadow rays, the canopy's shadows 42 % nearer the leaf cards' on
-  the approach, 0.04 to 0.7 ms. Next: step 2, the probes' rays (the leaves under the canopy at
-  0.78 to 0.92 of a path's light), then the bounce's.
+  the approach, 0.04 to 0.7 ms. Step 2 (the probes' rays) measured on 2026-12-12 and not built:
+  with the opaque proxies the leaves under the canopy are at 0.97 to 1.02 of a path's light (the
+  0.78 to 0.92 of October was read against a path too bright under clouds, #422), and the
+  volumes tried in their stead are further from it (`reports/2026-12-12-crown-probes/`). Step 3 (the
+  bounce's rays) waits for that measure on the main machine, with NRD's bounce on.
 - **A plant's scale** (#380): since 2026-12-09 the village's plants, their proxies and their
   impostors take their scale per axis (`add_instance_scaled`): each stands at its planned height.
 - **The village's surroundings** (D-113, #434): the ground and the water past the plan, the

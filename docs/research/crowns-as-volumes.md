@@ -8,6 +8,11 @@ through by its leaf area density, Beer-Lambert's transmittance T = exp(−G u s)
 leaves at random angles, u the leaf area per cubic metre, s the chord through the crown). The cards
 stay for the picture and the near sun shadows.
 
+**Since (2026-12-12):** the far shadows are built this way (D-114 step 1). The probes are not:
+measured again without clouds, the leaves under the canopy are at 0.97 to 1.02 of the path's
+light with the opaque proxies (the 0.78 to 0.92 above was read against a path too bright under clouds,
+#422), and the volumes tried for the probes' rays are further from it (D-114, "Step 2 measured").
+
 Gathered 2026-12-10 by a research agent (web search and the papers' and patents' own pages where
 they loaded); the patents searched again on 2026-12-11. Not legal advice.
 

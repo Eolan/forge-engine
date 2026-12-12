@@ -1,0 +1,667 @@
+diff --git a/crates/forge-render/src/meshlet.rs b/crates/forge-render/src/meshlet.rs
+index cefe8c25..1e05b9e4 100644
+--- a/crates/forge-render/src/meshlet.rs
++++ b/crates/forge-render/src/meshlet.rs
+@@ -2021,6 +2021,8 @@ pub struct MeshletSceneBuilder {
+     ray_terrain: Vec<u32>,
+     /// The crowns' volumes ([`MeshletSceneBuilder::add_crown_volume`]): each mesh's spheres.
+     crown_volumes: HashMap<u32, Vec<raytrace::CrownSphere>>,
++    /// Whether the probes' rays meet them ([`MeshletSceneBuilder::set_crown_probes`]).
++    crown_probes: bool,
+     /// Meshes whose sun rays start by their cut even with cut-out sections ([`MeshletSceneBuilder::set_shadow_start_by_cut`]).
+     ray_cut_start: Vec<u32>,
+     /// Meshes the rays cut to a budget of their own ([`MeshletSceneBuilder::set_ray_budget`]).
+@@ -2593,17 +2595,27 @@ impl MeshletSceneBuilder {
+ 
+     /// Places a crown's volume ([`Self::add_crown_volume`]) by `model`, each axis's scale kept
+     /// (as [`Self::add_instance_scaled`]): in the crowns' structure of rays alone, which the far
+-    /// shadow rays trace after the scene's (D-114); in nothing drawn and in no world of the
+-    /// scene's own structure.
+-    pub fn add_crown_instance(&mut self, volume: MeshId, model: Mat4) {
++    /// shadow rays trace after the scene's (D-114), and the probes' with
++    /// [`Self::set_crown_probes`]; in nothing drawn and in no world of the scene's own structure.
++    /// `leaves`: the row of its leaves' colour, which a probe's ray stopped in it reads.
++    pub fn add_crown_instance(&mut self, volume: MeshId, model: Mat4, leaves: MaterialId) {
+         debug_assert!(
+             self.crown_volumes.contains_key(&volume.0),
+             "no crown volume"
+         );
+-        self.add_instance_scaled(volume, model, MaterialTable::DEFAULT);
++        self.add_instance_scaled(volume, model, leaves);
+         self.last_into_crowns_world(INSTANCE_CROWN);
+     }
+ 
++    /// The probes' rays, and their hits' own, go on to the crowns' structure after the scene's
++    /// (D-114 step 2), as the far shadow rays do: there a crown's leaves stop a ray at random by
++    /// their extinction, and the hit is lit as a leaf. They then leave out of the scene's
++    /// structure the instances marked as stand-ins ([`Self::set_crown_standin`]: a plant's
++    /// opaque crown proxy). Off by default.
++    pub fn set_crown_probes(&mut self, on: bool) {
++        self.crown_probes = on;
++    }
++
+     /// Places `mesh` by `model` (as [`Self::add_instance_scaled`]) in the crowns' structure of
+     /// rays alone (D-114): a plant's wood, which the far shadow rays meet beside its crown's
+     /// volume. Nothing of it is drawn, and no other ray meets it.
+@@ -2627,11 +2639,12 @@ impl MeshletSceneBuilder {
+             | INSTANCE_NO_HEIGHTS;
+     }
+ 
+-    /// Marks instance `instance` (in the order added), a far-shadow stand-in
+-    /// ([`Visibility::FAR_SHADOWS`]: a plant's opaque shadow proxy), as one whose crown is in the
+-    /// scene as a volume too (D-114): the far shadow rays that meet the crowns' volumes leave it
+-    /// out. The far shadow rings, drawn from it where no ray is traced, and the far rays that do
+-    /// not meet the volumes keep it.
++    /// Marks instance `instance` (in the order added), a stand-in for a plant's crown
++    /// ([`Visibility::FAR_SHADOWS`]: its opaque shadow proxy; [`Visibility::PROBES`]: its opaque
++    /// proxy for the probes), as one whose crown is in the scene as a volume too (D-114): the
++    /// rays that meet the crowns' volumes leave it out (the far shadow rays; the probes' with
++    /// [`Self::set_crown_probes`]). The far shadow rings, drawn from it where no ray is traced,
++    /// and the rays that do not meet the volumes keep it.
+     pub fn set_crown_standin(&mut self, instance: usize) {
+         self.instances[instance].flags |= INSTANCE_CROWN_STANDIN;
+     }
+@@ -3316,7 +3329,20 @@ impl MeshletSceneBuilder {
+                 }
+                 _ => None,
+             };
+-            Some(SceneRays::new(device, &cuts, ms, capacity, baked.as_ref())?)
++            let crown_worlds = raytrace::CROWN_WORLD_FAR_SHADOWS
++                | if self.crown_probes {
++                    raytrace::CROWN_WORLD_PROBES
++                } else {
++                    0
++                };
++            Some(SceneRays::new(
++                device,
++                &cuts,
++                ms,
++                capacity,
++                baked.as_ref(),
++                crown_worlds,
++            )?)
+         } else {
+             None
+         };
+@@ -11597,7 +11623,11 @@ mod tests {
+         // The spheres span x from -3 to 5 and y from 3 to 7: centred between, reaching both.
+         assert_eq!(record.center, [1.0, 5.0, 0.0]);
+         assert!((record.radius - 4.0).abs() < 1e-5, "{}", record.radius);
+-        builder.add_crown_instance(volume, Mat4::from_scale(Vec3::new(1.0, 2.0, 1.0)));
++        builder.add_crown_instance(
++            volume,
++            Mat4::from_scale(Vec3::new(1.0, 2.0, 1.0)),
++            MaterialTable::DEFAULT,
++        );
+         let flags = builder.instances[0].flags;
+         assert_eq!(ray_worlds(flags), 0);
+         assert_ne!(flags & INSTANCE_CROWN, 0);
+@@ -11646,8 +11676,16 @@ mod tests {
+             })
+             .collect();
+         let volume = builder.add_crown_volume(&spheres);
+-        builder.add_crown_instance(volume, Mat4::from_translation(Vec3::new(0.0, 0.0, 4.0)));
+-        builder.add_crown_instance(volume, Mat4::from_scale(Vec3::new(1.0, 1.5, 0.8)));
++        builder.add_crown_instance(
++            volume,
++            Mat4::from_translation(Vec3::new(0.0, 0.0, 4.0)),
++            MaterialTable::DEFAULT,
++        );
++        builder.add_crown_instance(
++            volume,
++            Mat4::from_scale(Vec3::new(1.0, 1.5, 0.8)),
++            MaterialTable::DEFAULT,
++        );
+         builder.add_crown_world_instance(mesh, Mat4::IDENTITY, MaterialTable::DEFAULT);
+         builder.add_instance(mesh, Mat4::IDENTITY);
+         builder.set_instance_visibility(4, Visibility::FAR_SHADOWS);
+diff --git a/crates/forge-render/src/raytrace.rs b/crates/forge-render/src/raytrace.rs
+index 2e46bbf9..202e0d6a 100644
+--- a/crates/forge-render/src/raytrace.rs
++++ b/crates/forge-render/src/raytrace.rs
+@@ -102,7 +102,12 @@ impl CrownSphere {
+     /// As the rays' table holds it: eight floats.
+     fn record(self) -> [f32; 8] {
+         let [x, y, z] = self.centre;
+-        [x, y, z, self.radius, self.extinction, self.core, 0.0, 0.0]
++        // DEBUG-D114: the rule inside a core, to choose by measure.
++        let inside = std::env::var("FORGE_DEBUG_CROWN_INSIDE")
++            .ok()
++            .and_then(|v| v.parse::<f32>().ok())
++            .unwrap_or(-1.0);
++        [x, y, z, self.radius, self.extinction, self.core, inside, 0.0]
+     }
+ 
+     /// The box round it, its least corner then its greatest.
+@@ -422,8 +427,17 @@ struct GpuRtScene {
+     crowns: u64,
+     /// The crowns' top-level structure ([`SceneRays::build_tlas`]), 0: none.
+     crowns_tlas: u64,
++    /// The worlds whose rays go on to it (`RAY_*` in the shader): the far shadows', and the
++    /// probes' where the scene says so ([`CROWN_WORLD_PROBES`]).
++    crown_worlds: u32,
++    pad: u32,
+ }
+ 
++/// The far shadow rays' world (`RAY_SHADOW_FAR` in the shader), in [`GpuRtScene::crown_worlds`].
++pub(crate) const CROWN_WORLD_FAR_SHADOWS: u32 = 8;
++/// The probes' rays' world (`RAY_PROBE`), there.
++pub(crate) const CROWN_WORLD_PROBES: u32 = 2;
++
+ /// What a dynamic scene's rays reserve room for (#220): its meshes, and their cuts' vertices and
+ /// triangles over all of them.
+ #[derive(Clone, Copy, Debug)]
+@@ -608,6 +622,7 @@ impl SceneRays {
+         ms: f64,
+         capacity: Option<RayCapacity>,
+         opacity: Option<&opacity::Baked>,
++        crown_worlds: u32,
+     ) -> Result<Self> {
+         let start = std::time::Instant::now();
+         // One micromap for every cut's maps; one map at least, for the cuts whose triangles all
+@@ -868,6 +883,8 @@ impl SceneRays {
+                 uvs: hit_data[2].address(),
+                 crowns: crowns_buffer.address(),
+                 crowns_tlas: 0,
++                crown_worlds,
++                pad: 0,
+             }],
+             storage,
+             MemoryCategory::Geometry,
+diff --git a/demos/city-blocks/src/lib.rs b/demos/city-blocks/src/lib.rs
+index 9d5f2499..be760e6f 100644
+--- a/demos/city-blocks/src/lib.rs
++++ b/demos/city-blocks/src/lib.rs
+@@ -686,6 +686,10 @@ pub struct Args {
+     /// not as a volume of leaves (D-114), to compare.
+     #[arg(long)]
+     pub crown_proxies: bool,
++    /// The probes' rays keep each plant's opaque crown proxy (#297), not its crown's volume of
++    /// leaves (D-114 step 2), to compare.
++    #[arg(long)]
++    pub probe_proxies: bool,
+     /// Grass near the camera (#300, D-075): blades drawn into the visibility buffer within this
+     /// many metres (the flag alone: 50) where the scenario has a grass map (the city plan's
+     /// gardens and parks).
+diff --git a/demos/city-plan/src/lib.rs b/demos/city-plan/src/lib.rs
+index 9289e71c..d6274391 100644
+--- a/demos/city-plan/src/lib.rs
++++ b/demos/city-plan/src/lib.rs
+@@ -6984,7 +6984,15 @@ impl PlanScenario {
+                         // Its crown as a volume of leaves for the far shadow rays (D-114): its lumps
+                         // as spheres, of the extinction its species' leaf area gives them.
+                         let spheres = forge_geom::flora::crown_spheres(&plant.lumps, CROWN_SPHERES);
+-                        let extinction = CROWN_DENSITY
++                        // DEBUG-D114: the crowns' values, to choose by measure.
++                        let debug = |name: &str, or: f32| {
++                            std::env::var(name)
++                                .ok()
++                                .and_then(|v| v.parse::<f32>().ok())
++                                .unwrap_or(or)
++                        };
++                        let debug_core = debug("FORGE_DEBUG_CROWN_CORE", CROWN_CORE);
++                        let extinction = debug("FORGE_DEBUG_CROWN_DENSITY", CROWN_DENSITY)
+                             * forge_geom::flora::crown_extinction(
+                                 &spheres,
+                                 s.look.leaf_area,
+@@ -6998,7 +7006,7 @@ impl PlanScenario {
+                                     centre: centre.to_array(),
+                                     radius,
+                                     extinction,
+-                                    core: radius * CROWN_CORE,
++                                    core: radius * debug_core,
+                                 })
+                                 .collect(),
+                             wood,
+@@ -8432,6 +8440,11 @@ impl Scenario for PlanScenario {
+                     builder.add_instance_scaled(proxy, transform, row);
+                     let at = builder.instance_count() - 1;
+                     builder.set_instance_visibility(at, forge_render::Visibility::PROBES);
++                    // Its crown a volume too: the probes' rays that meet the volumes leave the
++                    // proxy out (D-114 step 2).
++                    if model.volume.is_some() {
++                        builder.set_crown_standin(at);
++                    }
+                 }
+                 if let Some(shadow) = model.shadow {
+                     builder.add_instance_scaled(shadow, transform, row);
+@@ -8669,12 +8682,25 @@ impl Scenario for PlanScenario {
+         // The plants' crowns as volumes of leaves and their wood beside them, which the far shadow
+         // rays meet in their opaque proxies' stead (D-114): after every other static instance, so
+         // each keeps its id.
++        // DEBUG-D114: the row a crown's hit reads, to choose by measure.
++        let leaves_row = std::env::var("FORGE_DEBUG_CROWN_ROW")
++            .ok()
++            .and_then(|v| v.parse::<u32>().ok())
++            .unwrap_or(2);
++        let crowns_placed = !crowns_world.is_empty();
+         for (volume, wood, transform, row) in crowns_world {
+-            builder.add_crown_instance(volume, transform);
++            builder.add_crown_instance(
++                volume,
++                transform,
++                forge_core::material::MaterialId(row.0 + leaves_row),
++            );
+             if let Some(wood) = wood {
+                 builder.add_crown_world_instance(wood, transform, row);
+             }
+         }
++        // The probes' rays through the volumes too (D-114 step 2), unless they keep the proxies
++        // (`--probe-proxies`) or meet the leaf cards themselves (`--leaf-probes`).
++        builder.set_crown_probes(crowns_placed && !args.probe_proxies && !args.leaf_probes);
+         debug_assert!(cooked.next().is_none(), "every cooked mesh added");
+         if !tram_movers.is_empty() {
+             builder.reserve_movers(&tram_movers);
+diff --git a/shaders/crowns.slang b/shaders/crowns.slang
+index 04cdc3d7..80b40d51 100644
+--- a/shaders/crowns.slang
++++ b/shaders/crowns.slang
+@@ -19,6 +19,21 @@ module crowns;
+ // no ray is traced.
+ public static const uint RAY_SHADOW_FAR_CROWNS = 32;
+ 
++// The probes' world as their rays take it in the scene's structure where they go on to the
++// crowns' (D-114 step 2): everything the probes' rays meet (RAY_PROBE) but the plants' opaque
++// crown proxies whose crowns are volumes.
++public static const uint RAY_PROBE_CROWNS = 64;
++
++// What stops a ray that reads what it met (a probe's) in a sphere of leaves (`crown_met`):
++// nothing, its leaves, its core, or its core's back, met from inside it.
++public static const uint CROWN_PASSED = 0;
++public static const uint CROWN_LEAVES = 1;
++public static const uint CROWN_CORE = 2;
++public static const uint CROWN_CORE_BACK = 3;
++// How far short of a core a ray it stops is held, metres along the ray: the hit's own rays (the
++// sun's) then start outside the core, not on it.
++static const float CROWN_CORE_CLEAR = 0.02;
++
+ // A draw in [0, 1) from `seed`: the PCG hash of Jarzynski and Olano, "Hash Functions for GPU
+ // Rendering", JCGT 9(3), 2020, after O'Neill's PCG.
+ float crown_draw(uint seed)
+@@ -65,3 +80,79 @@ public bool crown_taken(float* crowns, uint first, uint primitive, float3 origin
+     float through = exp(-s[4] * (leave - enter) * sqrt(a));
+     return crown_draw(asuint(noise) ^ ((first + primitive) * 0x9E3779B9u)) >= through;
+ }
++
++// Where a ray that reads what it met is stopped in the sphere of leaves its candidate is (a
++// probe's ray, D-114 step 2), and by what (CROWN_*); `crown_taken`'s arguments. `t`: where, to
++// commit the hit at.
++// - Its leaves stop it after a free path drawn from their extinction, -ln(1 - u) / k: within its
++//   chord with the chance 1 - T, as `crown_taken` takes it, and at a depth the leaves along the
++//   chord share out.
++// - Its core where the ray reaches it first, CROWN_CORE_CLEAR short of it.
++// - A ray that starts inside the core, by the record's seventh float: negative, the core is solid
++//   to it too, and it meets its back where it leaves it (CROWN_CORE_BACK: a probe there stands
++//   inside something, as inside a wall); else leaves of that extinction as far as the core's edge,
++//   and the sphere's own beyond.
++// `leaves` off: a ray that measures what stands round it (a probe's fixed rays) meets the cores
++// alone.
++public uint crown_met(float* crowns, uint first, uint primitive, float3 origin, float3 direction, float t_min, float t_max, float noise, bool leaves, out float t)
++{
++    float* s = crowns + (first + primitive) * 8u;
++    float3 to = origin - float3(s[0], s[1], s[2]);
++    float a = dot(direction, direction);
++    float b = dot(to, direction);
++    float d2 = dot(to, to);
++    float disc = b * b - a * (d2 - s[3] * s[3]);
++    t = t_min;
++    if (disc <= 0.0 || a <= 0.0)
++        return CROWN_PASSED;
++    float root = sqrt(disc);
++    float enter = max((-b - root) / a, t_min);
++    float leave = (-b + root) / a;
++    if (leave <= enter)
++        return CROWN_PASSED;
++    // The plant's metres a unit of the ray's parameter runs.
++    float unit = sqrt(a);
++    // The free path, in optical depth.
++    float free = -log(max(1.0 - crown_draw(asuint(noise) ^ ((first + primitive) * 0x9E3779B9u)), 1e-9));
++    float k = max(s[4], 1e-6) * unit;
++    float stop = enter + free / k;
++    uint by = CROWN_LEAVES;
++    float core = b * b - a * (d2 - s[5] * s[5]);
++    if (s[5] > 0.0 && core > 0.0)
++    {
++        float core_root = sqrt(core);
++        float core_enter = (-b - core_root) / a;
++        float core_leave = (-b + core_root) / a;
++        if (core_enter >= enter)
++        {
++            // Ahead of it.
++            float before = max(core_enter - CROWN_CORE_CLEAR, enter);
++            if (!leaves || before <= stop)
++            {
++                stop = before;
++                by = CROWN_CORE;
++            }
++        }
++        else if (core_leave > enter)
++        {
++            // The ray starts inside it.
++            if (s[6] < 0.0)
++            {
++                stop = core_leave;
++                by = CROWN_CORE_BACK;
++            }
++            else
++            {
++                float inside = max(s[6], 1e-6) * unit;
++                float depth = inside * (core_leave - enter);
++                stop = free < depth ? enter + free / inside : core_leave + (free - depth) / k;
++            }
++        }
++    }
++    if (!leaves && by == CROWN_LEAVES)
++        return CROWN_PASSED;
++    if (stop >= min(leave, t_max))
++        return CROWN_PASSED;
++    t = stop;
++    return by;
++}
+diff --git a/shaders/meshlet.slang b/shaders/meshlet.slang
+index b048eeab..23d8729c 100644
+--- a/shaders/meshlet.slang
++++ b/shaders/meshlet.slang
+@@ -206,7 +206,7 @@ static const uint INSTANCE_FADING = 8192;      // Instance::flags: in a D-106 ha
+ static const uint INSTANCE_NO_FAR_SHADOW_RAYS = 64; // Instance::flags: not met by the shadow rays from far points (D-075 step 3, `shadow_world`)
+ static const uint INSTANCE_CROWN = 16384;      // Instance::flags: a crown's volume (D-114, crowns.slang): in the crowns' structure alone, its record carrying its first sphere
+ static const uint INSTANCE_CROWN_WORLD = 32768; // Instance::flags: a mesh in the crowns' structure alone (D-114): a plant's wood beside its crown's volume
+-static const uint INSTANCE_CROWN_STANDIN = 65536; // Instance::flags: a far-shadow stand-in whose crown is a volume too (D-114): out of RAY_SHADOW_FAR_CROWNS, kept in RAY_SHADOW_FAR and in the far shadow rings
++static const uint INSTANCE_CROWN_STANDIN = 65536; // Instance::flags: a stand-in (the far shadows' or the probes') whose crown is a volume too (D-114): out of RAY_PROBE_CROWNS and RAY_SHADOW_FAR_CROWNS, kept in RAY_SHADOW_FAR and in the far shadow rings
+ // The TLAS records' mask bits, one a world of rays (#301): an instance a kind of ray does not meet
+ // leaves its bit out, and a pass's rays carry their own (`g_ray_mask`).
+ static const uint RAY_SHADOW = 1;
+@@ -427,6 +427,8 @@ public struct RtScene
+     public float2* uvs;       // the meshes with UVs' (#171)
+     public float* crowns;     // the crowns' volumes' spheres (D-114, crowns.slang), eight floats each
+     public uint64_t crowns_tlas; // the crowns' top-level structure: their volumes and the plants' wood beside them (0: none)
++    public uint crown_worlds;    // the worlds whose rays go on to it (RAY_*): the far shadows', and the probes' (D-114 step 2)
++    public uint pad0;
+ };
+ 
+ // A decal (D-074, forge_render::decals): a box in the scene frame, its `x` along its texture's
+@@ -675,6 +677,13 @@ static uint g_ray_mask = RAY_SHADOW;
+ static bool g_shadows_leave_hulls = true;
+ // D-110: per-ray fade threshold in [0, 1) matching the pixel's D-106 draw noise (negative: no fade test).
+ static float g_ray_fade_noise = -1.0;
++// A pass's own draw for the crowns its rays cross (`crown_noise`, D-114), in [0, 1); negative:
++// none, the fade's or the ray's start's. The probes' pass sets one for each ray, and another for
++// its hit's own rays.
++static float g_crown_noise = -1.0;
++// Whether this thread's ray through the crowns' structure meets their leaves (`crowns_closest`):
++// off for a probe's fixed rays, which measure what stands round it.
++static bool g_crown_leaves = true;
+ // The ray flag that says so.
+ uint hull_flag()
+ {
+@@ -7708,19 +7717,23 @@ bool ray_candidate_kept(Frame* f, uint instance, uint primitive, float2 b)
+     return alpha >= mat.alpha_cutoff;
+ }
+ 
+-// The crowns' structure a shadow ray traces after the scene's (D-114, crowns.slang): the far
+-// shadow rays', in a scene with crowns' volumes; 0 for every other ray.
++// The crowns' structure a ray traces after the scene's (D-114, crowns.slang): the far shadow
++// rays', and the probes' and their hits' where the scene says so (`RtScene::crown_worlds`), in a
++// scene with crowns' volumes; 0 for every other ray.
+ uint64_t crowns_tlas(Frame* f)
+ {
+-    return g_ray_mask == RAY_SHADOW_FAR && f[0].rt_scene != nullptr ? f[0].rt_scene[0].crowns_tlas : 0;
++    RtScene* rs = f[0].rt_scene;
++    return rs != nullptr && (rs[0].crown_worlds & g_ray_mask) != 0u ? rs[0].crowns_tlas : 0;
+ }
+ 
+-// The world a shadow ray meets in the scene's structure: its pass's (`g_ray_mask`), or, where it
+-// goes on to the crowns' structure, the far shadows' without the plants' opaque stand-ins
+-// (crowns.slang): the crowns' volumes and the wood beside them stand there for those.
++// The world a ray meets in the scene's structure: its pass's (`g_ray_mask`), or, where it goes
++// on to the crowns' structure, that world without the plants' opaque stand-ins (crowns.slang):
++// the crowns' volumes and the wood beside them stand there for those.
+ uint shadow_worlds(Frame* f)
+ {
+-    return crowns_tlas(f) != 0 ? RAY_SHADOW_FAR_CROWNS : g_ray_mask;
++    if (crowns_tlas(f) == 0)
++        return g_ray_mask;
++    return g_ray_mask == RAY_PROBE ? RAY_PROBE_CROWNS : RAY_SHADOW_FAR_CROWNS;
+ }
+ 
+ // Whether a far shadow ray is stopped in the crowns' structure (D-114): by a plant's wood, its
+@@ -7764,13 +7777,66 @@ float crowns_nearest(Frame* f, RayDesc ray, float nearest)
+     return q.CommittedStatus() != COMMITTED_NOTHING ? q.CommittedRayT() : nearest;
+ }
+ 
+-// A shadow ray's draw for the crowns it crosses (`crown_taken`): the pass's noise for its pixel
+-// and frame (`g_ray_fade_noise`), or, in a pass that sets none, one from where the ray starts.
++// A ray's draw for the crowns it crosses (`crown_taken`, `crown_met`): its pass's own
++// (`g_crown_noise`: the probes'), else the pass's noise for its pixel and frame
++// (`g_ray_fade_noise`), or, in a pass that sets neither, one from where the ray starts.
+ float crown_noise(RayDesc ray)
+ {
++    if (g_crown_noise >= 0.0)
++        return g_crown_noise;
+     return g_ray_fade_noise >= 0.0 ? g_ray_fade_noise : frac(sin(dot(ray.Origin, float3(12.9898, 78.233, 37.719))) * 43758.5453);
+ }
+ 
++// A probe's ray on into the crowns' structure (D-114 step 2), as far as what it met in the
++// scene's (`o`), which it replaces where it meets something nearer: a plant's wood, its
++// triangles opaque, or a sphere of its crown's leaves where they stop it (`crown_met`). The
++// sphere's hit has no triangle: `o.crown` says what stopped the ray, `o.instance` is the crown's.
++void crowns_closest(Frame* f, RayDesc ray, inout ClosestHit o)
++{
++    uint64_t tlas = crowns_tlas(f);
++    if (tlas == 0)
++        return;
++    ray.TMax = o.t;
++    uint met = CROWN_PASSED;
++    float noise = crown_noise(ray);
++    RayQuery<RAY_FLAG_SKIP_CLOSEST_HIT_SHADER | RAY_FLAG_FORCE_OPAQUE> q;
++    q.TraceRayInline(RaytracingAccelerationStructure(tlas), RAY_FLAG_NONE, 0xFF, ray);
++    while (q.Proceed())
++    {
++        if (q.CandidateType() != CANDIDATE_PROCEDURAL_PRIMITIVE)
++            continue;
++        float stopped;
++        uint by = crown_met(f[0].rt_scene[0].crowns, q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateObjectRayOrigin(), q.CandidateObjectRayDirection(), q.RayTMin(), q.CommittedRayT(), noise, g_crown_leaves, stopped);
++        if (by != CROWN_PASSED)
++        {
++            q.CommitProceduralPrimitiveHit(stopped);
++            met = by;
++        }
++    }
++    if (q.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
++    {
++        o.hit = true;
++        o.crown = CROWN_PASSED;
++        o.mover = false;
++        o.instance = q.CommittedInstanceID();
++        o.primitive = cut_triangle(f, q.CommittedInstanceID(), q.CommittedGeometryIndex(), q.CommittedPrimitiveIndex());
++        o.barycentrics = q.CommittedTriangleBarycentrics();
++        o.t = q.CommittedRayT();
++    }
++    else if (q.CommittedStatus() == COMMITTED_PROCEDURAL_PRIMITIVE_HIT)
++    {
++        // The crowns' structure has a record an instance of the scene, in their order: the
++        // record's place is the crown's instance (its id is its first sphere's, `crown_met`'s).
++        o.hit = true;
++        o.crown = met;
++        o.mover = false;
++        o.instance = q.CommittedInstanceIndex();
++        o.primitive = 0u;
++        o.barycentrics = float2(0.0, 0.0);
++        o.t = q.CommittedRayT();
++    }
++}
++
+ // Whether a ray meets anything (a shadow ray: the first hit it keeps ends it).
+ //
+ // A stand-in for a building (D-106) is a hull round the finer pieces it stands for, and some of
+@@ -7856,6 +7922,7 @@ struct ClosestHit
+     float2 barycentrics;
+     float t;
+     bool mover;      // met in the movers' structure (#79)
++    uint crown;      // met in the crowns' structure as a sphere of leaves (D-114 step 2): what stopped it there (CROWN_*), `instance` its crown's, no triangle; CROWN_PASSED: a triangle
+ };
+ 
+ // Whether a probe's ray keeps a leaf it met: a quarter of the time, by a hash of the ray and the
+@@ -7888,11 +7955,13 @@ ClosestHit trace_closest(Frame* f, RayDesc ray, bool shadow = false, bool probe
+     o.barycentrics = 0.0;
+     o.t = ray.TMax;
+     o.mover = false;
++    o.crown = CROWN_PASSED;
+     // A shadow ray passes out of a hull (INSTANCE_HULL), as `ray_blocked`'s.
+     uint flags = ray_opacity(f) | (shadow ? hull_flag() : RAY_FLAG_NONE);
+     RayQuery<RAY_FLAG_NONE> q;
+-    // A far shadow ray leaves the plants' stand-ins to the crowns' structure (`shadow_worlds`).
+-    q.TraceRayInline(RaytracingAccelerationStructure(f[0].tlas), flags, shadow ? shadow_worlds(f) : g_ray_mask, ray);
++    // A far shadow ray and a probe's leave the plants' stand-ins to the crowns' structure
++    // (`shadow_worlds`).
++    q.TraceRayInline(RaytracingAccelerationStructure(f[0].tlas), flags, shadow || g_ray_mask == RAY_PROBE ? shadow_worlds(f) : g_ray_mask, ray);
+     while (q.Proceed())
+     {
+         if ((!probe || probe_leaf_kept(f, q.CandidateInstanceID(), cut_triangle(f, q.CandidateInstanceID(), q.CandidateGeometryIndex(), q.CandidatePrimitiveIndex()), seed)) && (shadow
+@@ -7920,6 +7989,8 @@ ClosestHit trace_closest(Frame* f, RayDesc ray, bool shadow = false, bool probe
+             o.t = nearest;
+         }
+     }
++    else if (g_ray_mask == RAY_PROBE)
++        crowns_closest(f, ray, o);
+     if (movers_tlas(f) != 0)
+     {
+         // Only what stands nearer than the static hit.
+@@ -8023,6 +8094,34 @@ RayHit ray_hit(Frame* f, uint instance, uint primitive, float2 b, float3 origin,
+     return ray_hit_seen(f, instance, primitive, b, origin, direction, t, 0.0);
+ }
+ 
++// What a probe's ray met at `position` where the leaves of crown `instance` stopped it (D-114
++// step 2, `crowns_closest`), travelling along `direction`: a leaf at an angle of its own, as a
++// ray through leaves at random angles meets them (the more often the more they face it: a
++// cosine's share round the way back, by `seed`), of the colour the crown's instance draws with
++// (its row's two tones by its id, times its texture's mean, as a leaf card met by a ray). No
++// back: a leaf is seen from either side. Its own rays start where it is.
++RayHit crown_hit(Frame* f, uint instance, float3 position, float3 direction, uint seed)
++{
++    Instance inst = f[0].instances[instance];
++    Material mat = f[0].materials[inst.material];
++    float3 u = hash_color(seed);
++    RayHit hit;
++    hit.position = position;
++    hit.n = cosine_direction(-direction, u.x, u.y);
++    hit.albedo = lerp(mat.color_a, mat.color_b, hash_color(inst.id).x);
++    if (mat.albedo_texture != TEXTURE_NONE)
++        hit.albedo *= sample_image_level(mat.albedo_texture, SAMPLER_LINEAR_REPEAT, float2(0.5, 0.5), 16.0).rgb;
++    hit.emissive = float3(0.0);
++    hit.back = false;
++    hit.shadow_start = 0.0;
++    hit.metal = 0.0;
++    hit.channels = inst.channels;
++    hit.lit_n = hit.n;
++    hit.bumps = 1.0;
++    hit.roughness = 1.0;
++    return hit;
++}
++
+ // A hit that `hit_lamps` lights: a lamp's glowing part (MATERIAL_FLAG_LAMP) brings none of its
+ // glow, which its lamp counts, as the probes' rays have it (D-065). Met by the bounce's, the
+ // port's and SHaRC's rays, it counted the light twice: the Cornell box's floor at twice Falcor's
+@@ -8923,6 +9022,7 @@ ClosestHit trace_closest_except(Frame* f, RayDesc ray, uint skip)
+     o.barycentrics = 0.0;
+     o.t = ray.TMax;
+     o.mover = false;
++    o.crown = CROWN_PASSED;
+     closest_in(f, f[0].tlas, ray, skip, false, o);
+     closest_in(f, movers_tlas(f), ray, skip, true, o);
+     return o;
+@@ -11858,6 +11958,11 @@ void probe_trace_main(uint3 group : SV_GroupID, uint thread : SV_GroupThreadID)
+     desc.Direction = direction;
+     desc.TMin = 0.0;
+     desc.TMax = fixed ? PROBE_FIXED_REACH * slot.spacing : PROBE_MISS_DISTANCE;
++    // Through the crowns' volumes (D-114 step 2): the ray's own draw for the leaves it crosses,
++    // new each frame; a fixed ray meets their cores alone.
++    uint drawn = (probe * 0x27D4EB2Fu ^ ray * 0x165667B1u) + f[0].noise_frame * 0x9E3779B9u;
++    g_crown_leaves = !fixed;
++    g_crown_noise = hash_color(drawn).x;
+     ClosestHit c = trace_closest(f, desc, false, true, probe * 0x27D4EB2Fu ^ ray);
+     // The region the probe stands in (D-068), once it has one.
+     uint region = REGION_NONE;
+@@ -11873,7 +11978,7 @@ void probe_trace_main(uint3 group : SV_GroupID, uint thread : SV_GroupThreadID)
+     //   probes outside saw a lit pane where the room is.
+     // - A hollow shell's painted glass: only a room's probe passes its back; met from outside, a
+     //   ray would find the shell's inside.
+-    for (uint pane = 0u; pane < 2u && c.hit; pane++)
++    for (uint pane = 0u; pane < 2u && c.hit && c.crown == CROWN_PASSED; pane++)
+     {
+         uint flags = candidate_row(f, c.instance, c.primitive).flags;
+         if ((flags & MATERIAL_FLAG_GLAZED) == 0)
+@@ -11885,18 +11990,31 @@ void probe_trace_main(uint3 group : SV_GroupID, uint thread : SV_GroupThreadID)
+         desc.TMin = c.t + 0.002;
+         c = trace_closest(f, desc, false, true, probe * 0x27D4EB2Fu ^ ray);
+     }
++    // The hit's own rays through the crowns (the sun's): a draw apart from the ray's.
++    float3 draws = hash_color(drawn ^ 0x85EBCA6Bu);
++    g_crown_noise = draws.x;
++    bool leaves = c.crown != CROWN_PASSED;
+     float3 radiance = float3(0.0);
+     float distance = PROBE_MISS_DISTANCE;
+     if (c.hit)
+     {
+         float t = c.t;
+-        if (fixed)
++        if (c.crown == CROWN_CORE_BACK)
+         {
+-            distance = ray_back_face(f, c.instance, c.primitive, direction) ? -t : t;
++            // Inside a crown's core, as behind a wall's back.
++            distance = -t;
++        }
++        else if (fixed)
++        {
++            distance = !leaves && ray_back_face(f, c.instance, c.primitive, direction) ? -t : t;
+         }
+         else
+         {
+-            RayHit hit = ray_hit(f, c.instance, c.primitive, c.barycentrics, origin, direction, t);
++            RayHit hit;
++            if (leaves)
++                hit = crown_hit(f, c.instance, origin + direction * t, direction, drawn ^ 0xC2B2AE35u);
++            else
++                hit = ray_hit(f, c.instance, c.primitive, c.barycentrics, origin, direction, t);
+             distance = hit.back ? -t : t;
+             // On the first update after a reset no probe has measured anything, and a hit's
+             // light would fall back to the open sky's, too bright indoors: the probes started
+@@ -11909,7 +12027,7 @@ void probe_trace_main(uint3 group : SV_GroupID, uint thread : SV_GroupThreadID)
+             {
+                 // A lamp's globe glows with the lamp's own light, which `hit_lamps` counts
+                 // (D-065): met by one ray in hundreds, it flickered the probe.
+-                if ((candidate_row(f, c.instance, c.primitive).flags & MATERIAL_FLAG_LAMP) != 0)
++                if (!leaves && (candidate_row(f, c.instance, c.primitive).flags & MATERIAL_FLAG_LAMP) != 0)
+                     hit.emissive = float3(0.0);
+                 hit.emissive *= f[0].ray_glow;
+                 radiance = probe_push.first_update != 0 ? hit_sunlight(f, hit) : hit_radiance(f, sky, field, hit, direction, region == REGION_OUTSIDE);
+@@ -11941,8 +12059,12 @@ void probe_trace_main(uint3 group : SV_GroupID, uint thread : SV_GroupThreadID)
+         b.key = key;
+         if (c.hit && distance > 0.0)
+         {
+-            RayHit hit = ray_hit(f, c.instance, c.primitive, c.barycentrics, origin, direction, c.t);
+-            if ((candidate_row(f, c.instance, c.primitive).flags & MATERIAL_FLAG_LAMP) != 0)
++            RayHit hit;
++            if (leaves)
++                hit = crown_hit(f, c.instance, origin + direction * c.t, direction, drawn ^ 0xC2B2AE35u);
++            else
++                hit = ray_hit(f, c.instance, c.primitive, c.barycentrics, origin, direction, c.t);
++            if (!leaves && (candidate_row(f, c.instance, c.primitive).flags & MATERIAL_FLAG_LAMP) != 0)
+                 hit.emissive = float3(0.0);
+             hit.emissive *= f[0].ray_glow;
+             b.position = hit.position;
+@@ -12198,10 +12320,11 @@ void tlas_instances_main(uint3 id : SV_DispatchThreadID)
+     // whose crown is a volume.
+     if ((inst.flags & INSTANCE_NO_FAR_SHADOW_RAYS) != 0)
+         mask &= ~(RAY_SHADOW_FAR | RAY_SHADOW_FAR_CROWNS);
+-    if ((inst.flags & INSTANCE_CROWN_STANDIN) != 0)
+-        mask &= ~RAY_SHADOW_FAR_CROWNS;
++    // The probes' two worlds as the far shadows' (D-114 step 2).
+     if ((inst.flags & INSTANCE_NO_PROBE_RAYS) != 0)
+-        mask &= ~RAY_PROBE;
++        mask &= ~(RAY_PROBE | RAY_PROBE_CROWNS);
++    if ((inst.flags & INSTANCE_CROWN_STANDIN) != 0)
++        mask &= ~(RAY_SHADOW_FAR_CROWNS | RAY_PROBE_CROWNS);
+     if ((inst.flags & INSTANCE_NO_MIRROR_RAYS) != 0)
+         mask &= ~RAY_MIRROR;
+     if (vacant)

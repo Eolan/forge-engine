@@ -14307,5 +14307,46 @@ as above (this is a reading of the claims, not counsel's); or B, or C, or counse
   1.21). A fit of the gathered spheres to the lumps' own outline is what is left to try.
 - **Next:** step 2, the probes' rays through the same volumes, lit as leaves.
 
+**Step 2 measured (2026-12-12): not built. The probes keep the opaque proxies.**
+- **The fault is no longer there.** The leaves under the wood's canopy, the probes' light on them
+  against the path's (`r.gi.reference=4`), in linear light at one exposure, without clouds or
+  anti-aliasing, frame 200, three views (the wood's edge from its clearing, two under its
+  canopy; `reports/2026-12-12-crown-probes/leaf.sh` and `leaf.py`: the pixels above the horizon
+  that are green in the path's, their light whole and in 16-pixel blocks):
+
+  | The probes' rays meet | The leaves' light over the path's | The blocks' median | Their 10th to 90th percentile | Blocks under half |
+  |---|---|---|---|---|
+  | **The opaque proxies (shipped)** | **0.97, 0.97, 1.02** | 0.98, 0.97, 1.03 | 0.74–1.31, 0.72–1.24, 0.68–1.43 | 0.3, 1.2, 3.9 % |
+  | The leaf cards (`--leaf-probes`) | 1.04, 0.98, 1.21 | 1.10, 1.05, 1.27 | 0.76–1.73, 0.72–1.75, 0.87–2.15 | 0.1, 0.6, 0.5 % |
+  | The volumes as step 1's (density 1, core 0.6) | 0.79, 0.85, 0.84 | 0.75, 0.66, 0.78 | 0.55–1.05, 0.42–0.99, 0.49–1.19 | 6.1, 22.5, 10.6 % |
+  | The volumes, core 0.3 | 0.85, 0.90, 0.97 | 0.87, 0.85, 0.96 | 0.60–1.31, 0.52–1.24, 0.62–1.68 | 2.6, 7.7, 2.9 % |
+  | The volumes without cores, density 1 | 0.84, 0.95, 1.07 | 0.92, 0.97, 1.10 | 0.56–1.40, 0.59–1.47, 0.74–2.08 | 6.9, 4.9, 1.4 % |
+  | Without cores, density 0.4 and 2.5 | 1.68, 1.33, 2.37 and 0.50, 0.76, 0.61 | | | |
+
+  The proxies' leaves are at 0.97 to 1.02 of the path's on the three views, inside the 0.95 to
+  1.05 asked of this step. The 0.78 to 0.92 of 2026-10-31 was read under the village's clouds
+  (they show in its captures), when a path's hits took the sun without the clouds' shadow (#422,
+  fixed on 2026-12-05): its bounce was too strong there, which reads the probes dark against
+  it. The likely cause; that day's build was not measured again.
+- **The volumes, tried** (the trial's patch: `reports/2026-12-12-crown-probes/trial.diff`). A
+  probe's ray went on from the scene's structure to the crowns', left the proxies out, and was
+  stopped in a sphere after a free path drawn from its extinction (−ln(1 − u) / k), or by its
+  core; the hit a leaf at a random angle (a cosine's share round the way back), of the cards'
+  colour, lit by the sun through the crown's own depth and by the probes round it. With step 1's
+  values the leaves are 15 to 22 % too dark; what a ray that starts inside a core meets (the
+  core solid, or leaves of 0.2 or 1 a metre) moves them by 3 % at most, and the proxy's colour
+  row by 2 %. Without cores a density of 1 is right on average and wrong by view: 0.84 at the
+  wood's edge, where the probes that light a crown's outer leaves stand inside its sphere of
+  leaves and see the sky through them, and 1.07 under the canopy, with 11 % of the blocks over
+  double. No setting is as near the path as the proxies, on the mean or on the blocks' spread.
+- **The cost is what the hits cost, not the crowns:** `gi/probe rays` on the three views, in
+  those captures: the proxies 8.6 to 9.7 ms, the volumes with cores 8.5 to 9.5, without cores
+  5.7 to 6.8 (more rays leave for the sky, and fewer hits are lit), the cards 15.4 to 17.4.
+- **Under the scene's clouds** the proxies' leaves read 1.11 of the path's on the one view
+  measured (under the canopy): for #422's follow-up, not this decision.
+- **Step 3 (the bounce's rays) waits for a measure of its own:** D-088's bounce needs NRD, which
+  the laptop does not run. Before building it, the same measure on the main machine with the
+  bounce on: if its leaves are at 0.95 to 1.05 of the path's, it is not built either.
+
 **Not in this decision:** the picture's own leaves (the cards, the shoots of #379), the tier
 without rays (its heights' crowns, D-108), the impostors' lighting (D-075).
