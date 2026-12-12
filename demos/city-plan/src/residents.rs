@@ -321,6 +321,20 @@ pub fn evening_rooms(state: Evening, hour: f64, kinds: &[RoomKind], seed: u64) -
     lit
 }
 
+/// The share of a home's open shutters its household closes after dark, by what it is doing and
+/// whether the window's room is lit (D-080 step 2; `research/home-lighting.md`, sections 4.3
+/// and 8.5, estimates for a summer's night: about half the windows behind closed shutters, and
+/// "closed every evening" once the house sleeps). An empty home's stay shut.
+pub fn shutters_closed(state: Evening, lit: bool) -> f64 {
+    match (state, lit) {
+        (Evening::Empty, _) => 0.9,
+        (Evening::TurningIn, _) => 0.8,
+        (Evening::Away, _) => 0.7,
+        (Evening::Up, false) => 0.4,
+        (Evening::Up, true) => 0.2,
+    }
+}
+
 /// Which lamps of a room lit after dark are on: its ceiling light, and its reading lamps (those
 /// over a bed's head or a sofa's back; `reading`: it has some). One or two fittings at a time
 /// (`research/home-lighting.md`, section 8.3): a bedroom's bedside lamps, its ceiling light on
@@ -379,6 +393,27 @@ pub fn unit_at(s: &Structure, storey: usize, p: DVec2) -> Option<usize> {
 mod tests {
     use super::*;
     use forge_procgen::city::{example, plan, structure};
+
+    /// D-080 step 2: a house asleep closes more of its shutters than one that is up, and a
+    /// room in use fewer than a dark one.
+    #[test]
+    fn a_sleeping_house_closes_more_shutters_than_one_that_is_up() {
+        let share = shutters_closed;
+        assert!(share(Evening::Up, true) < share(Evening::Up, false));
+        assert!(share(Evening::Up, false) < share(Evening::Away, false));
+        assert!(share(Evening::Away, false) < share(Evening::TurningIn, true));
+        assert!(share(Evening::TurningIn, false) < share(Evening::Empty, false));
+        for state in [
+            Evening::Empty,
+            Evening::Away,
+            Evening::Up,
+            Evening::TurningIn,
+        ] {
+            for lit in [false, true] {
+                assert!((0.0..=1.0).contains(&share(state, lit)));
+            }
+        }
+    }
 
     /// D-080 step 2: a household up after dark lights one or two rooms, by what it is doing.
     #[test]

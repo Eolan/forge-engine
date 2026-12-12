@@ -47,7 +47,7 @@ pub const SECTIONS: u8 = 12;
 pub const BAR_SHARE: f32 = 0.25;
 
 /// The modules the kit builds.
-pub const NAMES: [&str; 17] = [
+pub const NAMES: [&str; 18] = [
     "wall",
     "blank",
     "band",
@@ -61,6 +61,7 @@ pub const NAMES: [&str; 17] = [
     "window_frosted",
     "bay",
     "balcony",
+    "balcony_closed",
     "door",
     "door_open",
     "shop",
@@ -184,10 +185,16 @@ pub fn module_with(name: &str, w: f32, h: f32, reveal: f32, cards: bool) -> Opti
         // A glazed sliding bay to the floor, onto a terrace: two leaves, no sill, its threshold
         // flush with the floor.
         "bay" => window(&mut m, w, h, reveal, true),
-        "balcony" => {
+        // A French window on its balcony, its shutters open or, for the night, closed (D-080
+        // step 2).
+        "balcony" | "balcony_closed" => {
             window(&mut m, w, h, reveal, true);
             surround(&mut m, w, h, 0.15, 0.22);
-            shutters(&mut m, w, h);
+            if name == "balcony" {
+                shutters(&mut m, w, h);
+            } else {
+                closed_shutters(&mut m, w, h);
+            }
             balcony(&mut m, w, railing);
         }
         "door" | "door_open" => door(&mut m, w, h, name == "door_open"),

@@ -3176,6 +3176,8 @@ fn kit(
     let mut homes_lit = (0, 0, 0);
     // The offices' windows, and how many lit.
     let mut offices_lit = (0, 0);
+    // The homes' open shutters after dark, and how many their households closed.
+    let mut shutters = (0, 0);
     let size = tiles.size;
     let (dressed, _stats) = facades::dress(d.grammar, structures, masses, near, d.top, d.seed);
     // The houses whose insides are drawn (`city::interior`): their doors stand open, the way in.
@@ -3226,33 +3228,6 @@ fn kit(
             t.scope.normal().as_vec3(),
         );
         if modules::shared(name) {
-            // The window set two thirds into its wall: old stone's deep reveals, modern walls'
-            // shallow ones.
-            let reveal = (wall.thickness * 0.65).clamp(0.12, 0.40) as f32;
-            let key = (
-                // An open door is its own mesh.
-                t.module | if open { 0x8000 } else { 0 },
-                (w * 100.0).round() as i32,
-                (h * 100.0).round() as i32,
-                (reveal * 100.0).round() as i32,
-            );
-            let id = match keys.get(&key) {
-                Some(&id) => id,
-                None => {
-                    let Some(mut mesh) = modules::module_with(name, w, h, reveal, d.railing_cards)
-                    else {
-                        continue;
-                    };
-                    let railing = take_cards(&mut mesh);
-                    let panes = module_panes(&mesh);
-                    meshes.push(mesh);
-                    let id = (meshes.len() - 1) as u32;
-                    keys.insert(key, id);
-                    cards.insert(id, railing);
-                    panes_of.insert(id, panes);
-                    id
-                }
-            };
             let colour = (mix(u64::from(m.lot)) % 4) as u8;
             let spot = mix(u64::from(pos.x.to_bits()) << 32 | u64::from(pos.z.to_bits()))
                 ^ mix(u64::from(pos.y.to_bits()));
@@ -3279,6 +3254,12 @@ fn kit(
             // (D-080 step 2: a household lights one or two rooms, and a window lit by its own
             // draw glowed before a dark room), the hall's where it is in no room. In full day
             // by its own draw as before, and between them by the window's draw.
+            // Whether this window follows the night's rules, by its own draw: none does in full
+            // day, all do from dusk to dawn.
+            let day = residents.map_or(1.0, |res| residents::daylight(res.hour()));
+            let after_dark = (((spot >> 44) % 1000) as f64) >= day * 1000.0;
+            // What its home's household is doing, where it is a home's window.
+            let mut state: Option<residents::Evening> = None;
             if let (Some(res), Some(k), Some(by_day), true) = (
                 residents,
                 piece.storey,
@@ -3296,19 +3277,62 @@ fn kit(
                         .rooms
                         .iter()
                         .position(|r| r.storey == k && geom::contains(&r.outline, inside));
-                    let by_night = match room {
-                        Some(r) => evening.rooms[r],
-                        None => evening.hall.get(k).copied().unwrap_or(false),
+                    let (by_night, theirs) = match room {
+                        Some(r) => (evening.rooms[r], evening.states[r]),
+                        None => (evening.hall.get(k).copied().unwrap_or(false), evening.house),
                     };
-                    let day = residents::daylight(res.hour());
-                    let lit = if (((spot >> 44) % 1000) as f64) < day * 1000.0 {
-                        by_day
-                    } else {
-                        by_night
-                    };
-                    by_residents = Some(lit);
+                    state = theirs;
+                    by_residents = Some(if after_dark { by_night } else { by_day });
                 }
+            } else if let (Some(res), Some(u), Some(_)) = (residents, unit, by_residents) {
+                // A flat's window: lit by its own draw, its shutters by its household.
+                state = res.evening(s, u);
             }
+            // Its shutters for the night (D-080 step 2): a household closes a share of those
+            // the facade leaves open, by what it is doing and whether the room is lit
+            // (`residents::shutters_closed`), each window by its own draw.
+            let shuttered = after_dark && matches!(name, "window" | "balcony");
+            let shut = shuttered
+                && state.is_some_and(|st| {
+                    let share = residents::shutters_closed(st, by_residents == Some(true));
+                    (((spot >> 54) % 1000) as f64) < share * 1000.0
+                });
+            if shuttered && state.is_some() {
+                shutters.0 += 1;
+                shutters.1 += usize::from(shut);
+            }
+            let name = match (shut, name) {
+                (true, "window") => "window_closed",
+                (true, "balcony") => "balcony_closed",
+                _ => name,
+            };
+            // The window set two thirds into its wall: old stone's deep reveals, modern walls'
+            // shallow ones.
+            let reveal = (wall.thickness * 0.65).clamp(0.12, 0.40) as f32;
+            let key = (
+                // An open door is its own mesh, and a window shut for the night.
+                t.module | if open { 0x8000 } else { 0 } | if shut { 0x4000 } else { 0 },
+                (w * 100.0).round() as i32,
+                (h * 100.0).round() as i32,
+                (reveal * 100.0).round() as i32,
+            );
+            let id = match keys.get(&key) {
+                Some(&id) => id,
+                None => {
+                    let Some(mut mesh) = modules::module_with(name, w, h, reveal, d.railing_cards)
+                    else {
+                        continue;
+                    };
+                    let railing = take_cards(&mut mesh);
+                    let panes = module_panes(&mesh);
+                    meshes.push(mesh);
+                    let id = (meshes.len() - 1) as u32;
+                    keys.insert(key, id);
+                    cards.insert(id, railing);
+                    panes_of.insert(id, panes);
+                    id
+                }
+            };
             if by_residents.is_some() {
                 homes_lit.2 += usize::from(matches!(use_, Some(units::Use::Home(_))));
             }
@@ -3322,9 +3346,11 @@ fn kit(
                 });
                 (((spot >> 20) % 1000) as f64) < share * 1000.0
             });
+            // A lit window behind closed shutters shows no light: not among the lit ones the far
+            // facades take their share from.
             if let Some(l) = by_residents {
                 homes_lit.0 += 1;
-                homes_lit.1 += usize::from(l);
+                homes_lit.1 += usize::from(l && !shut);
             }
             if office {
                 offices_lit.0 += 1;
@@ -3479,10 +3505,13 @@ fn kit(
             let (offices, offices_on) = offices_lit;
             format!(
                 "the residents' lights: {} of {} households at home and awake, {lit} of \
-                 {windows} homes' windows lit ({in_flat} in their flats), {offices_on} of \
-                 {offices} offices' windows, found in {:.0} ms",
+                 {windows} homes' windows lit ({in_flat} in their flats), {} of {} shutters \
+                 closed for the night, {offices_on} of {offices} offices' windows, found in \
+                 {:.0} ms",
                 r.households.1,
                 r.households.0,
+                shutters.1,
+                shutters.0,
                 r.seconds * 1e3
             )
         }),
@@ -3955,6 +3984,11 @@ struct HouseEvening {
     rooms: Vec<bool>,
     /// Per storey, whether the hall's light is on.
     hall: Vec<bool>,
+    /// Per room, what its home's household is doing; `None` for a room in no home.
+    states: Vec<Option<residents::Evening>>,
+    /// What the house is doing, for its hall's windows: up where someone is, else out or
+    /// asleep where somebody lives, else empty; `None` where it holds no home.
+    house: Option<residents::Evening>,
 }
 
 /// The lights after dark of house `i`, of structure `s` and insides `inner`, by `residents`:
@@ -3987,8 +4021,10 @@ fn house_evening(
         })
         .collect();
     let mut lit = vec![false; rooms];
-    // Whether someone is up in the house, and whether anybody lives there.
-    let (mut up, mut lived_in) = (false, false);
+    let mut states = vec![None; rooms];
+    // Whether someone is up in the house, whether anybody lives there, and whether it holds a
+    // home at all.
+    let (mut up, mut lived_in, mut home) = (false, false, false);
     let mut held: Vec<usize> = homes.iter().flatten().copied().collect();
     held.sort_unstable();
     held.dedup();
@@ -4005,11 +4041,13 @@ fn house_evening(
             residents::Evening::Up | residents::Evening::TurningIn
         );
         lived_in |= state != residents::Evening::Empty;
+        home = true;
         let kinds: Vec<_> = own.iter().map(|&r| inner.rooms[r].kind).collect();
         let seed = mix((i as u64) << 20 | (k as u64) << 4 | 0xE);
         let theirs = residents::evening_rooms(state, residents.hour(), &kinds, seed);
         for (r, on) in own.into_iter().zip(theirs) {
             lit[r] = on;
+            states[r] = Some(state);
         }
     }
     for r in (0..rooms).filter(|&r| homes[r].is_none()) {
@@ -4025,7 +4063,19 @@ fn house_evening(
             }
         })
         .collect();
-    HouseEvening { rooms: lit, hall }
+    let house = home.then_some(if up {
+        residents::Evening::Up
+    } else if lived_in {
+        residents::Evening::Away
+    } else {
+        residents::Evening::Empty
+    });
+    HouseEvening {
+        rooms: lit,
+        hall,
+        states,
+        house,
+    }
 }
 
 /// The lamps of the houses `halls` names ([`probe_regions`]: each house and its hall's region)

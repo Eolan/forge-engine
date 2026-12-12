@@ -8907,7 +8907,7 @@ mapping of decals.
 
 *(research: impact-marks.md, decals.md; D-074, D-007)*
 
-## D-080 — A night with lamps keyed on its lamps ✅ (proposed 2026-10-24, #354; the owner, 2026-10-25: keep the moonlit key for now; the owner's go of 2026-10-31: step 1; of 2026-12-12: step 2, the lamps that are on, the street lamps and the shades)
+## D-080 — A night with lamps keyed on its lamps ✅ (proposed 2026-10-24, #354; the owner, 2026-10-25: keep the moonlit key for now; the owner's go of 2026-10-31: step 1; of 2026-12-12: step 2, the lamps that are on, the street lamps, the shades and the shutters for the night)
 
 **The need:** the owner, on the village at night: the lit windows read "too strong … they are
 house lights, not spotlights". The research (`research/home-lighting.md`) finds Forge's lamps and
@@ -8999,7 +8999,7 @@ light on every storey that had one: 387 of the village's 778 house lamps at 21:0
 - **The patents** (research/home-lighting.md §7, Bosch's US 10,380,790 B2 and EP 3238179 B1):
   untouched. A room is lit by its household's hour in the simulated population, its kind and
   its home's draw, and a window by its room; nothing is drawn along a floor in texture space.
-- **Left of step 2:** the shutters and curtains.
+- **Left of step 2:** the curtains.
 
 Tests `a_household_lights_one_or_two_rooms_after_dark` (residents) and
 `a_village_home_lights_one_or_two_lamps_after_dark` (city-plan). The before and after pictures
@@ -9060,6 +9060,32 @@ Tests `a_shaded_lamp_keeps_its_drum_and_its_bulb_within_its_sphere` (forge-geom)
 `a_shade_sends_its_light_up_and_down_and_a_sixth_through_its_fabric` (forge-render) and
 `the_village_homes_lamps_hang_in_their_rooms_over_heads_and_clear_of_the_flight` (forge-procgen:
 which lamps are shaded). Pictures: `reports/2026-12-12-night-lamps/shades-21h.png`.
+
+**Step 2, the shutters for the night (the same day):** after dark a household closes a share of
+the shutters its facade leaves open by day (the grammar's `window` and `balcony`, each then
+drawn as `window_closed` or the new `balcony_closed`), each window by its own draw.
+- **The share** (`residents::shutters_closed`, estimates after §4.3 and §8.5's summer table:
+  about half the windows behind closed shutters, "closed every evening" once the house sleeps):
+  a household up closes 40 %, and 20 % where the window's room is lit; one turning in 80 %; one
+  out or asleep 70 %; an empty home 90 %. A facade's shutters closed by day (one in four, the
+  grammar's) stay closed.
+- **The village:** only 135 of its 657 homes' windows have open shutters, those of the upper
+  storeys on the street and the balconies. Of them 56 are closed at 21:00 and 90 at midnight; 3
+  and 6 lit windows go behind them (150 → 147 lit at 21:00, 39 → 33 at midnight). A closed
+  shutter is boarded behind its slats: no light comes through, where a real louvred one shows
+  0.2 to 1 cd/m² in stripes.
+- **The far facades** take their share of lit windows from those that show: a lit window
+  behind closed shutters is not counted.
+- **In full day nothing changes:** a window follows the night's rules by its own draw over
+  dusk and dawn, none of them between 8:00 and 16:00.
+- **Not built:** the ground floors' windows have no shutters to close (`window_low`), and the
+  rooms' clear panes no curtains: a sheer per window chosen by its household needs the glass
+  pass to take a covering per pane (#339's blinds are a range per material). That is what is
+  left of the coverings, and what would bring a lit ground-floor window from the bare room's
+  10 to 25 cd/m² to a sheer's 3 to 6.
+
+Test `a_sleeping_house_closes_more_shutters_than_one_that_is_up` (residents). Pictures:
+`reports/2026-12-12-night-lamps/shutters-junction.png`.
 - **Cost:** none. A street lamp reaches as far as it did (`lamps::STREET_LEAST_LUX`: its light let go at 0.2 lux, four times the other lamps' 0.05), so its light is four times the old everywhere and the frame lights no more of the street: `shadow/lamp rays` reads 1.60 to 2.69 ms on four village views at 21:00 and midnight, where it read 1.60 to 2.68 (RTX 5060 Laptop, 1600 x 900, DLAA). Let go at 0.05 lux, twice as far, it read 2.77 to 3.35 ms (the junction 1.69 to 2.77).
 - **Stability:** a still camera in the main street at midnight (EV100 0, DLAA): 150 to 230 pixels of 1.44 M change by more than 2 levels from one frame to the next (0.011 to 0.016 %), where 100 to 145 did (0.007 to 0.010 %), the largest change 9 to 11 levels as before. Flying in at 15 m/s, three new bright flecks a frame at most, round the village's lights, as before.
 

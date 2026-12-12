@@ -1847,7 +1847,10 @@ The share of the hour came first, as an estimate.
     use; 55 % until D-080's step 2, 2026-12-12), and 15 % in full day;
   - a household out or asleep lights 2 % (a lamp left on, a hall light);
   - a house whose insides are drawn lights its windows as its rooms: after dark the one or two
-    its household is using (`house_evening`), not a share of them by draw.
+    its household is using (`house_evening`), not a share of them by draw;
+  - after dark a household closes a share of its open shutters (`residents::shutters_closed`:
+    40 % while it is up, 70 to 80 % once it sleeps): 56 of the village's 135 at 21:00, 90 at
+    midnight.
 - **The offices:** lit by the working day (`residents::office_lights`, estimates): 70–75 % from
   8:00 to 17:00, fewer at lunch, a quarter at 19:00 as the cleaners go round, a tenth at 21:00,
   4 % all night.
