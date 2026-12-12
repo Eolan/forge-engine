@@ -300,6 +300,20 @@ impl Emission {
         }
     }
 
+    /// A fabric drum round a bulb (D-080 step 2; `research/home-lighting.md`, section 2.2, a
+    /// geometric estimate): of the light that leaves it, 45 % down and 39 % up through its
+    /// openings and 17 % through its fabric, its sides a sixth as bright as straight down.
+    /// A lantern's shape ([`Emission::Prism`]) with its shares above and below large: the
+    /// lamp's candela is its fabric's, level.
+    pub const SHADE: Emission = Emission::Prism {
+        up: 7.33,
+        down: 8.38,
+    };
+
+    /// The share of its bulb's lumens that leaves a fabric shade ([`Emission::SHADE`]): a tenth
+    /// stays in the fabric and the fitting.
+    pub const SHADE_OUTPUT: f32 = 0.9;
+
     /// A street lamp's head, full cut-off: all of its light down to 60° off the vertical, none from
     /// 85°. Lit every way, its bulb lit the facade over it round its housing's shadow, a dark
     /// funnel over each lamp (the owner, 2026-10-18).
@@ -1553,6 +1567,35 @@ mod tests {
         let all = every(&lamps, Vec3::ZERO);
         assert_eq!(all.len(), 101);
         assert_eq!(all[100].position_radius[0], 5000.0);
+    }
+
+    /// D-080's step 2: a shade sends its light up and down, a sixth of it sideways.
+    #[test]
+    fn a_shade_sends_its_light_up_and_down_and_a_sixth_through_its_fabric() {
+        let shade = Emission::SHADE;
+        let (level, up, down) = (
+            shade.share(Vec3::X),
+            shade.share(Vec3::Y),
+            shade.share(Vec3::NEG_Y),
+        );
+        assert!(
+            (level - 1.0).abs() < 1e-6 && down > up && up > 7.0,
+            "{level} {up} {down}"
+        );
+        // Its flux by its three parts: the sides' pi squared, pi times each share.
+        let pi = std::f32::consts::PI;
+        let all = shade.solid_angle();
+        let (sides, above, below) = (pi * pi / all, pi * 7.33 / all, pi * 8.38 / all);
+        assert!((sides - 0.167).abs() < 0.005, "{sides}");
+        assert!(
+            (above - 0.389).abs() < 0.005 && (below - 0.444).abs() < 0.005,
+            "{above} {below}"
+        );
+        // A bulb of 800 lm under it: 720 lm leave, 12 cd level and 102 cd straight down, where
+        // the bare bulb sends 64 cd every way.
+        let candela = 800.0 * Emission::SHADE_OUTPUT / all;
+        assert!((candela - 12.16).abs() < 0.05, "{candela}");
+        assert!((candela * down - 101.9).abs() < 0.5, "{}", candela * down);
     }
 
     /// D-080's step 2: a street lamp's light is four times what it was, the same under a lamp

@@ -1836,10 +1836,12 @@ impl PlanScenario {
         type Globes<'a> = std::collections::BTreeMap<(&'a str, u32, u32), Vec<(Mat4, bool)>>;
         let mut globes = Globes::default();
         for l in &home_lamps {
-            let name = match l.kind {
-                furnish::LampKind::Pendant => "pendant",
-                furnish::LampKind::Ceiling => "ceiling",
-                furnish::LampKind::Sconce => "sconce",
+            let name = match (l.kind, l.shade) {
+                (furnish::LampKind::Pendant, false) => "pendant",
+                (furnish::LampKind::Pendant, true) => "pendant_shade",
+                (furnish::LampKind::Ceiling, _) => "ceiling",
+                (furnish::LampKind::Sconce, false) => "sconce",
+                (furnish::LampKind::Sconce, true) => "sconce_shade",
             };
             let mm = |v: f32| (v * 1000.0).round() as u32;
             globes
@@ -3807,7 +3809,7 @@ fn door_glows(
                     } else {
                         0.25
                     };
-                    share * f64::from(l.lamp.candela) * 4.0 * std::f64::consts::PI
+                    share * f64::from(l.lamp.candela * l.lamp.emission.solid_angle())
                 })
                 .sum();
             if lumens <= 0.0 {
@@ -3871,6 +3873,8 @@ struct PlacedLamp {
     lamp: forge_render::lamps::Lamp,
     on: bool,
     kind: furnish::LampKind,
+    /// Whether a fabric shade stands round its bulb (`furnish::HomeLamp::shade`).
+    shade: bool,
     /// A sconce's turn about y (its arm back towards −z); 0 for the others.
     turn: f32,
     /// How far its fitting reaches from the globe's middle: up to the ceiling, or back to the
@@ -3917,17 +3921,23 @@ fn room_lamps(
         else {
             continue;
         };
+        // A lamp's candelas as a bare bulb of its lumens would send them every way: a shade's
+        // own are its fabric's, a sixth of what it sends down (`Emission::SHADE`).
+        let bare = |l: &forge_render::lamps::Lamp| match l.emission {
+            forge_render::lamps::Emission::Every => l.candela,
+            e => l.candela * e.solid_angle() / (4.0 * std::f32::consts::PI),
+        };
         let strongest = by_room
             .get(&room)
             .into_iter()
             .flatten()
             .copied()
             .filter(|&i| (-2.7..=0.8).contains(&(c.y - lamps[i].position.y)))
-            .max_by(|&a, &b| lamps[a].candela.total_cmp(&lamps[b].candela));
+            .max_by(|&a, &b| bare(&lamps[a]).total_cmp(&bare(&lamps[b])));
         let (glow, lamp) = match strongest {
             Some(i) => {
                 let l = &lamps[i];
-                let c = forge_render::lamps::lamp_rgb(l.kelvin) * l.tint * (l.candela * ROOM_GLOW);
+                let c = forge_render::lamps::lamp_rgb(l.kelvin) * l.tint * (bare(l) * ROOM_GLOW);
                 (c.to_array(), i as u32)
             }
             None => ([0.0; 3], forge_render::NO_LAMP),
@@ -4141,6 +4151,18 @@ fn home_lamps(
                 furnish::LampKind::Sconce => ((l.facing.x as f32).atan2(l.facing.y as f32), 0.1),
                 _ => (0.0, (clear - l.height) as f32),
             };
+            // A shade's light (D-080 step 2): up and down through its drum, its candela its
+            // fabric's, nine tenths of its bulb's lumens over the solid angle it fills.
+            let (emission, candela) = if l.shade {
+                let shade = forge_render::lamps::Emission::SHADE;
+                let lumens = l.candela as f32 * 4.0 * std::f32::consts::PI;
+                (
+                    shade,
+                    lumens * forge_render::lamps::Emission::SHADE_OUTPUT / shade.solid_angle(),
+                )
+            } else {
+                (forge_render::lamps::Emission::Every, l.candela as f32)
+            };
             out.push(PlacedLamp {
                 lamp: Lamp {
                     // A ceiling's lamp from its storey's level, as `furnish::lamps` measures it
@@ -4157,11 +4179,11 @@ fn home_lamps(
                         } + l.height,
                     ),
                     radius: l.radius as f32,
-                    candela: l.candela as f32,
+                    candela,
                     kelvin: l.kelvin as f32,
                     tint: Vec3::ONE,
                     regions: slots,
-                    emission: forge_render::lamps::Emission::Every,
+                    emission,
                     shadows: true,
                     fog: 1.0,
                     range: None,
@@ -4173,6 +4195,7 @@ fn home_lamps(
                 },
                 on,
                 kind: l.kind,
+                shade: l.shade,
                 turn,
                 reach,
             });
@@ -7899,9 +7922,12 @@ impl Scenario for PlanScenario {
         kit_rows.push(materials.of("plan-kit-sign"));
         // The houses' lamps (D-065): frosted globes of about 2 000 cd/m² at 2 700 K where lit (a
         // 60 cd bulb behind a globe 9 cm in radius), and their brass fittings. A lamp's light
-        // reaches the rooms as a lamp, so the probes' rays take none of the globe's glow.
+        // reaches the rooms as a lamp, so the probes' rays take none of the globe's glow. A
+        // shade's fabric (D-080 step 2, the `paint` row) glows at about 100 cd/m² with the light
+        // that comes through it (`research/home-lighting.md`, section 2.2), cream when off.
         for (group, lit) in [("plan-kit-lamp", true), ("plan-kit-lamp-off", false)] {
             let globe = 2000.0;
+            let shade = if lit { 100.0 } else { 0.0 };
             materials.add_rows(
                 group,
                 vec![
@@ -7926,7 +7952,12 @@ impl Scenario for PlanScenario {
                     ),
                     (
                         format!("{group} paint"),
-                        colour([0.35, 0.26, 0.12], 60.0, 0.3),
+                        RenderLayer {
+                            emissive: [shade, shade * 0.78, shade * 0.55],
+                            emissive_absolute: true,
+                            lamp: true,
+                            ..colour([0.80, 0.74, 0.60], 5.0, 0.0)
+                        },
                     ),
                     (
                         format!("{group} brass"),

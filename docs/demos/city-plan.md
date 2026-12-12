@@ -1206,10 +1206,14 @@ mesh to test navigations inside the houses"):
   window's reveal and the open shutter beside it.*
 
   The houses whose insides are drawn get their lamps, 646 in the village:
-  - a frosted globe over each room's middle, at 70 lm a square metre (450 to 1 600 lm; kitchens
-    and bathrooms a third more and whiter);
+  - a pendant over each room's middle, at 70 lm a square metre (450 to 1 600 lm; kitchens and
+    bathrooms a third more and whiter): under a fabric drum where the household sits, eats,
+    sleeps or works, a frosted globe in the other rooms (D-080's step 2, 2026-12-12);
   - a light on the hall's ceiling on each storey, clear of the flight;
-  - a sconce over each bed's head and each sofa's back against a wall.
+  - a sconce under a small shade over each bed's head and each sofa's back against a wall.
+
+  A shade sends its light up and down through its drum and a sixth of it through its fabric,
+  which glows at 100 cd/m² (`lamps::Emission::SHADE`): 473 of the village's 778 lamps.
 
   The households light them: in full day by the faked windows' rule (`Residents::lit_by_day`),
   after dark the one or two rooms each is using, one or two fittings a room (D-080 step 2,

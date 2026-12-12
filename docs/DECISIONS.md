@@ -5299,6 +5299,8 @@ night (`--time-of-day 1.333`, 22:00), and in the lab's room.
     square metre, from 450 to 1 600 lm, a third more and whiter in kitchens and bathrooms.
   - The hall has a light on its ceiling on each storey, clear of the flight.
   - A sconce hangs over each bed's head and each sofa's back that stands against a wall.
+  - Since D-080's step 2 (2026-12-12) the sconces, and the pendants of the rooms a household
+    sits, eats, sleeps or works in, stand under fabric shades.
   - The households light them by the faked windows' rule (`Residents::lit`): 325 are on at
     22:00, 121 at 15:00. The globes glow where they are on (`furniture::lamp`), and the probes'
     rays take none of their glow (`RenderLayer::lamp`): the lamp's light already counts.
@@ -8905,7 +8907,7 @@ mapping of decals.
 
 *(research: impact-marks.md, decals.md; D-074, D-007)*
 
-## D-080 — A night with lamps keyed on its lamps ✅ (proposed 2026-10-24, #354; the owner, 2026-10-25: keep the moonlit key for now; the owner's go of 2026-10-31: step 1; of 2026-12-12: step 2, the lamps that are on and the street lamps)
+## D-080 — A night with lamps keyed on its lamps ✅ (proposed 2026-10-24, #354; the owner, 2026-10-25: keep the moonlit key for now; the owner's go of 2026-10-31: step 1; of 2026-12-12: step 2, the lamps that are on, the street lamps and the shades)
 
 **The need:** the owner, on the village at night: the lit windows read "too strong … they are
 house lights, not spotlights". The research (`research/home-lighting.md`) finds Forge's lamps and
@@ -8997,7 +8999,7 @@ light on every storey that had one: 387 of the village's 778 house lamps at 21:0
 - **The patents** (research/home-lighting.md §7, Bosch's US 10,380,790 B2 and EP 3238179 B1):
   untouched. A room is lit by its household's hour in the simulated population, its kind and
   its home's draw, and a window by its room; nothing is drawn along a floor in texture space.
-- **Left of step 2:** the shades, and the shutters and curtains.
+- **Left of step 2:** the shutters and curtains.
 
 Tests `a_household_lights_one_or_two_rooms_after_dark` (residents) and
 `a_village_home_lights_one_or_two_lamps_after_dark` (city-plan). The before and after pictures
@@ -9022,6 +9024,42 @@ are in `reports/2026-12-12-night-lamps/`.
   `--day`'s cycle, whose night keeps the moonlit key) their heads glow at 1 000 cd/m² as they
   did. The map check's junction, shot twice with each build: 0 pixels against the accepted
   image.
+
+**Step 2, the shades (the same day):** the pendants of the rooms a household sits, eats, sleeps
+or works in, and every sconce, stand under a fabric drum: 473 of the village's 778 house lamps
+(260 pendants and the 213 sconces). The kitchens', the bathrooms' and the other rooms' 150
+pendants and the halls' 155 lights keep their opal globes, a fitting homes have too (§2.2).
+- **Its light** (`lamps::Emission::SHADE`, §2.2's geometric estimate, no measured data found):
+  nine tenths of its bulb's lumens leave it, 44 % down and 39 % up through its openings and 17 %
+  through its fabric. Level, it sends 0.19 of what the bare bulb sent; straight down, 1.6 times.
+  It is a lantern's shape (`Emission::Prism`, #372) with its shares above and below large, so
+  every path that lights with a lamp had it already: no shader changed.
+- **Its fitting** (`furniture::lamp`'s `pendant_shade` and `sconce_shade`): a drum of twelve
+  flats round a small bulb, 41 cm across and 24 cm tall on a pendant, 17 by 10 cm on a sconce.
+  The lamp's sphere holds the whole drum, so its shadow rays stop short of it and it casts no
+  shadow of its own light. Its fabric glows at 100 cd/m² when lit (§2.2), where a globe shows
+  2 000.
+- **A pane's glow from afar** (#284, `room_lamps`) and a door's (#430) take a shaded lamp's
+  lumens, not its level candela.
+- **What it changes:** in a lit room the ceiling over the lamp and the floor under it take more
+  light and the walls at its height less; the light a ground-floor room threw on the paving
+  through its window and door is weaker. From the street the windows read much as they did:
+  they are near white because of the exposure (§8.1), which the coverings and the floor of
+  step 1 decide, not the fitting.
+- **By day** the fittings are other meshes, and the lamps a household has on by day (15 % of
+  its rooms) light as shaded ones: against a run of the commit before, the map check's room view
+  changes in 2 801 pixels of 2.25 M (0.12 %, ꟻLIP mean 0.013), and the twelve others in 1 to 124
+  pixels (ꟻLIP means 0.001 to 0.009: a lit room's pane seen from outside glows a tenth less, and
+  the hall takes less of a neighbouring room's lamp). Accepted on the laptop.
+- **Stability and cost:** a still camera before the house front at 21:00 (EV100 0, DLAA) changes
+  in 340 to 720 pixels of 1.44 M from a frame to the next, where it changed in 270 to 750;
+  flying in, 4 to 7 new flecks a frame with the shades and with the globes. `shadow/lamp rays`
+  reads the same on the five views (0.83 to 3.89 ms).
+
+Tests `a_shaded_lamp_keeps_its_drum_and_its_bulb_within_its_sphere` (forge-geom),
+`a_shade_sends_its_light_up_and_down_and_a_sixth_through_its_fabric` (forge-render) and
+`the_village_homes_lamps_hang_in_their_rooms_over_heads_and_clear_of_the_flight` (forge-procgen:
+which lamps are shaded). Pictures: `reports/2026-12-12-night-lamps/shades-21h.png`.
 - **Cost:** none. A street lamp reaches as far as it did (`lamps::STREET_LEAST_LUX`: its light let go at 0.2 lux, four times the other lamps' 0.05), so its light is four times the old everywhere and the frame lights no more of the street: `shadow/lamp rays` reads 1.60 to 2.69 ms on four village views at 21:00 and midnight, where it read 1.60 to 2.68 (RTX 5060 Laptop, 1600 x 900, DLAA). Let go at 0.05 lux, twice as far, it read 2.77 to 3.35 ms (the junction 1.69 to 2.77).
 - **Stability:** a still camera in the main street at midnight (EV100 0, DLAA): 150 to 230 pixels of 1.44 M change by more than 2 levels from one frame to the next (0.011 to 0.016 %), where 100 to 145 did (0.007 to 0.010 %), the largest change 9 to 11 levels as before. Flying in at 15 m/s, three new bright flecks a frame at most, round the village's lights, as before.
 

@@ -520,13 +520,18 @@ pub struct HomeLamp {
     pub at: DVec2,
     /// Its bulb's height over its storey's floor, metres.
     pub height: f64,
-    /// Its globe's radius, metres: the frosted glass round its bulb that glows.
+    /// Its globe's radius, metres: the frosted glass round its bulb that glows. With a
+    /// [`Self::shade`], the sphere that holds its whole shade ([`SHADE`], [`SCONCE_SHADE`]).
     pub radius: f64,
+    /// Whether a fabric drum stands round its bulb (D-080 step 2): its light then goes up and
+    /// down through the drum's openings, a sixth of it through the fabric.
+    pub shade: bool,
     /// A sconce's way out from its wall, a unit vector; zero for the others.
     pub facing: DVec2,
     /// Its room, an index into the interior's rooms; `None` for the hall.
     pub room: Option<usize>,
-    /// Its luminous intensity, candelas, the same every way (its lumens over 4π).
+    /// Its bulb's luminous intensity, candelas, the same every way (its lumens over 4π); what a
+    /// [`Self::shade`] does with it is the renderer's (`forge_render::lamps::Emission::SHADE`).
     pub candela: f64,
     /// Its colour temperature, kelvin.
     pub kelvin: f64,
@@ -540,13 +545,23 @@ const PENDANT_LOWEST: f64 = 2.25;
 pub const GLOBE: f64 = 0.09;
 /// A sconce's globe, metres in radius, its middle 10 cm out from its wall.
 pub const SCONCE_GLOBE: f64 = 0.06;
+/// A shaded pendant's sphere, metres in radius: a drum 41 cm across and 24 cm tall
+/// (`forge_geom::furniture::lamp`'s 0.85 and 0.5 of it).
+pub const SHADE: f64 = 0.24;
+/// A shaded sconce's sphere, metres in radius: a drum 17 cm across and 10 cm tall, 1.5 cm off
+/// its wall.
+pub const SCONCE_SHADE: f64 = 0.1;
 
 /// The lamps of the house `interior` in the structure `s` among its furniture `pieces` (as
 /// `walk::furnished` leaves them):
 /// - a pendant over each room's middle, as bright as the room is large (70 lm a square metre,
-///   from 450 to 1 600 lm, a third more and whiter in a kitchen or a bathroom);
+///   from 450 to 1 600 lm, a third more and whiter in a kitchen or a bathroom): under a fabric
+///   drum where the household sits, eats, sleeps or works (D-080 step 2;
+///   `research/home-lighting.md`, sections 2.2 and 8.4), an opal globe in the kitchens, the
+///   bathrooms and the other rooms;
 /// - a light on the hall's ceiling on each storey with rooms, clear of the flight;
-/// - a sconce over each bed's head and each sofa's back that stands against a wall.
+/// - a sconce under a small shade over each bed's head and each sofa's back that stands against
+///   a wall.
 pub fn lamps(s: &Structure, interior: &Interior, pieces: &[Placed]) -> Vec<HomeLamp> {
     let candela = |lumens: f64| lumens / (4.0 * std::f64::consts::PI);
     let clear = |k: usize| s.storeys.get(k).map_or(2.6, |st| st.clear());
@@ -564,12 +579,27 @@ pub fn lamps(s: &Structure, interior: &Interior, pieces: &[Placed]) -> Vec<HomeL
             _ => ((70.0 * area).clamp(450.0, 1600.0), 2700.0),
         };
         let c = clear(r.storey);
+        let shade = matches!(
+            r.kind,
+            RoomKind::Living
+                | RoomKind::Salon
+                | RoomKind::Dining
+                | RoomKind::Bedroom
+                | RoomKind::Study
+        );
+        // What it reaches up from its bulb: its globe, or half its sphere, its drum's top.
+        let (radius, top) = if shade {
+            (SHADE, SHADE * 0.5)
+        } else {
+            (GLOBE, GLOBE)
+        };
         out.push(HomeLamp {
             kind: LampKind::Pendant,
             storey: r.storey,
             at: geom::centroid(&r.outline),
-            height: (c - PENDANT_DROP).max(PENDANT_LOWEST).min(c - GLOBE - 0.03),
-            radius: GLOBE,
+            height: (c - PENDANT_DROP).max(PENDANT_LOWEST).min(c - top - 0.03),
+            radius,
+            shade,
             facing: DVec2::ZERO,
             room: Some(i),
             candela: candela(lumens),
@@ -604,6 +634,7 @@ pub fn lamps(s: &Structure, interior: &Interior, pieces: &[Placed]) -> Vec<HomeL
             at,
             height: clear(k) - GLOBE - 0.03,
             radius: GLOBE,
+            shade: false,
             facing: DVec2::ZERO,
             room: None,
             candela: candela(500.0),
@@ -634,7 +665,8 @@ pub fn lamps(s: &Structure, interior: &Interior, pieces: &[Placed]) -> Vec<HomeL
             storey: p.storey,
             at: back + p.facing * 0.1,
             height,
-            radius: SCONCE_GLOBE,
+            radius: SCONCE_SHADE,
+            shade: true,
             facing: p.facing,
             room: Some(i),
             candela: candela(lumens),
@@ -802,11 +834,33 @@ mod tests {
             rooms += inner.rooms.len();
             for l in lamps(s, &inner, &pieces) {
                 let clear = s.storeys[l.storey].clear();
+                // Its globe's top, or its drum's: half its sphere.
+                let top = if l.shade { l.radius * 0.5 } else { l.radius };
                 assert!(
-                    l.height + l.radius < clear - 0.02,
+                    l.height + top < clear - 0.02,
                     "a {:?} in the ceiling",
                     l.kind
                 );
+                // A sconce is shaded, the hall's light never, a pendant where its room is one
+                // to sit, eat, sleep or work in.
+                match (l.kind, l.room) {
+                    (LampKind::Sconce, _) => assert!(l.shade),
+                    (LampKind::Ceiling, _) => assert!(!l.shade),
+                    (LampKind::Pendant, Some(i)) => assert_eq!(
+                        l.shade,
+                        !matches!(
+                            inner.rooms[i].kind,
+                            RoomKind::Kitchen
+                                | RoomKind::Bathroom
+                                | RoomKind::Service
+                                | RoomKind::Store
+                                | RoomKind::Landing
+                        ),
+                        "{:?}",
+                        inner.rooms[i].kind
+                    ),
+                    (LampKind::Pendant, None) => panic!("a pendant in no room"),
+                }
                 assert!(
                     l.candela > 15.0 && l.candela < 200.0,
                     "a {:?} of {} cd",

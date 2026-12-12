@@ -911,12 +911,29 @@ pub fn home(name: &str, w: f32, d: f32) -> Option<TriMesh> {
 /// - `"pendant"`: a cord from the globe's top up to the ceiling `reach` metres over the middle,
 ///   and a canopy there;
 /// - `"ceiling"`: the same with a short stem, the globe hugging the ceiling;
-/// - `"sconce"`: an arm back `reach` metres to a plate on the wall (towards −z).
+/// - `"sconce"`: an arm back `reach` metres to a plate on the wall (towards −z);
+/// - `"pendant_shade"` and `"sconce_shade"`: the same under a fabric drum ([`SHUTTER`]'s row,
+///   which glows dimly), open above and below, its fabric seen from both sides. The lamp's
+///   sphere of `globe` metres then holds the whole drum (0.85 of it in radius, half of it up and
+///   down), and the bulb at its middle is a globe of 15 % of it, 2.5 cm at least.
 ///
 /// The globe is the lamp's own sphere: its shadow rays stop 2 cm short of it (`lamps_at` in
-/// `meshlet.slang`), so it casts no shadow of its own light. `None` for another kind.
+/// `meshlet.slang`), so neither it nor a shade casts a shadow of its own light. `None` for
+/// another kind.
 pub fn lamp(kind: &str, globe: f32, reach: f32) -> Option<TriMesh> {
     let mut m = TriMesh::default();
+    let (kind, shade) = match kind {
+        "pendant_shade" => ("pendant", true),
+        "sconce_shade" => ("sconce", true),
+        _ => (kind, false),
+    };
+    // The lamp's sphere, and the glass that glows: all of it, or a bulb within a shade.
+    let sphere = globe;
+    let globe = if shade {
+        (sphere * 0.15).max(0.025)
+    } else {
+        sphere
+    };
     // The globe: 12 meridians, 8 bands, fans at the poles.
     let (sides, bands) = (12, 8);
     let at = |i: u32, j: u32| {
@@ -934,6 +951,21 @@ pub fn lamp(kind: &str, globe: f32, reach: f32) -> Option<TriMesh> {
             } else {
                 quad(&mut m, [a, b, c, d], GLASS);
             }
+        }
+    }
+    if shade {
+        // The drum, twelve flats round the bulb, each a sheet facing out.
+        let (r, half, flats) = (sphere * 0.85, sphere * 0.5, 12);
+        let at = |i: u32, y: f32| {
+            let a = i as f32 / flats as f32 * std::f32::consts::TAU;
+            Vec3::new(a.cos() * r, y, a.sin() * r)
+        };
+        for i in 0..flats {
+            sheet(
+                &mut m,
+                [at(i + 1, -half), at(i, -half), at(i, half), at(i + 1, half)],
+                SHUTTER,
+            );
         }
     }
     match kind {
@@ -981,6 +1013,46 @@ pub fn lamp(kind: &str, globe: f32, reach: f32) -> Option<TriMesh> {
 mod tests {
     use super::*;
     use crate::modules::SECTIONS;
+
+    #[test]
+    fn a_shaded_lamp_keeps_its_drum_and_its_bulb_within_its_sphere() {
+        for (kind, sphere, reach) in [("pendant_shade", 0.24, 0.5), ("sconce_shade", 0.1, 0.1)] {
+            let m = lamp(kind, sphere, reach).expect(kind);
+            assert_eq!(m.sections.len(), m.triangle_count());
+            let (mut fabric, mut widest) = (0, 0.0_f32);
+            for (t, &s) in m.sections.iter().enumerate() {
+                for k in 0..3 {
+                    let p = Vec3::from(m.positions[m.indices[t * 3 + k] as usize]);
+                    match s {
+                        // The drum within the sphere, and facing out and in.
+                        SHUTTER => {
+                            assert!(p.length() < sphere, "{kind} {p}");
+                            fabric += 1;
+                            widest = widest.max(p.x.hypot(p.z));
+                        }
+                        // The bulb well inside the drum.
+                        GLASS => assert!(p.length() < sphere * 0.3, "{kind} {p}"),
+                        _ => {}
+                    }
+                }
+            }
+            // Twelve flats, two faces each, two triangles a face.
+            assert_eq!(fabric, 12 * 2 * 2 * 3, "{kind}");
+            assert!((widest - sphere * 0.85).abs() < 1e-4, "{kind} {widest}");
+            // No normal of the fabric is zero, and half of them face out.
+            let out = m
+                .sections
+                .iter()
+                .enumerate()
+                .filter(|&(t, &s)| {
+                    let i = m.indices[t * 3] as usize;
+                    let (p, n) = (Vec3::from(m.positions[i]), Vec3::from(m.normals[i]));
+                    s == SHUTTER && n.dot(Vec3::new(p.x, 0.0, p.z)) > 0.0
+                })
+                .count();
+            assert_eq!(out, 12 * 2, "{kind}");
+        }
+    }
 
     #[test]
     fn a_homes_lamps_glow_round_their_bulb_and_reach_their_ceiling_or_wall() {
