@@ -9080,12 +9080,23 @@ drawn as `window_closed` or the new `balcony_closed`), each window by its own dr
   dusk and dawn, none of them between 8:00 and 16:00.
 - **Not built:** the ground floors' windows have no shutters to close (`window_low`), and the
   rooms' clear panes no curtains: a sheer per window chosen by its household needs the glass
-  pass to take a covering per pane (#339's blinds are a range per material). That is what is
-  left of the coverings, and what would bring a lit ground-floor window from the bare room's
-  10 to 25 cd/m² to a sheer's 3 to 6.
+  pass to take a covering per pane (#339's roller blinds are drawn by each pane's own hash).
+  That is what is left of the coverings. A sheer hides the room and its lamp behind an even
+  glow; it does not dim the window much (§4.1: 3 to 8 cd/m² against a bare room's 4 to 11).
 
 Test `a_sleeping_house_closes_more_shutters_than_one_that_is_up` (residents). Pictures:
 `reports/2026-12-12-night-lamps/shutters-junction.png`.
+
+**For the owner, after step 2 (2026-12-12): the floor at EV100 +1?** With fewer lamps, shades
+and shutters, a lit window still reads near white from the street. That is the exposure, as the
+research said (§8.1): at EV100 0 anything over about 2 cd/m² is in the top of the curve, and a lit
+room's window is 5 to 25. On 2026-10-25 the owner kept the floor low because at +1 "the street
+round them is nearly black"; the street lamps then gave 1.9 lux. They give 7.6 now, and at +1 the
+street shows twice as bright as it did at 0 yesterday. The junction, the house front and the main
+street at 21:00 with the floor at 0, +1 and +2 (`--set r.exposure.night_floor=1`):
+`reports/2026-12-12-night-lamps/floor-0-1-2.png`. At +1 the street and the pools stay readable
+and the windows lose some of their glare; at +2 the village away from its lamps is nearly black.
+The floor stays at 0 (`LIT_NIGHT_FLOOR`) until the owner says.
 - **Cost:** none. A street lamp reaches as far as it did (`lamps::STREET_LEAST_LUX`: its light let go at 0.2 lux, four times the other lamps' 0.05), so its light is four times the old everywhere and the frame lights no more of the street: `shadow/lamp rays` reads 1.60 to 2.69 ms on four village views at 21:00 and midnight, where it read 1.60 to 2.68 (RTX 5060 Laptop, 1600 x 900, DLAA). Let go at 0.05 lux, twice as far, it read 2.77 to 3.35 ms (the junction 1.69 to 2.77).
 - **Stability:** a still camera in the main street at midnight (EV100 0, DLAA): 150 to 230 pixels of 1.44 M change by more than 2 levels from one frame to the next (0.011 to 0.016 %), where 100 to 145 did (0.007 to 0.010 %), the largest change 9 to 11 levels as before. Flying in at 15 m/s, three new bright flecks a frame at most, round the village's lights, as before.
 
