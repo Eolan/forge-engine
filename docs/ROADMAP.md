@@ -250,7 +250,9 @@ decision is waiting (none is 🟡).
 **Plants and the wood, as left on 2026-10-31:**
 - **Leaves at the twigs' tips** (D-091, #379): a prototype behind `--twig-leaves`. The look was
   accepted; before it is the default it needs its far steps made from the shoots, and its cost cut
-  (1.3 to 2.5 ms more in the village then).
+  (1.3 to 2.5 ms more in the village then). Its far steps are D-115 (✅ 2026-12-12): step 1 built
+  (the rays' crowns: smaller proxies, volumes without cores); then its impostor fitted and the
+  shells dropped, then the crossing from twice the size on larger frames, where the cost is.
 - **The wood's exposure** (D-093): done, a quarter of the way.
 - **The wood's light** (#381): D-114 (✅ 2026-12-11), each crown a volume of leaves for the rays,
   taken as a hit at random by a ray's chord through it (its patent search finished the same day,

@@ -56,8 +56,9 @@ pub enum Leaves {
     Shoots,
 }
 
-/// [`grow_plant`] with its leaves drawn as `leaves` asks; its proxies, shells and shadow proxy
-/// are its lumps' either way.
+/// [`grow_plant`] with its leaves drawn as `leaves` asks. Its shells and its shadow proxy are its
+/// lumps' either way; the proxy the probes' rays meet is smaller for a crown of shoots
+/// ([`shoot_proxy`], D-115).
 pub fn grow_plant_with(s: &Species, conditions: &Conditions, leaves: Leaves) -> GrownPlant {
     let shrub = s.habit == Habit::Shrub;
     let broad = s.foliage == Foliage::Broad;
@@ -71,7 +72,10 @@ pub fn grow_plant_with(s: &Species, conditions: &Conditions, leaves: Leaves) -> 
             Leaves::Lumps => grown_mesh(&graph, shrub, broad, lift, s.look.spray),
             Leaves::Shoots => shoot_mesh(&graph, s),
         },
-        proxy: grown_proxy(&graph, shrub, broad, lift),
+        proxy: match leaves {
+            Leaves::Lumps => grown_proxy(&graph, shrub, broad, lift),
+            Leaves::Shoots => shoot_proxy(&graph, shrub, broad, lift),
+        },
         shells: grown_shells(&graph, shrub, broad, lift),
         shadow: grown_shadow_proxy(&graph, shrub, broad, lift),
         wood: grown_wood(&graph, shrub),
@@ -116,6 +120,14 @@ pub fn grown_mesh(g: &TreeGraph, shrub: bool, broad: bool, lift: f32, spray: Lea
 /// the leaf atlas (a candidate each), and the probes' light is too soft to show a leaf.
 pub fn grown_proxy(g: &TreeGraph, shrub: bool, broad: bool, lift: f32) -> TriMesh {
     proxy_of(g, shrub, broad, lift, CROWN_PROXY)
+}
+
+/// A plant whose leaves are shoots ([`shoot_mesh`]) as the probes' rays see it (D-115 step 1):
+/// its wood, and each lump of its crown a closed shell of [`SHOOT_CROWN_PROXY`] of the lump's
+/// radius, as [`grown_proxy`]'s but smaller. A crown of shoots is open where a crown of lumps is
+/// closed, and the lumps' proxies left its leaves an eighth too dark.
+pub fn shoot_proxy(g: &TreeGraph, shrub: bool, broad: bool, lift: f32) -> TriMesh {
+    proxy_of(g, shrub, broad, lift, SHOOT_CROWN_PROXY)
 }
 
 /// [`grown_mesh`]'s plant as the shadow rays from far points see it (D-075 step 3): its wood, and
@@ -643,6 +655,15 @@ const CARD_STEEP: f32 = 0.8;
 /// plants in the probes at all, the street's shade was +2.45 EV.
 pub const CROWN_PROXY: f32 = 0.6;
 
+/// A crown proxy's lump for a plant whose leaves are shoots ([`shoot_proxy`]), as a share of the
+/// lump's radius (D-115 step 1, 2026-12-12). Against the path tracer under the village's wood
+/// (three views, linear light at one exposure), the leaves' light through the probes is 0.87 to
+/// 0.89 of the path's at [`CROWN_PROXY`]'s three fifths, 0.94 to 0.95 at 0.4, 0.98 to 0.99 at
+/// 0.35 and 1.03 to 1.06 at 0.3. The main street's shade under its trees, mid-afternoon: 0.05 EV
+/// under the path's at three fifths, level at 0.4, 0.04 EV over at 0.35, 0.08 at 0.3; at noon
+/// and mid-morning within 0.03 EV at each.
+pub const SHOOT_CROWN_PROXY: f32 = 0.35;
+
 /// Leaf cards round a crown's lump at `centre`, `radius` across (D-013), section 2, cut from
 /// `spray`'s quarter of the leaf atlas (`forge_render::textures::leaves`): 6 to 16 squares (a shrub's 4),
 /// their middles 0.4 to 0.7 radii out along directions spread over the sphere and turned by
@@ -1158,6 +1179,52 @@ mod tests {
                     s.id
                 );
             }
+        }
+    }
+
+    /// D-115 step 1: a plant whose leaves are shoots is met by the probes' rays as its lumps at
+    /// [`SHOOT_CROWN_PROXY`] of their radius, the lumps' plant as before at [`CROWN_PROXY`]: the
+    /// same lumps and the same wood, each crown shell's area the square of the shares' ratio.
+    #[test]
+    fn a_crown_of_shoots_has_a_smaller_proxy_of_the_same_lumps() {
+        let species = forge_flora::species::mediterranean();
+        for (sp, s) in species.iter().enumerate() {
+            let conditions = forge_flora::grow::individual(s, sp as u16, 5);
+            let lumps = grow_plant_with(s, &conditions, Leaves::Lumps);
+            let shoots = grow_plant_with(s, &conditions, Leaves::Shoots);
+            // The area of a mesh's triangles in `section`.
+            let area = |mesh: &TriMesh, section: u8| -> f32 {
+                (0..mesh.sections.len())
+                    .filter(|&t| mesh.sections[t] == section)
+                    .map(|t| {
+                        let p = [0, 1, 2]
+                            .map(|c| Vec3::from(mesh.positions[mesh.indices[t * 3 + c] as usize]));
+                        0.5 * (p[1] - p[0]).cross(p[2] - p[0]).length()
+                    })
+                    .sum()
+            };
+            assert_eq!(
+                lumps.proxy.triangle_count(),
+                shoots.proxy.triangle_count(),
+                "{}",
+                s.id
+            );
+            assert_eq!(
+                area(&lumps.proxy, 0),
+                area(&shoots.proxy, 0),
+                "{}: the wood",
+                s.id
+            );
+            let ratio = area(&shoots.proxy, 3) / area(&lumps.proxy, 3);
+            let want = (SHOOT_CROWN_PROXY / CROWN_PROXY).powi(2);
+            assert!(
+                (ratio / want - 1.0).abs() < 1e-3,
+                "{}: {ratio} for {want}",
+                s.id
+            );
+            // The stand-ins the far shadows and the shells keep are the lumps' either way.
+            assert_eq!(lumps.shadow.positions, shoots.shadow.positions, "{}", s.id);
+            assert_eq!(lumps.shells.positions, shoots.shells.positions, "{}", s.id);
         }
     }
 

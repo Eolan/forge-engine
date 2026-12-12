@@ -14694,3 +14694,39 @@ no picture's step and is two numbers and a size).
 
 **The owner (2026-12-12):** "B, as recommended". So B's three steps in their order, each measured
 before the next, the rays' crowns first.
+
+**Step 1 built (2026-12-12): the rays' crowns for shoots.** Behind `--twig-leaves`; the lumps'
+numbers and pictures are as they were.
+- **The far shadows:** a crown of shoots' volume of leaves has no core and 0.55 of the turbid
+  medium's extinction (city-plan's `SHOOT_CROWN_DENSITY` and `SHOOT_CROWN_CORE`). Against the
+  shoots' own shadows everywhere:
+
+  | | The wood from above | From the air |
+  |---|---|---|
+  | Before (density 1, a core of 0.6) | 0.108 of ꟻLIP, 5.1 levels, −0.17 EV | 0.056, 2.4, −0.06 EV |
+  | Now | 0.070, 2.9, 0.00 EV | 0.025, 1.1, 0.00 EV |
+  | `shadow/trace` (the shoots' own 4.91 and 2.41 ms) | 3.59 → 4.18 ms | 1.87 → 2.04 |
+
+- **The probes:** `forge_geom::flora::shoot_proxy`, each lump at 0.35 of its radius
+  (`SHOOT_CROWN_PROXY`; three fifths for the lumps). Against the path tracer, in linear light at
+  one exposure (the wood's three views; the main street's ground under its trees, the half of it
+  the path shades and its blocks' median; each hour by the sun's height):
+
+  | Each lump at | 0.6 (before) | 0.4 | 0.35 (now) | 0.3 |
+  |---|---|---|---|---|
+  | The leaves' light over the path's, sun at 48° | 0.87, 0.89, 0.87 | 0.94, 0.95, 0.94 | 0.98, 0.98, 0.99 | 1.04, 1.03, 1.06 |
+  | Their blocks under half of it | 5, 14, 13 % | 0.2, 0.9, 0.6 % | none | none |
+  | The street's shade, sun at 48° | −0.05 EV | 0.00 | +0.04 | +0.08 |
+  | The street's shade, sun at 70° and at 53° | +0.01, +0.01 | +0.02, +0.02 | +0.02, +0.02 | +0.03, +0.03 |
+  | Sun at 23°: the street's shade, its ground's median, the leaves (one view) | −0.19 EV, 0.84, 0.90 | not run | +0.05 EV, 0.97, 1.00 | not run |
+
+  0.35 puts the leaves inside 0.95 to 1.05 at both hours measured and leaves the street's shade
+  within 0.05 EV; at 0.4 the shade is level and the leaves 6 % short. `gi/probe rays` costs the same at each.
+- **The walk-in:** 1 pop of 5 levels or more (3 before, the lumps 0), inside the night's check
+  (2 at most). The one left, at frame 789 by a small tree, is there with the shoots' own shadows
+  everywhere too: not a far step's.
+- **Checks:** the gate (1,243 tests and city-plan's 43; clippy without `--all-features` on the
+  laptop), a test of the two plants' proxies (the same lumps and wood, smaller), and the map check
+  on the lumps' village: nine views at 0 px of the accepted set, the others within #437's noise
+  (81 px at most).
+- **Next:** step 2, the impostor fitted to the shoots and the shells dropped for them.

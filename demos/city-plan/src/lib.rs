@@ -2425,7 +2425,9 @@ impl PlanScenario {
 
     /// The plants' leaves as shoots at their twig tips, hung from their drawn twigs
     /// (`forge_geom::flora::shoot_mesh`), not cards round their crowns' lumps: the prototype the
-    /// owner asked for (2026-10-31), to compare.
+    /// owner asked for (2026-10-31), to compare. Their crowns are their own for the rays too
+    /// (D-115 step 1): smaller proxies for the probes (`forge_geom::flora::shoot_proxy`), and
+    /// volumes of leaves without cores at [`SHOOT_CROWN_DENSITY`] for the far shadows.
     pub fn twig_leaves(mut self) -> Self {
         self.leaves = forge_geom::flora::Leaves::Shoots;
         self
@@ -7221,7 +7223,14 @@ impl PlanScenario {
                         // Its crown as a volume of leaves for the far shadow rays (D-114): its lumps
                         // as spheres, of the extinction its species' leaf area gives them.
                         let spheres = forge_geom::flora::crown_spheres(&plant.lumps, CROWN_SPHERES);
-                        let extinction = CROWN_DENSITY
+                        // A crown of shoots has its own density and no core (D-115 step 1).
+                        let (density, core) = match self.leaves {
+                            forge_geom::flora::Leaves::Lumps => (CROWN_DENSITY, CROWN_CORE),
+                            forge_geom::flora::Leaves::Shoots => {
+                                (SHOOT_CROWN_DENSITY, SHOOT_CROWN_CORE)
+                            }
+                        };
+                        let extinction = density
                             * forge_geom::flora::crown_extinction(
                                 &spheres,
                                 s.look.leaf_area,
@@ -7235,7 +7244,7 @@ impl PlanScenario {
                                     centre: centre.to_array(),
                                     radius,
                                     extinction,
-                                    core: radius * CROWN_CORE,
+                                    core: radius * core,
                                 })
                                 .collect(),
                             wood,
@@ -7381,6 +7390,19 @@ const CROWN_DENSITY: f32 = 1.0;
 /// the cards' shadows on the canopy and on the lawn (none: the lawn's a fifth further; 0.75: the
 /// canopy's half as far again, the opaque proxies' fault).
 const CROWN_CORE: f32 = 0.6;
+
+/// [`CROWN_DENSITY`] for a plant whose leaves are shoots (`--twig-leaves`, D-115 step 1): 0.55
+/// of the turbid medium's extinction. A crown of shoots clumps its leaves at its twigs' tips and
+/// lets more light between them than leaves spread evenly would. Measured against the shoots'
+/// own shadows (`--far-shadows 0`), with [`SHOOT_CROWN_CORE`], as the image's mean luminance on
+/// the wood from above and from the air: 0.17 and 0.06 EV too dark with the lumps' numbers, 0.09
+/// and 0.03 without the core, 0.04 and 0.01 at 0.7 of the density, 0.02 and 0.00 too light at
+/// a half.
+const SHOOT_CROWN_DENSITY: f32 = 0.55;
+
+/// [`CROWN_CORE`] for a plant whose leaves are shoots: none. A crown of shoots is open to the
+/// sun at its middle too, where a crown of lumps is a hundred lumps of cards one over another.
+const SHOOT_CROWN_CORE: f32 = 0.0;
 
 /// The most spheres a crown's volume gathers its lumps into
 /// ([`forge_geom::flora::crown_spheres`]): from 2 to 8 the far shadows' pass costs the same, and

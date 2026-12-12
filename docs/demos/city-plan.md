@@ -2850,8 +2850,12 @@ Every shoot is drawn out to where its tree stands 49 to 59 px across (340 m for 
 oak, a shoot's card under a pixel there), and past it neither far step looks like the shoots: the
 lumps' shells are too full, the shoots' own impostors too thin, the far shadows 0.17 EV too
 dark, the leaves under the probes at 0.87 to 0.89 of the path tracer's light
-(`reports/2026-12-12-twig-leaf-steps/`). What the far steps should be is D-115, proposed, for the
-owner. Cut that day without a pixel moved: the rays' opacity micromaps, one for every cluster
+(`reports/2026-12-12-twig-leaf-steps/`). What the far steps should be is D-115, accepted the same
+day: no shells for these crowns and their own impostor from sooner, fitted to them. Its first
+step is built: the probes' rays meet a crown of shoots as its lumps at 0.35 of their radius (the
+leaves at 0.98 to 0.99 of the path tracer's light), and the far shadow rays as its volume of
+leaves without cores at 0.55 of its density (level with the shoots' own shadows, the walk-in 1
+pop where it had 3). Cut that day without a pixel moved: the rays' opacity micromaps, one for every cluster
 that draws a card (D-075), `shadow/trace` 13 to 16 % cheaper and a start 5 to 6 s where it took
 13 to 19.
 

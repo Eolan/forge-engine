@@ -3165,6 +3165,10 @@ Measured on b6b2a400, before the micromaps' fix above.
   Aleppo pine 44,227, the shrubs 300 to 14,000.
 - **With the micromaps' fix** (above): `shadow/trace` 3.47 at the wood's edge and 2.90 on the main
   street, a start 5 to 6 s where it took 13 to 19.
+- **With D-115's step 1** (2026-12-12: a crown of shoots' volume without cores at 0.55 of its
+  density, smaller proxies for the probes): `shadow/trace` 3.59 → 4.18 ms on the wood from above
+  and 1.87 → 2.04 from the air, a far ray going further before a leaf takes it (the shoots' own
+  shadows everywhere 4.91 and 2.41); `gi/probe rays` as before.
 - **The options for its far steps and their costs:** D-115.
 
 ## Small meshes' pages shared (#387, 2026-11-01)
