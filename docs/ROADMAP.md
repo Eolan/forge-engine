@@ -254,13 +254,13 @@ decision is waiting (none is 🟡).
   built (the rays' crowns: smaller proxies, volumes without cores; no shells, the shoots straight
   into their impostor, its cover and its sun fitted); the crossing from twice the size was
   measured and not built (the impostors show at 100 px; larger frames change nothing), so where
-  it stands is the owner's to choose in flight. Before the default: the shoots' own shimmer
-  (#440: diagnosed, D-116 ✅, the upscaler following the jitter's cycle on the sky through an open
-  crown; four jitter positions at the shown size halve it on a still camera and are the default
-  since 2026-12-12, and the shoots' cut-outs grow fuller far off, a third less again and in a
-  turn too; what is left, four times the lumps' still and 1.5 times in a turn, waits for the
-  owner's eye), and their cost on the ground (the main street 46.7 ms for the lumps' 32.4 on the
-  laptop).
+  it stands is the owner's to choose in flight. The shoots' own shimmer is closed (#440, D-116
+  ✅: the upscaler following the jitter's cycle on the sky through an open crown; four jitter
+  positions at the shown size halve it on a still camera and are the default since 2026-12-12,
+  and the shoots' cut-outs grow fuller far off, a third less again and in a turn too; four times
+  the lumps' still and 1.5 times in a turn are left, and the owner closed it there). Before the
+  default: their cost on the ground (the main street 46.7 ms for the lumps' 32.4 on the laptop),
+  a timing on the RTX 5070 Ti and the owner's walk.
 - **The wood's exposure** (D-093): done, a quarter of the way.
 - **The wood's light** (#381): D-114 (✅ 2026-12-11), each crown a volume of leaves for the rays,
   taken as a hit at random by a ray's chord through it (its patent search finished the same day,

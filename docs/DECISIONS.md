@@ -14825,7 +14825,7 @@ the lumps' village draws as it did.
   upscaler's picture following the jitter's cycle on the sky seen through an open crown; four
   jitter positions for eight halve it, and are the default since the owner's yes that day
   (`r.aa.jitter`); the shoots' cut-outs fuller far off take a third more, in a turn too
-  (`r.cutouts.fuller`).
+  (`r.cutouts.fuller`). The owner closed #440 on that.
 - **What the shoots cost after steps 1 and 2** (the frame, the lumps' beside it): from the air
   39.2 ms for 30.5, on the main street 46.7 for 32.4 (the geometry 15.0 for 5.9, the probes' rays
   and the shadows about 5 more).
@@ -14942,6 +14942,7 @@ the jitter (the soft shadows', the occlusion's, the probes' turns) keeps its eig
    (the last section).
 3. **Whether what is left stands in the way of `--twig-leaves` as the default.** It is slight
    per pixel (under 8 levels on 99.85 % of a crown) and the lumps' own outlines do it too.
+   Answered for the shimmer: #440 is closed (the last section).
 
 **Patents.** A rotated grid of four sample positions is the 1990s graphics cards' anti-aliasing
 pattern; no patent in force is known for it and none was searched. The fuller cut-outs (the last
@@ -15054,4 +15055,8 @@ bake). The lumps' leaves are as they were.
 - **The look is kept** (the owner, 2026-12-12, asked whether the denser crowns past ten metres
   are the look wanted for the shoots: "Keep it"). `r.cutouts.fuller` still compares, and
   `FULLER_MOST` and `FULLER_FROM` would move it.
-- **Still the owner's:** 3 above.
+- **#440 closed** (the owner, 2026-12-12, asked whether the shoots' shimmer is tamed enough to
+  close it: "Close it"). It stands at 0.60 % of the main street's pixels on a still camera for
+  1.96 % when the issue was filed, and 1.8 to 1.9 % in a turn for 2.7 to 2.9 (the lumps 0.14 and
+  1.2 to 1.3). What stands before `--twig-leaves` as the default is D-115's list without it: the
+  cost on the ground, a timing on the RTX 5070 Ti, the owner's walk.
