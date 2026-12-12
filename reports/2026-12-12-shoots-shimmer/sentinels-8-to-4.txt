@@ -1,0 +1,45 @@
+tools/compare.sh captures/jitter8-747a6edf captures/jitter4-default, 2026-12-12T17:42:29Z
+== captures/jitter8-747a6edf against captures/jitter4-default
+fb-ast-hdr600-pq: 975458 px differ (max 265 codes), HDR-FLIP mean 0.027034, max 0.919514: expected
+fb-ast-hdr600: 91189 px differ (max 123), FLIP mean 0.008610, max 0.477186: expected
+fb-ast-notaa600: 0 px
+fb-ast240-noocc: 0 px
+fb-ast240: 0 px
+fb-city60-fsr: 282449 px differ (max 79), FLIP mean 0.016769, max 0.348072: expected
+fb-city60-noocc: 180627 px differ (max 54), FLIP mean 0.014001, max 0.318470: expected
+fb-city60: 180627 px differ (max 54), FLIP mean 0.014001, max 0.318470: expected
+fb-gallery60: 30766 px differ (max 42), FLIP mean 0.004575, max 0.210256: expected
+fb-lab-materials60: 11997 px differ (max 51), FLIP mean 0.006889, max 0.212712: expected
+fb-noocc120: 0 px
+fb-orbit120: 0 px
+fb-shot-island: 57455 px differ (max 32), FLIP mean 0.008409, max 0.138268: expected
+fb-static60: 0 px
+mesh-ast-hdr600-pq: 975117 px differ (max 265 codes), HDR-FLIP mean 0.027034, max 0.919523: expected
+mesh-ast-hdr600: 91094 px differ (max 123), FLIP mean 0.008608, max 0.477416: expected
+mesh-ast-notaa600: 0 px
+mesh-ast240-noocc: 0 px
+mesh-ast240: 0 px
+mesh-city60-fsr: 282449 px differ (max 79), FLIP mean 0.016769, max 0.348072: expected
+mesh-city60-noocc: 180627 px differ (max 54), FLIP mean 0.014001, max 0.318470: expected
+mesh-city60: 180627 px differ (max 54), FLIP mean 0.014001, max 0.318470: expected
+mesh-gallery60: 30766 px differ (max 42), FLIP mean 0.004575, max 0.210256: expected
+mesh-lab-materials60: 11997 px differ (max 51), FLIP mean 0.006889, max 0.212712: expected
+mesh-noocc120: 0 px
+mesh-orbit120: 0 px
+mesh-shot-island: 57455 px differ (max 32), FLIP mean 0.008409, max 0.138268: expected
+mesh-static60: 0 px
+== within captures/jitter4-default: the A/B harness and mesh against fallback
+mesh orbit, occlusion off: 0 px
+mesh ballad, occlusion off: 0 px
+mesh city, occlusion off: 0 px
+fb orbit, occlusion off: 0 px
+fb ballad, occlusion off: 0 px
+fb city, occlusion off: 0 px
+mesh against fallback, static60: 0 px
+mesh against fallback, orbit120: 0 px
+mesh against fallback, ast240: 0 px
+mesh against fallback, ast-notaa600: 0 px
+mesh against fallback, city60: 0 px
+mesh against fallback, gallery60: 0 px
+mesh against fallback, shot-island: 0 px
+every other line is 0 px, 16 expected (FORGE_EXPECT): the pass

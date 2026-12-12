@@ -40,15 +40,16 @@ pub fn aa(default: usize) -> Spec<usize> {
 pub const AA_JITTER: &[&str] = &["8", "4"];
 
 /// How many positions the anti-aliasing's jitter visits where the frame is drawn at its shown
-/// size (#440, D-116).
+/// size (#440, D-116): four since the owner's choice of 2026-12-12, as
+/// [`crate::taa::NativeJitter`]'s default.
 pub fn aa_jitter() -> Spec<usize> {
     Spec::choice(
         "r.aa.jitter",
         AA_JITTER,
-        0,
-        "The jitter's positions at the window's size (DLAA, FSR's anti-aliasing): 8 (Halton's), \
-         or 4 (a rotated grid's): a still image's leaf edges shimmer half as much, the same in \
-         motion. An upscaler keeps its own longer cycle.",
+        1,
+        "The jitter's positions at the window's size (DLAA, FSR's anti-aliasing): 4 (a rotated \
+         grid's, D-116), or 8 (Halton's, the cycle before it): a still image's leaf edges \
+         shimmer twice as much, the same in motion. An upscaler keeps its own longer cycle.",
     )
 }
 

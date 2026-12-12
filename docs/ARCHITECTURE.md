@@ -323,7 +323,10 @@ pass fades colours and tints them blue as the rods take over (the Purkinje shift
 **The resolve is DLSS or FSR** (issue #8, D-024, D-070). The scene is drawn jittered into a
 pre-exposed HDR target either way, and the motion vectors (UV offsets from depth and the two
 cameras) are their own pass (`Taa`, which keeps only the jitter, the reprojection and that
-pass). DLSS (the `dlss` feature, on by default, on an RTX GPU, the Vulkan API through
+pass). At the size it is shown the jitter visits four positions, a rotated grid's (D-116: a
+still image repeats with the jitter's cycle under either, and its leaf edges shimmer half as
+much over four positions as over Halton's eight); an upscaler's cycle is eight of Halton's per
+shown pixel a drawn one covers. DLSS (the `dlss` feature, on by default, on an RTX GPU, the Vulkan API through
 Streamline's interposer) draws the scene at its input size and upscales into an HDR image at the
 output size. DLAA is the default of every run where it runs, scripted runs and their captures
 included (D-070): its images repeat to the bit since #277 and #281, and a new driver or DLSS DLL

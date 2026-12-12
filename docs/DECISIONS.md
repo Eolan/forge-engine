@@ -14823,20 +14823,21 @@ the lumps' village draws as it did.
   not the far steps': the impostors flicker less than the shoots they replace, and their sun
   through the crowns adds none. #440. Diagnosed the same day (D-116): no shading term, but the
   upscaler's picture following the jitter's cycle on the sky seen through an open crown; four
-  jitter positions for eight halve it (`r.aa.jitter 4`, the default unchanged, the owner's to
-  judge).
+  jitter positions for eight halve it, and are the default since the owner's yes that day
+  (`r.aa.jitter`).
 - **What the shoots cost after steps 1 and 2** (the frame, the lumps' beside it): from the air
   39.2 ms for 30.5, on the main street 46.7 for 32.4 (the geometry 15.0 for 5.9, the probes' rays
   and the shadows about 5 more).
 
-## D-116 — The jitter at the shown size: four positions for a still image's leaf edges, not eight 🟡 (proposed 2026-12-12, #440; D-070, D-091, D-115)
+## D-116 — The jitter at the shown size: four positions for a still image's leaf edges, not eight ✅ (proposed 2026-12-12, #440; the owner the same day: "Yes, default 4"; D-070, D-091, D-115)
 
 **The question** (#440). The leaves as shoots (`--twig-leaves`, D-091) shimmer on a still camera
 seven times more than the lumps: what flickers, and what tames it without touching the near
 look? Measured on 2026-12-12 on the RTX 5060 Laptop (2000 × 1125, DLAA, `--village 600
 --time-of-day 0.75 --view=-79.8,1.7,-272.0,-98.3,0`, the main street, `--fixed-step`), as the
-share of pixels that change by more than 2 levels of 255 between two frames. Scripts, trial
-patches and pictures: `reports/2026-12-12-shoots-shimmer/`.
+share of pixels that change by more than 2 levels of 255 between two frames; "as shipped" is at
+Halton's eight positions, the jitter until this decision. Scripts, trial patches and pictures:
+`reports/2026-12-12-shoots-shimmer/`.
 
 **What flickers: the upscaler's picture follows the jitter's cycle, on the sky seen through an
 open crown.**
@@ -14900,10 +14901,11 @@ flag, a variable or a trial build that is not in the tree):
 
 **Proposed: four positions at the shown size**, a rotated grid's (each row and column of a
 4 × 4 grid once, opposite points in turn), where the frame is drawn at the size it is shown
-(DLAA, FSR's anti-aliasing). Built as `r.aa.jitter` (8, the default: Halton's, nothing changes,
-0 px; or 4). An upscaler keeps its own cycle, eight positions per shown pixel a drawn one
-covers (0 px under DLSS quality with the variable at 4). The noise that repeats with the jitter
-(the soft shadows', the occlusion's, the probes' turns) keeps its eight frames.
+(DLAA, FSR's anti-aliasing). Built first as `r.aa.jitter` with Halton's 8 as its default
+(nothing changed, 0 px), then made the default on the owner's word (below); `r.aa.jitter 8`
+gives the cycle before it. An upscaler keeps its own cycle, eight positions per shown pixel a
+drawn one covers (0 px under DLSS quality with the variable at 4). The noise that repeats with
+the jitter (the soft shadows', the occlusion's, the probes' turns) keeps its eight frames.
 
 | Over the cycle: the whole image, the near crown | 8 positions | 4 positions |
 |---|---|---|
@@ -14931,10 +14933,9 @@ covers (0 px under DLSS quality with the variable at 4). The noise that repeats 
 
 **For the owner.**
 
-1. **`r.aa.jitter 4` as the default?** To look at on the main street, still and walking, with
-   `--twig-leaves` and without: `city-plan --village 600 --twig-leaves --set r.aa.jitter=4`, or
-   the variable in the console to switch live. Recommended if the edges pass the eye; then the
-   accepted captures are taken again.
+1. **`r.aa.jitter 4` as the default?** Answered: yes (below). To compare on the main street,
+   still and walking, with `--twig-leaves` and without: `city-plan --village 600 --twig-leaves
+   --set r.aa.jitter=8` for the cycle before it, or the variable in the console to switch live.
 2. **Fuller cut-outs with distance for the shoots,** on top or instead: a third less flicker
    for a tenth of the mid crowns' detail. Recommended only if 1 is not enough.
 3. **Whether what is left stands in the way of `--twig-leaves` as the default.** It is slight
@@ -14942,3 +14943,36 @@ covers (0 px under DLSS quality with the variable at 4). The noise that repeats 
 
 **Patents.** A rotated grid of four sample positions is the 1990s graphics cards' anti-aliasing
 pattern; no patent in force is known for it and none was searched. Nothing else here is built.
+
+**Accepted and built (2026-12-12): the owner, "Yes, default 4".** The rotated grid's four
+positions are the jitter of every demo that jitters at the size it shows (`NativeJitter`'s
+default: the city and its family, the village, the island, the lab, the ballad, the planet);
+`r.aa.jitter 8` gives Halton's cycle back in the city's family. Checked on the laptop, which has
+no accepted set of its own:
+
+- **The sentinels of every demo, before and after** (`tools/captures.sh`, both paths,
+  `sentinels-8-to-4.txt`; ꟻLIP mean and largest): the city 0.0140 and 0.318 (180,627 px), the
+  city under FSR 0.0168 and 0.348, the gallery 0.0046 and 0.210, the island's shot 0.0084 and
+  0.138, the lab's materials 0.0069 and 0.213, the ballad's HDR frame 600 0.0086 and 0.477 (its
+  PQ codes HDR-ꟻLIP 0.027). Unchanged, 0 px: the meshlets' three (no jitter) and the ballad's
+  frames without anti-aliasing. The planet's sentinel does not run there (its maps are not
+  fetched).
+- **What must hold, within the new set:** the A/B harness (occlusion off against on: orbit,
+  ballad, city) 0 px on both paths, and the mesh path against the fallback 0 px on its seven
+  images.
+- **Hard edges and thin geometry.** The city's still image over the cycle changes on 0.034 % of
+  its pixels at eight positions and 0.004 % at four (FSR 0.070 and 0.043 %), the gallery's on
+  0.010 and 0.007 %. Six times enlarged, a tower's edge against the sky, a lamp post, a balcony's
+  railing near and a row of them far read alike (`city-tower-8-4.png`, `railing-8-4.png`); a far
+  tower's near-vertical edge, its windows 3 px wide, is a little rougher at four
+  (`city-far-8-4.png`).
+- **The village's map check:** every view changed, as meant (ꟻLIP mean 0.0038 in the hall to
+  0.0187 on the main street), its sheet read and the set accepted on the laptop (the set before
+  kept beside it as `accepted-before-jitter4`).
+- **Validation,** with the synchronization checks: the village with the lumps, with the shoots,
+  under FSR and with `r.aa.jitter 8`, no message.
+- **Left for the main machine:** its accepted set and its map set were captured at eight
+  positions, so every image drawn with DLAA or FSR differs there until they are taken again on
+  this commit (`tools/verify.sh` with `--expect`, `tools/map-check.sh --accept`); the night's
+  check fails on them before that. No pass changes, so no timing was taken.
+- **Still the owner's:** 2 and 3 above.

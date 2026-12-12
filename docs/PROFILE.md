@@ -3179,6 +3179,12 @@ Measured on b6b2a400, before the micromaps' fix above.
   at 9 px (the default), 32.1 and 8.9 at 11, 29.8 and 6.7 at 13, 25.9 and 3.5 at 18, the lumps'
   village 30.5 and 9.6; on the main street 46.7 and 15.0, 43.1 and 11.7, 41.6 and 10.0, 38.9 and
   7.4, the lumps 32.4 and 5.9. Frames of 128 texels: 243 MiB more for the same picture.
+- **A still camera's shimmer and the jitter** (D-116, #440; no cost in time). The share of the
+  main street's pixels changing by more than 2 levels, the mean over a jitter cycle's pairs: the
+  shoots 1.96 % at Halton's eight positions and 0.89 % at the rotated grid's four (the default
+  since 2026-12-12), the lumps 0.29 and 0.14 %; turning 2 px a frame the same at both (the
+  shoots 2.7 to 2.9 %, the lumps 1.2 to 1.3 %). The still-camera figures quoted in this file
+  before that day were taken at eight positions, frames ten apart.
 - **The options for its far steps and their costs:** D-115.
 
 ## Small meshes' pages shared (#387, 2026-11-01)

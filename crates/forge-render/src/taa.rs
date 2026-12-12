@@ -29,8 +29,10 @@ use crate::cells::CellPos;
 pub const HDR_FORMAT: vk::Format = vk::Format::R16G16B16A16_SFLOAT;
 /// Format of the motion vectors (UV offsets to the previous frame).
 pub const MOTION_FORMAT: vk::Format = vk::Format::R16G16_SFLOAT;
-/// Jitter phases before the sequence repeats, at native resolution. An upscaler wants
+/// Frames before the jitter's cycle starts again at native resolution, and the noise that
+/// repeats with it (the soft shadows', the occlusion's). An upscaler wants
 /// `JITTER_PHASES × (output / render)²` so every output pixel is covered ([`jitter_phases`]).
+/// The positions the jitter visits in those frames at the shown size: [`NativeJitter`].
 pub const JITTER_PHASES: u32 = 8;
 
 /// Jitter phases for drawing at `render` and presenting at `output` (NVIDIA's rule for DLSS:
@@ -76,11 +78,12 @@ pub const ROTATED_GRID: [Vec2; 4] = [
 /// every shown pixel a drawn one covers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum NativeJitter {
-    /// Halton's first [`JITTER_PHASES`] points (bases 2 and 3).
-    #[default]
+    /// Halton's first [`JITTER_PHASES`] points (bases 2 and 3): the cycle before D-116.
     Halton,
     /// [`ROTATED_GRID`]'s four, twice a round of the noise that repeats with the jitter (the
-    /// soft shadows', the occlusion's), which keeps its [`JITTER_PHASES`] frames.
+    /// soft shadows', the occlusion's), which keeps its [`JITTER_PHASES`] frames. The default
+    /// (the owner, 2026-12-12).
+    #[default]
     RotatedGrid,
 }
 
@@ -369,6 +372,7 @@ mod tests {
         // A whole number of rounds in the noise's cycle, which repeats with `jitter_phases`.
         assert_eq!(JITTER_PHASES as usize % ROTATED_GRID.len(), 0);
         let grid = NativeJitter::RotatedGrid;
+        assert_eq!(NativeJitter::default(), grid);
         for i in 0..16 {
             assert_eq!(
                 jitter_of(grid, i, JITTER_PHASES),
