@@ -6004,23 +6004,39 @@ impl MeshletRenderer {
         };
         // The shading passes share their push constants.
         let shading_pipeline = |entry: &str, name: &str| -> Result<Pipeline> {
-            let module = device.create_shader_module(
-                &shaders.compile(shading, entry, ShaderStage::Compute)?,
-                name,
-            )?;
+            let start = std::time::Instant::now();
+            let code = shaders.compile(shading, entry, ShaderStage::Compute)?;
+            let compiled = start.elapsed();
+            let module = device.create_shader_module(&code, name)?;
             let pipeline = device.create_compute_pipeline(&ComputePipelineDesc {
                 shader: (module, entry),
                 push_constant_bytes: std::mem::size_of::<ResolvePush>() as u32,
                 name,
             });
             device.destroy_shader_module(module);
+            // Where a start's time goes after a shader's change (#348): the compiler's part
+            // (nothing from its cache) and the driver's (nothing from its own), said when
+            // either takes half a second.
+            let driver = start.elapsed().saturating_sub(compiled);
+            if driver.as_millis() >= 500 || compiled.as_millis() >= 500 {
+                tracing::info!(
+                    name,
+                    compile_ms = compiled.as_millis() as u64,
+                    driver_ms = driver.as_millis() as u64,
+                    "a shading pipeline made"
+                );
+            }
             pipeline
         };
         // With ray queries, the variants that trace the sun's shadows when a scene has a TLAS.
         let rt = device.features().ray_query;
         let entry = |plain: &'static str, traced: &'static str| if rt { traced } else { plain };
         // The four made side by side: after an edit of meshlet.slang the driver takes seconds
-        // over each, and one after another they took 26 s of the start (#348).
+        // over each, and one after another they took 26 s of the start (#348). All four, whatever
+        // the scene's rows: made only for the classes a scene's table has (2026-12-12), the
+        // standard class's with the renderer and the others once the scene is known, a cold start
+        // of the village took 88 s where the four together take 68: two waits in a row, and its
+        // table holds stock ice and jelly rows no instance draws.
         let made = std::thread::scope(|scope| {
             let shading_pipeline = &shading_pipeline;
             [

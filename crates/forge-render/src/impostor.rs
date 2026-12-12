@@ -435,31 +435,9 @@ struct BakeTools {
     bc5: Pipeline,
 }
 
-/// The bakes of a scene's impostors (D-075 step 4), one after another, one of their frames
-/// each app frame: [`ImpostorBaker::record`] declares the current bake's part of the frame and
-/// [`ImpostorBaker::poll`] hands each bake back once its atlases are read back.
-pub struct ImpostorBaker {
-    tools: BakeTools,
-    /// The sources still to bake, the next last, each with its derived cache's key.
-    queue: Vec<(String, BakeSource, Key)>,
-    current: Option<(String, ImpostorBake)>,
-    cache: DerivedCache,
-    /// How many kinds were found in the cache, how many baked.
-    found: usize,
-    baked: usize,
-    /// How many kinds it was given, and what the loading screen says meanwhile
-    /// (`forge_core::activity`): the kinds handed back of those, from the first poll to the last.
-    total: usize,
-    task: Option<forge_core::activity::Task>,
-}
-
-impl ImpostorBaker {
-    /// Prepares the bakes of `sources`, named, in order.
-    pub fn new(
-        device: &Arc<Device>,
-        shaders: &ShaderCompiler,
-        mut sources: Vec<(String, BakeSource)>,
-    ) -> Result<Self> {
+impl BakeTools {
+    /// The renderer, the images and the pipelines of a bake.
+    fn new(device: &Arc<Device>, shaders: &ShaderCompiler) -> Result<Self> {
         let extent = vk::Extent2D {
             width: RENDER_TEXELS,
             height: RENDER_TEXELS,
@@ -483,6 +461,65 @@ impl ImpostorBaker {
         let work = |index: usize, name: &'static str| {
             bake_image(device, name, ATLAS_TEXELS, ATLAS_MIPS, WORK_FORMATS[index])
         };
+        Ok(Self {
+            renderer: MeshletRenderer::for_bake(device, shaders, extent)?,
+            render: bake_image(device, "impostor render", RENDER_TEXELS, 1, WORK_FORMATS[0])?,
+            work: [
+                work(0, "impostor albedo (baked)")?,
+                work(1, "impostor normal (baked)")?,
+                work(2, "impostor fresnel (baked)")?,
+            ],
+            downsample: compute("impostor_downsample_main", "impostor downsample", push)?,
+            mips: compute("impostor_mip_main", "impostor mips", push)?,
+            mips_rg: compute("impostor_mip_rg_main", "impostor mips (rg)", push)?,
+            bc7: compute_in(
+                "impostor_compress.slang",
+                "impostor_bc7_main",
+                "impostor bc7",
+                std::mem::size_of::<CompressPush>(),
+            )?,
+            bc5: compute_in(
+                "impostor_compress.slang",
+                "impostor_bc5_main",
+                "impostor bc5",
+                std::mem::size_of::<CompressPush>(),
+            )?,
+        })
+    }
+}
+
+/// The bakes of a scene's impostors (D-075 step 4), one after another, one of their frames
+/// each app frame: [`ImpostorBaker::record`] declares the current bake's part of the frame and
+/// [`ImpostorBaker::poll`] hands each bake back once its atlases are read back.
+pub struct ImpostorBaker {
+    /// The bakes' tools, made where a bake draws ([`Self::new`], or the first source found
+    /// missing after it), and the compiler they are made with.
+    tools: Option<BakeTools>,
+    shaders: ShaderCompiler,
+    /// The sources still to bake, the next last, each with its derived cache's key.
+    queue: Vec<(String, BakeSource, Key)>,
+    current: Option<(String, ImpostorBake)>,
+    cache: DerivedCache,
+    /// How many kinds were found in the cache, how many baked.
+    found: usize,
+    baked: usize,
+    /// How many kinds it was given, and what the loading screen says meanwhile
+    /// (`forge_core::activity`): the kinds handed back of those, from the first poll to the last.
+    total: usize,
+    task: Option<forge_core::activity::Task>,
+}
+
+impl ImpostorBaker {
+    /// Prepares the bakes of `sources`, named, in order. The bakes' tools are made now where a
+    /// source is not in the derived cache, under the loading screen; with every source there
+    /// they are not made at all: their renderer is a second copy of the scene's shading passes
+    /// (`meshlet_bake.slang`), a minute of a first start after a shader's change for a bake that
+    /// drew nothing (the village's 81 kinds cached, 2026-12-11).
+    pub fn new(
+        device: &Arc<Device>,
+        shaders: &ShaderCompiler,
+        mut sources: Vec<(String, BakeSource)>,
+    ) -> Result<Self> {
         sources.reverse();
         let queue = sources
             .into_iter()
@@ -491,36 +528,20 @@ impl ImpostorBaker {
                 (name, source, key)
             })
             .collect::<Vec<_>>();
+        let cache = DerivedCache::new(cache_dir(CacheKind::World));
+        let missing = queue
+            .iter()
+            .any(|(_, _, key)| !cache.path(CACHED, *key).exists());
         Ok(Self {
             total: queue.len(),
             task: None,
-            tools: BakeTools {
-                renderer: MeshletRenderer::for_bake(device, shaders, extent)?,
-                render: bake_image(device, "impostor render", RENDER_TEXELS, 1, WORK_FORMATS[0])?,
-                work: [
-                    work(0, "impostor albedo (baked)")?,
-                    work(1, "impostor normal (baked)")?,
-                    work(2, "impostor fresnel (baked)")?,
-                ],
-                downsample: compute("impostor_downsample_main", "impostor downsample", push)?,
-                mips: compute("impostor_mip_main", "impostor mips", push)?,
-                mips_rg: compute("impostor_mip_rg_main", "impostor mips (rg)", push)?,
-                bc7: compute_in(
-                    "impostor_compress.slang",
-                    "impostor_bc7_main",
-                    "impostor bc7",
-                    std::mem::size_of::<CompressPush>(),
-                )?,
-                bc5: compute_in(
-                    "impostor_compress.slang",
-                    "impostor_bc5_main",
-                    "impostor bc5",
-                    std::mem::size_of::<CompressPush>(),
-                )?,
-            },
+            tools: missing
+                .then(|| BakeTools::new(device, shaders))
+                .transpose()?,
+            shaders: shaders.clone(),
             queue,
             current: None,
-            cache: DerivedCache::new(cache_dir(CacheKind::World)),
+            cache,
             found: 0,
             baked: 0,
         })
@@ -573,6 +594,10 @@ impl ImpostorBaker {
                 self.found += 1;
             } else {
                 self.baked += 1;
+                // A source that was in the cache at the start and is no more (or unreadable).
+                if self.tools.is_none() {
+                    self.tools = Some(BakeTools::new(device, &self.shaders)?);
+                }
             }
             self.current = Some((name, ImpostorBake::new(device, &source, key, cached)?));
         }
@@ -590,7 +615,7 @@ impl ImpostorBaker {
     /// Declares this frame's part of the current bake into `graph`, if one is under way.
     pub fn record<'f>(&'f self, graph: &mut FrameGraph<'f>, slot: FrameSlot) -> Result<()> {
         match &self.current {
-            Some((_, bake)) => bake.record(&self.tools, graph, slot),
+            Some((_, bake)) => bake.record(self.tools.as_ref(), graph, slot),
             None => Ok(()),
         }
     }
@@ -740,10 +765,17 @@ impl ImpostorBake {
     /// in and out, or nothing while the copies are in flight.
     fn record<'f>(
         &'f self,
-        tools: &'f BakeTools,
+        tools: Option<&'f BakeTools>,
         graph: &mut FrameGraph<'f>,
         slot: FrameSlot,
     ) -> Result<()> {
+        // A bake from the cache draws nothing and needs none; a fresh one has them
+        // ([`ImpostorBaker::poll`]).
+        let drawing = || {
+            tools.ok_or_else(|| {
+                forge_gpu::GpuError::Unsupported("an impostor's bake without its tools".into())
+            })
+        };
         let total = RENDERED * FRAMES * FRAMES;
         if let Some(copied) = self.copied.get() {
             // The slot comes round once its frame is done: the copies have landed.
@@ -761,7 +793,7 @@ impl ImpostorBake {
             self.copied.set(Some(slot.index));
             let blocks = graph.import_buffer(&self.blocks);
             if !self.from_cache {
-                self.compress(tools, graph, blocks);
+                self.compress(drawing()?, graph, blocks);
             }
             // Every level's blocks into the atlases drawn.
             for (index, atlas) in self.atlases.iter().enumerate() {
@@ -798,6 +830,7 @@ impl ImpostorBake {
             }
             return Ok(());
         }
+        let tools = drawing()?;
         let k = self.next.get();
         self.next.set(k + 1);
         let atlas_index = (k / (FRAMES * FRAMES)) as usize;

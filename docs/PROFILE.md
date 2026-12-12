@@ -3051,6 +3051,32 @@ normal map, averaged flat by its mips at that distance (1.71 → 1.59 ms; 29 pix
 change). Tried without gain: the probes' rays meeting the tiles to 400 m, or not at all (the probe
 passes' time moves by 0.3 ms from run to run, more than either changed it).
 
+## A start after a shader's change (#348, 2026-12-12)
+
+The owner: "the loadings seem to be too long compared to what it loads; more than 72 seconds for
+one of the demos". The village starts in 3 to 4 s with its shaders in the caches (the compiler's,
+by source, and the driver's, by compiled code). After a change of `meshlet.slang`'s compiled code
+both miss, and the same start took **136 to 155 s** (RTX 5060 Laptop): every demo's next start
+pays it once, as it did all through an evening of shader edits in the checkout the owner starts
+from. Where it went, from a start's log:
+
+- the compiler, the entries side by side: about 33 s, the four shading entries 21 to 23 s each;
+- the driver, the four shading pipelines side by side: 28 to 38 s each, 41 s in all;
+- **the same again for the impostors' bake**, its renderer a second copy of the shading passes
+  (`meshlet_bake.slang`), made before the baker knew whether any impostor was missing from the
+  cache: about 60 s, with the village's 81 kinds all cached and nothing baked.
+
+**The baker's tools made only for a bake** (`ImpostorBaker::new`: where a source is not in the
+derived cache, under the loading screen; else never): the same cold start **68 to 70 s**. A start
+that does bake pays as before.
+
+Tried, not kept: a shading pipeline only for the classes a scene's material table has, the
+standard class's with the renderer and the others once the scene is known. 88 s: two waits in a
+row where the four together take one, and the village's table holds stock ice and jelly rows no
+instance draws. The driver does make pipelines side by side; each is slow while the compiler has
+every core. Each shading pipeline's two parts are now logged when either takes half a second
+("a shading pipeline made": `compile_ms`, `driver_ms`).
+
 ## The crowns as volumes of leaves for the far shadows (D-114 step 1, #381, 2026-12-11)
 
 Past 60 m the sun's shadow rays met each plant's opaque shadow proxy; they now meet its wood and
