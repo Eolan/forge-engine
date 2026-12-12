@@ -274,6 +274,11 @@ decision is waiting (none is 🟡).
   or a block's at the walking level, the open land's at 0), the flare above the paving, its five
   lobes on the corners of a ten-sided trunk (#433; on seven they made an uneven oval).
 
+**The night with lamps (D-080), since:** step 2's first part built on 2026-12-12: after dark a
+household lights the one or two rooms it is using, with one or two fittings each, and a house's
+windows follow its rooms (the village at 21:00: 90 house lamps on, where 387 were). Left of step
+2: the shades, the shutters and curtains, the lanterns.
+
 **Known faults of the latest commits:** the blinds seen from inside (#424), fixed the same evening.
 
 **The checks:** every push passes the gate, 1 336 tests on this day. The day and night checks are

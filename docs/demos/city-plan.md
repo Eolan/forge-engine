@@ -1208,8 +1208,10 @@ mesh to test navigations inside the houses"):
   - a light on the hall's ceiling on each storey, clear of the flight;
   - a sconce over each bed's head and each sofa's back against a wall.
 
-  The households light them by the faked windows' rule (`Residents::lit`): 325 are on at 22:00,
-  121 at 15:00 (the map check's hour, where they barely show), and their globes glow.
+  The households light them: in full day by the faked windows' rule (`Residents::lit_by_day`),
+  after dark the one or two rooms each is using, one or two fittings a room (D-080 step 2,
+  2026-12-12: `residents::evening_rooms`, `evening_fittings`). Of the village's 778 lamps, 90
+  are on at 21:00 and 36 at midnight (387 and 111 before, six a home), and their globes glow.
   - **Which surfaces a lamp lights:** each lamp lights its room's region and those across its
     storey's doorways, within its storey's height. A pixel takes its region's lamps only: the
     rooms are the light lists.
@@ -1834,9 +1836,11 @@ The share of the hour came first, as an estimate.
   population counts by home ("Offices and homes upstairs"); an empty flat stays dark. A window in
   no unit (a landing, a wing) is lit in the share of its building's households up.
 - **Its windows:**
-  - a household at home and awake lights 55 % of its windows after dark (the rooms in use), and
-    15 % in full day;
-  - a household out or asleep lights 2 % (a lamp left on, a hall light).
+  - a household at home and awake lights 30 % of its windows after dark (one or two rooms in
+    use; 55 % until D-080's step 2, 2026-12-12), and 15 % in full day;
+  - a household out or asleep lights 2 % (a lamp left on, a hall light);
+  - a house whose insides are drawn lights its windows as its rooms: after dark the one or two
+    its household is using (`house_evening`), not a share of them by draw.
 - **The offices:** lit by the working day (`residents::office_lights`, estimates): 70–75 % from
   8:00 to 17:00, fewer at lunch, a quarter at 19:00 as the cleaners go round, a tenth at 21:00,
   4 % all night.
@@ -1847,6 +1851,9 @@ The share of the hour came first, as an estimate.
   the exposure rising to meet them.
 - **The trams:** they pause from 1:30 to 4:30, as French networks run from about half past four
   to half past one (`tram_pause`). The running ones are hidden and every depot place is taken.
+
+The table below was measured before D-080's step 2 (55 % of an awake household's windows): on
+the 4 km example the homes' windows lit at 21:00 went from 50 % to 27 % with it.
 
 | The sandbox, `--place old-centre` | 21:00 | midnight |
 |---|---|---|

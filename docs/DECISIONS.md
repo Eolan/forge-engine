@@ -8882,7 +8882,7 @@ mapping of decals.
 
 *(research: impact-marks.md, decals.md; D-074, D-007)*
 
-## D-080 — A night with lamps keyed on its lamps ✅ (proposed 2026-10-24, #354; the owner, 2026-10-25: keep the moonlit key for now; the owner's go of 2026-10-31: step 1)
+## D-080 — A night with lamps keyed on its lamps ✅ (proposed 2026-10-24, #354; the owner, 2026-10-25: keep the moonlit key for now; the owner's go of 2026-10-31: step 1; of 2026-12-12: step 2, the lamps that are on)
 
 **The need:** the owner, on the village at night: the lit windows read "too strong … they are
 house lights, not spotlights". The research (`research/home-lighting.md`) finds Forge's lamps and
@@ -8925,6 +8925,60 @@ without keeps the moonlit key. In the village's junction view at midnight the me
 EV100 −2.17 to 0: the window's 25 cd/m² two stops less over, the moonlit facades darker, the lamp
 pools readable. The other half of that window's look is #378's halo, still open (D-068's amendment). Steps 2
 (shades, shutters and curtains, fewer lamps on, lanterns) wait.
+
+**Step 2, the lamps that are on (2026-12-12; the owner: "you are autonomous. Follow
+recommendations."):** after dark a household lights the one or two rooms it is using. Until now
+it lit 55 % of its rooms, each by a draw of its own, with every fitting of a lit room and the hall's
+light on every storey that had one: 387 of the village's 778 house lamps at 21:00, six a home.
+- **The rooms** (`residents::evening_rooms`, research/home-lighting.md §3.4), by what the
+  household is doing at the hour:
+  - up, until the end of its supper (20:00 to 21:30 by the household): where it cooks, where it
+    sits in six homes in ten, its dining room in half of those with one;
+  - up after it: where it sits, and in one home in five a second room (a study, else a bedroom);
+  - within 45 minutes of the last of them going to bed (`population::home_awake` asked again
+    for that hour): its first bedroom, each other and a bathroom in one in five;
+  - before noon: where it cooks, a bathroom and a bedroom in four in ten each;
+  - out or asleep: each room in 2 %, as before.
+- **The fittings of a lit room** (`residents::evening_fittings`, §8.3: one or two at a time): a
+  bedroom's bedside lamps, its ceiling light in three evenings in twenty; elsewhere the ceiling
+  light in four evenings in ten, the reading lamps without it and with it half the time. A room
+  without reading lamps has its ceiling light.
+- **The hall's light:** on in 6 % of the homes with someone up, storey by storey (someone
+  passing), not wherever a room of its storey is lit.
+- **A house's windows follow its rooms** (`house_evening`, read by the lamps and by the kit's
+  windows): a window of a house whose insides are drawn is lit after dark as its room is, the
+  hall's where it is in no room. It was lit by a draw of its own, so with fewer rooms lit a
+  bathroom's frosted pane and the room the rays meet behind a window would have glowed before a
+  dark room.
+- **A house is one home:** its rooms upstairs are in no unit of their own (a house is a unit of
+  its ground floor's storey) and were lit in the share of the building's households up. Each
+  now takes the unit of the nearest storey that holds its middle.
+- **The flats' windows** (the city's, with no rooms of their own): a household up lights 30 %
+  of its windows after dark, where it lit 55 % (`residents::AFTER_DARK`; `lit_share`'s curve
+  for a building without residents follows). On the 4 km example 27 % of the homes' windows are
+  lit at 21:00, where 50 % were; §4.6 gives 15 to 30 % of a street's windows at the evening's
+  peak.
+- **In full day nothing changes** (8:00 to 16:00: the rooms, the fittings and the windows by the
+  old draws, each lamp and window passing from one rule to the other by its own draw over the
+  two hours of dusk and dawn): the map check's thirteen images are those of before.
+- **The village** (`city-plan --village 600`, 61 households, 778 house lamps, 657 homes'
+  windows):
+
+  | | 21:00 (60 households up) | Midnight (13 up, 11 of them turning in) |
+  |---|---|---|
+  | House lamps on | 387 → 90 | 111 → 36 |
+  | Homes' windows lit | 352 → 150 | 92 → 39 |
+  | Open doors glowing (#430) | 116 → 120 | 38 → 40 |
+
+  At 3:30, 13 lamps are on: those left on by the homes asleep.
+- **The patents** (research/home-lighting.md §7, Bosch's US 10,380,790 B2 and EP 3238179 B1):
+  untouched. A room is lit by its household's hour in the simulated population, its kind and
+  its home's draw, and a window by its room; nothing is drawn along a floor in texture space.
+- **Left of step 2:** the shades, the shutters and curtains, and the lanterns.
+
+Tests `a_household_lights_one_or_two_rooms_after_dark` (residents) and
+`a_village_home_lights_one_or_two_lamps_after_dark` (city-plan). The before and after pictures
+are in `reports/2026-12-12-night-lamps/`.
 
 *(research: home-lighting.md, night-sky.md, local-exposure.md; D-046, D-067)*
 

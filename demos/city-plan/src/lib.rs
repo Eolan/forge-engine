@@ -709,23 +709,24 @@ pub fn tram_pause(hour: f64) -> bool {
 
 /// The share of a building's windows lit at `hour` (0 to 24), a shop's when `shop` (estimates,
 /// until the residents light their own windows by what they do, D-060's step 3): homes lit
-/// through the evening, half of them by nine, a tenth at midnight and one in twenty in the small
+/// through the evening, 28 % of their windows by nine (one or two rooms a home, D-080 step 2;
+/// `research/home-lighting.md`, section 4.6), 8 % at midnight and one in thirty in the small
 /// hours, some again before dawn; shops lit while open, 8 to 19, and a few windows' displays
 /// all night. Daylight drowns them anyway.
 pub fn lit_share(hour: f64, shop: bool) -> f64 {
     const HOMES: [(f64, f64); 12] = [
-        (0.0, 0.10),
-        (1.0, 0.05),
-        (5.0, 0.05),
+        (0.0, 0.08),
+        (1.0, 0.04),
+        (5.0, 0.03),
         (6.0, 0.15),
         (7.0, 0.25),
         (9.0, 0.15),
         (17.0, 0.25),
-        (19.0, 0.45),
-        (21.0, 0.50),
-        (22.0, 0.40),
-        (23.0, 0.25),
-        (24.0, 0.10),
+        (19.0, 0.27),
+        (21.0, 0.28),
+        (22.0, 0.22),
+        (23.0, 0.14),
+        (24.0, 0.08),
     ];
     const SHOPS: [(f64, f64); 7] = [
         (0.0, 0.10),
@@ -1867,7 +1868,11 @@ impl PlanScenario {
         let mut home_lamps: Vec<forge_render::lamps::Lamp> =
             placed.iter().filter(|l| l.on).map(|l| l.lamp).collect();
         if !home_lamps.is_empty() {
-            eprintln!("the houses' lamps: {} on", home_lamps.len());
+            eprintln!(
+                "the houses' lamps: {} on of {}",
+                home_lamps.len(),
+                placed.len()
+            );
         }
         let dark = detail.and_then(|d| d.lit_hour).is_some_and(street_lamps_on);
         // The open doors of the lit halls glow onto the street after dark (#430): by day their
@@ -3177,6 +3182,10 @@ fn kit(
         .zip(structures)
         .map(|(m, s)| m.rooms.is_some() && interior::house(m, s).is_some())
         .collect();
+    // Those houses' insides and their lights after dark (D-080 step 2), by mass, as their
+    // windows ask for them.
+    type Evenings = std::collections::HashMap<u32, Option<(interior::Interior, HouseEvening)>>;
+    let mut evenings = Evenings::new();
     let mut keys: std::collections::HashMap<(u16, i32, i32, i32), u32> =
         std::collections::HashMap::new();
     let mut meshes = Vec::new();
@@ -3250,19 +3259,54 @@ fn kit(
             // working day (`office_lights`); a shop's in the share of the hour (`lit_share`).
             // Each window its own draw.
             let s = &structures[piece.mass as usize];
-            let unit = piece.storey.and_then(|k| {
+            let inside = {
                 let n = t.scope.normal();
-                let inside = DVec2::new(o.x, o.z)
-                    + DVec2::new(t.scope.x.x, t.scope.x.z) * (f64::from(w) * 0.5)
-                    - DVec2::new(n.x, n.z) * (wall.thickness + 0.5);
-                residents::unit_at(s, usize::from(k), inside)
-            });
+                DVec2::new(o.x, o.z) + DVec2::new(t.scope.x.x, t.scope.x.z) * (f64::from(w) * 0.5)
+                    - DVec2::new(n.x, n.z) * (wall.thickness + 0.5)
+            };
+            let unit = piece
+                .storey
+                .and_then(|k| residents::unit_at(s, usize::from(k), inside));
             let use_ = unit.map(|k| s.units[k].use_);
             let shop = name.starts_with("shop") || use_ == Some(units::Use::Shop);
             let office = use_ == Some(units::Use::Office);
-            let by_residents = residents
+            let mut by_residents = residents
                 .filter(|_| !shop && !office)
                 .and_then(|r| r.lit(s, unit, spot));
+            // A house whose insides are drawn: after dark its window is lit as its room is
+            // (D-080 step 2: a household lights one or two rooms, and a window lit by its own
+            // draw glowed before a dark room), the hall's where it is in no room. In full day
+            // by its own draw as before, and between them by the window's draw.
+            if let (Some(res), Some(k), Some(by_day), true) = (
+                residents,
+                piece.storey,
+                by_residents,
+                entered[piece.mass as usize],
+            ) {
+                let night = evenings.entry(piece.mass).or_insert_with(|| {
+                    let inner = interior::house(m, s)?;
+                    let evening = house_evening(piece.mass as usize, s, &inner, res);
+                    Some((inner, evening))
+                });
+                if let Some((inner, evening)) = night {
+                    let k = usize::from(k);
+                    let room = inner
+                        .rooms
+                        .iter()
+                        .position(|r| r.storey == k && geom::contains(&r.outline, inside));
+                    let by_night = match room {
+                        Some(r) => evening.rooms[r],
+                        None => evening.hall.get(k).copied().unwrap_or(false),
+                    };
+                    let day = residents::daylight(res.hour());
+                    let lit = if (((spot >> 44) % 1000) as f64) < day * 1000.0 {
+                        by_day
+                    } else {
+                        by_night
+                    };
+                    by_residents = Some(lit);
+                }
+            }
             if by_residents.is_some() {
                 homes_lit.2 += usize::from(matches!(use_, Some(units::Use::Home(_))));
             }
@@ -3895,6 +3939,85 @@ fn room_lamps(
     }
 }
 
+/// A house's lights after dark (D-080 step 2): what its lamps and its windows both follow.
+struct HouseEvening {
+    /// Per room of its insides, whether its household has it lit.
+    rooms: Vec<bool>,
+    /// Per storey, whether the hall's light is on.
+    hall: Vec<bool>,
+}
+
+/// The lights after dark of house `i`, of structure `s` and insides `inner`, by `residents`:
+/// - **its rooms:** the one or two each household's evening lights
+///   ([`residents::evening_rooms`]), each room in the home of its storey's unit, else in the
+///   unit of the nearest storey that holds its middle (a house is one home, a unit of its ground
+///   floor's storey: its rooms upstairs are in no unit of their own); a room in no home, or in
+///   a building nobody lives in, by its window's rule at the hour ([`residents::Residents::lit`]);
+/// - **its hall's light, storey by storey:** on while someone passes
+///   ([`residents::PASSING`]) where someone is up, else left on ([`residents::LEFT_ON`]) where
+///   somebody lives.
+fn house_evening(
+    i: usize,
+    s: &Structure,
+    inner: &interior::Interior,
+    residents: &residents::Residents,
+) -> HouseEvening {
+    let rooms = inner.rooms.len();
+    let spot = |r: usize| mix((i as u64) << 20 | r as u64);
+    let homes: Vec<Option<usize>> = inner
+        .rooms
+        .iter()
+        .map(|room| {
+            let middle = geom::centroid(&room.outline);
+            let mut storeys: Vec<usize> = (0..s.storeys.len()).collect();
+            storeys.sort_by_key(|&k| k.abs_diff(room.storey));
+            storeys
+                .into_iter()
+                .find_map(|k| residents::unit_at(s, k, middle))
+        })
+        .collect();
+    let mut lit = vec![false; rooms];
+    // Whether someone is up in the house, and whether anybody lives there.
+    let (mut up, mut lived_in) = (false, false);
+    let mut held: Vec<usize> = homes.iter().flatten().copied().collect();
+    held.sort_unstable();
+    held.dedup();
+    for k in held {
+        let own: Vec<usize> = (0..rooms).filter(|&r| homes[r] == Some(k)).collect();
+        let Some(state) = residents.evening(s, k) else {
+            for r in own {
+                lit[r] = residents.lit(s, Some(k), spot(r)).unwrap_or(false);
+            }
+            continue;
+        };
+        up |= matches!(
+            state,
+            residents::Evening::Up | residents::Evening::TurningIn
+        );
+        lived_in |= state != residents::Evening::Empty;
+        let kinds: Vec<_> = own.iter().map(|&r| inner.rooms[r].kind).collect();
+        let seed = mix((i as u64) << 20 | (k as u64) << 4 | 0xE);
+        let theirs = residents::evening_rooms(state, residents.hour(), &kinds, seed);
+        for (r, on) in own.into_iter().zip(theirs) {
+            lit[r] = on;
+        }
+    }
+    for r in (0..rooms).filter(|&r| homes[r].is_none()) {
+        lit[r] = residents.lit(s, None, spot(r)).unwrap_or(false);
+    }
+    let hall = (0..s.storeys.len())
+        .map(|k| {
+            let passing = (mix((i as u64) << 20 | k as u64 | 1 << 17) % 1000) as f64 / 1000.0;
+            if up {
+                passing < residents::PASSING
+            } else {
+                lived_in && passing < residents::LEFT_ON
+            }
+        })
+        .collect();
+    HouseEvening { rooms: lit, hall }
+}
+
 /// The lamps of the houses `halls` names ([`probe_regions`]: each house and its hall's region)
 /// among their furniture ([`furnish::lamps`]), each lighting its room's region and those its
 /// storey's doorways open into, the street's left out (`regions`'s doorways; D-068); on where
@@ -3921,18 +4044,36 @@ fn home_lamps(
         // The house's own region (`probe_regions`' `facade`), after its rooms: the street before
         // its ground floor's openings takes that storey's lamps (#430).
         let facade = hall + 1 + inner.rooms.len() as u32;
-        // Whether room `r` of the house is lit: its window's rule, its own draw.
-        let lit = |r: usize| {
-            let room = &inner.rooms[r];
-            let middle = geom::centroid(&room.outline);
-            let unit = residents::unit_at(s, room.storey, middle);
-            let spot = mix((i as u64) << 20 | r as u64);
-            residents
-                .and_then(|res| res.lit(s, unit, spot))
-                .unwrap_or(false)
+        let rooms = inner.rooms.len();
+        let units: Vec<Option<usize>> = inner
+            .rooms
+            .iter()
+            .map(|room| residents::unit_at(s, room.storey, geom::centroid(&room.outline)))
+            .collect();
+        let spot = |r: usize| mix((i as u64) << 20 | r as u64);
+        let draw = |seed: u64| (mix(seed) % 1000) as f64 / 1000.0;
+        // In full day, whether room `r` of the house is lit: its window's rule, its own draw.
+        let lit_by_day: Vec<bool> = (0..rooms)
+            .map(|r| {
+                residents
+                    .and_then(|res| res.lit_by_day(s, units[r], spot(r)))
+                    .unwrap_or(false)
+            })
+            .collect();
+        // After dark (D-080 step 2): the rooms each household's evening lights and the hall's
+        // light by storey ([`house_evening`]), as the house's windows show them.
+        let evening = residents.map(|res| house_evening(i, s, &inner, res));
+        let lit_by_night = |r: usize| evening.as_ref().is_some_and(|e| e.rooms[r]);
+        // How much of the day there is: in full day every lamp follows the day's rule, after
+        // dusk the night's, between them each lamp by its own draw.
+        let day = residents.map_or(1.0, |res| residents::daylight(res.hour()));
+        let fittings = furnish::lamps(s, &inner, &pieces);
+        let reads = |r: usize| {
+            fittings
+                .iter()
+                .any(|o| o.kind == furnish::LampKind::Sconce && o.room == Some(r))
         };
-        let rooms_lit: Vec<bool> = (0..inner.rooms.len()).map(lit).collect();
-        for l in furnish::lamps(s, &inner, &pieces) {
+        for (n, &l) in fittings.iter().enumerate() {
             let own = region_of(l.room);
             // Its regions: its own, then those across its storey's doorways (not the street).
             let level = floor_level(s, l.storey) as f32;
@@ -3961,16 +4102,39 @@ fn home_lamps(
             for (slot, r) in slots.iter_mut().zip(&lights) {
                 *slot = *r;
             }
-            let on = match (l.kind, l.room) {
+            let by_day = match (l.kind, l.room) {
                 (furnish::LampKind::Sconce, Some(r)) => {
-                    rooms_lit[r] && mix((i as u64) << 20 | r as u64 | 1 << 19).is_multiple_of(2)
+                    lit_by_day[r] && mix((i as u64) << 20 | r as u64 | 1 << 19).is_multiple_of(2)
                 }
-                (_, Some(r)) => rooms_lit[r],
+                (_, Some(r)) => lit_by_day[r],
                 (_, None) => inner
                     .rooms
                     .iter()
-                    .zip(&rooms_lit)
+                    .zip(&lit_by_day)
                     .any(|(room, &on)| on && room.storey == l.storey),
+            };
+            // After dark: a lit room's ceiling light or its reading lamps, seldom both
+            // (`residents::evening_fittings`); the hall's light while someone passes, or left on.
+            let by_night = match (l.kind, l.room) {
+                (kind, Some(r)) => {
+                    let seed = mix((i as u64) << 20 | r as u64 | 1 << 18);
+                    let (ceiling, reading) =
+                        residents::evening_fittings(inner.rooms[r].kind, reads(r), seed);
+                    lit_by_night(r)
+                        && if kind == furnish::LampKind::Sconce {
+                            reading
+                        } else {
+                            ceiling
+                        }
+                }
+                (_, None) => evening
+                    .as_ref()
+                    .is_some_and(|e| e.hall.get(l.storey).copied().unwrap_or(false)),
+            };
+            let on = if draw((i as u64) << 20 | n as u64 | 1 << 16) < day {
+                by_day
+            } else {
+                by_night
             };
             let clear = s.storeys[l.storey].clear();
             let (turn, reach) = match l.kind {
@@ -11679,6 +11843,55 @@ mod tests {
         );
     }
 
+    /// D-080 step 2: after dark a village home with someone up has one or two lamps on, not
+    /// one in every room and its halls.
+    #[test]
+    fn a_village_home_lights_one_or_two_lamps_after_dark() {
+        let size = 600.0;
+        let site = example::site(size, 10.0);
+        let v = forge_procgen::city::village::village(
+            &site,
+            &forge_procgen::city::village::params(size),
+            1,
+        );
+        let structures = structure::structures(&v.plan, &v.masses);
+        let holds: Vec<units::Occupancy> = structures.iter().map(units::occupancy).collect();
+        let near: Vec<usize> = (0..v.masses.len()).collect();
+        let (regions, halls) = probe_regions(size, &v.masses, &structures, &near);
+        let mix = forge_sim::population::Mix::default();
+        // The lamps on, all of them, and the households with someone up.
+        let at = |hour: f64| {
+            let res = residents::Residents::new(
+                &v.plan,
+                &v.masses,
+                &structures,
+                &holds,
+                &mix,
+                hour,
+                &near,
+            );
+            let lamps = home_lamps(size, &v.masses, &structures, &halls, &regions, Some(&res));
+            let on = lamps.iter().filter(|l| l.on).count();
+            (on, lamps.len(), res.households.1)
+        };
+        let (evening, all, up) = at(21.0);
+        let (midnight, _, up_late) = at(0.0);
+        let (small, _, _) = at(3.5);
+        println!(
+            "the village's lamps on: 21:00 {evening} for {up} households up, 0:00 {midnight} \
+             for {up_late}, 3:30 {small}, of {all}"
+        );
+        assert!(all > 300 && up > 30, "{all} lamps, {up} households up");
+        for (on, up) in [(evening, up), (midnight, up_late)] {
+            // At most two and a half a home with someone up, and the lamps left on elsewhere.
+            assert!(
+                on >= up && on * 2 <= up * 5 + all / 15,
+                "{on} lamps on for {up} households up"
+            );
+        }
+        assert!(small * 20 <= all, "3:30: {small} of {all}");
+    }
+
     #[test]
     fn windows_light_by_the_hour() {
         // `--time-of-day`: sunrise at 6, noon at 12, sunset at 18, midnight at 1.5.
@@ -11688,7 +11901,7 @@ mod tests {
         // Homes: the evening's peak, the small hours dark; shops lit while open.
         let home = |h: f64| lit_share(h, false);
         let shop = |h: f64| lit_share(h, true);
-        assert!(home(21.0) >= 0.45 && home(3.0) <= 0.06);
+        assert!((0.2..=0.3).contains(&home(21.0)) && home(3.0) <= 0.06);
         assert!(home(21.0) > home(23.5) && home(23.5) > home(2.0));
         assert!(shop(12.0) > 0.6 && shop(2.0) <= 0.1);
         // The trams pause from 1:30 to 4:30.
