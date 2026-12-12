@@ -1565,7 +1565,7 @@ dark between the bars", "it's moving with the camera movement".
   between the bars (62): the bars are resolved where the samples read them.
 - **What would fix it:** occlusion that knows a sample's thickness (sectors of a slice marked
   as hidden, light passing behind a thin thing), or the thin geometry kept out of the depth the
-  occlusion reads. Neither is researched yet.
+  occlusion reads. Researched on 2026-12-13: D-117 🟡 proposes the second (research/thin-occluders.md).
 
 Picture: `reports/2026-12-12-night-lamps/balcony-bars-occlusion.png`.
 
@@ -15134,3 +15134,79 @@ bake). The lumps' leaves are as they were.
   1.96 % when the issue was filed, and 1.8 to 1.9 % in a turn for 2.7 to 2.9 (the lumps 0.14 and
   1.2 to 1.3). What stands before `--twig-leaves` as the default is D-115's list without it: the
   cost on the ground, a timing on the RTX 5070 Ti, the owner's walk.
+
+## D-117 — Thin things out of the occlusion's depth: a railing's bars shade no wall as a panel would 🟡 (proposed 2026-12-13, #442; D-030; research/thin-occluders.md)
+
+**The question** (#442, the owner walking past the village's balconies on the laptop, 2026-12-12:
+"it looks too dark between the bars sometimes", "it's moving with the camera movement"). GTAO takes
+every depth sample for solid down to the surface, so a railing's bars 0.76 m before their wall shade
+it as a panel would, in a patch shaped like the bars' outline on the screen, which slides over the
+wall as the camera moves. It shows where the occlusion reaches 1.5 m (the laptop, which has no NRD,
+and the tiers without rays); under the traced bounce it reaches 0.6 m and the bars are out of reach.
+
+**Measured against the path** (the laptop, 2026-12-13, the issue's walk at frame 60, `--clouds 0`,
+linear captures, the wall pixels only; research/thin-occluders.md §1). The wall between the bars
+against the wall beside the balcony, divided by the same ratio with `r.ao 0`: **0.41 as it is, 0.76
+through the path** (`r.gi.reference 4`), 1 without occlusion. So the railing does shade its wall, by
+about 0.4 stop, and the occlusion as built takes 0.9 stop more, and in the wrong place: on the bars'
+outline, not where the railing stands. "No occlusion" (the issue's 83 against 63) is not the target.
+Picture: `reports/2026-12-13-thin-occluders/balcony-bars-path.png`.
+
+**Why the remedies tried so far fail** (a model of one slice after `gtao.slang`, §3). Seen from a
+wall pixel, a bar 0.8 m out and a wall running towards the camera are the same thing: a sample well
+in front of the surface, far along the view axis. XeGTAO's compensation (`r.ao.thin`), Jimenez's
+horizon decay and the visibility bitmask with one thickness for everything all judge by that, and
+none clears the bars and keeps a hall's corner: in the model, the compensation at 1.5 lifts the bars
+from 0.20 to 0.78 and the corner from 0.42 to 0.80; no single thickness from 5 cm to infinite, at 3
+to 24 steps, does better (every shipped bitmask found, Blender's and Bevy's among them, sets one);
+the decay, judged on the samples at the falloff's full weight, keeps the corner but lifts the bars
+only to 0.23. A thickness per surface separates them: walls solid, bars thin, the corners
+unchanged.
+
+**Proposed: A, thin things left out of the depth the occlusion reads.**
+- A material flag, "thin occluder", on the kit's railings (`METAL`, `GRILLE`) and, as they are met,
+  lamp posts, fence bars and sign posts; folded into a cluster's flags by the culling, as the
+  cut-outs' are. The depth chain's first level reads the visibility buffer and the visible list per
+  pixel and marks a thin pixel by the sign of its distance; the coarser levels average the solid
+  samples alone; `ao/gtao` counts a thin sample as no occluder; a thin pixel takes its occlusion from
+  the solid samples round it.
+- **What it changes:** nothing where no thin material stands within the reach on the screen (the
+  corners are GTAO's to the last digit). Behind a railing the patch goes and the slab's and the
+  reveal's occlusion stays: the ratio from 0.41 to an estimated 0.7 to 0.95, against the path's
+  0.76, and it no longer moves with the camera.
+- **Cost (estimated):** +0.01 to 0.03 ms on the laptop, two loads per pixel in `ao/depth chain`.
+- **Limits:** the railing's own shade is lost (up to 0.3 stop lighter than the path, where today is
+  0.9 stop darker); an untagged thin asset keeps the fault. Leaf cards stay as they are (D-030's
+  amendment of 2026-12-09).
+
+**The alternatives** (§8): **H**, a static shade baked per balcony size and laid behind it as an
+occlusion decal (old prior art: Kontkanen and Laine 2005, Malmer et al. 2007, McGuire 2010), the
+path's shade still as the camera moves, a second step if A comes out too light; **C**, a visibility
+bitmask throughout with a thickness per surface, which changes every image by its sectors' rounding
+and is a project for D-108's tier (occlusion and near light in one pass), not for this fault.
+Rejected: one thickness for everything, the horizon decay, `r.ao.thin` (measured), two depth layers
+(a second raster, and the facades' walls are single-sided quads), and a shorter reach (the corners
+lose their 1.5 m shading).
+
+**Patents** (research/thin-occluders.md §7, not legal advice; the search was weak: Google
+Patents' full-text search could not be run, so "nothing found" is not "nothing"). Nothing found on
+keeping objects out of the occlusion by a mask or a material, nor on the visibility bitmask with a
+thickness (C, and D-108's near light). The live patents met do not read on A or C on a plain
+reading: NVIDIA's horizon split occlusion (US 8,878,849 B2, to about 2032) needs a second term
+ray-marched above the horizon; Disney's volumetric obscurance (US 8,698,805 B1, to about 2032)
+integrates distances to a sphere's boundary. Microsoft's shadow fields (US 7,538,766 B2), the nearest
+to H, are past their 20 years. **Met on the way:** NVIDIA's US 9,111,393 B2 (active to about
+2033-10-26) chooses a depth level by the base-two log of a sample's screen distance, which is how
+D-030's occlusion picks its levels, as XeGTAO does: a question on what is built, not on this
+proposal, filed as #443.
+
+**The acceptance test** (§9), on the laptop's path without the bounce: (1) the walk at frame 60, the
+ratio above at 0.64 or more (today 0.41; over 0.90 is reported, and is H's question); (2) the same
+ratio at frames 40, 60 and 80 within 0.05 of each other, today's spread measured first; (3) the map
+check's hall, door and room keep their corner shading: no pixel changes in a view where no thin
+material stands; (4) noon and the horizon against the path too; (5) the `ao/*` zones before and
+after; (6) the main machine's sentinels change only where a thin material stands within 0.6 m of a
+surface.
+
+**For the owner to choose:** A (recommended); A, then H if the test's ratio comes out over 0.90; C;
+or leave it, since the main machine's default path does not show it.

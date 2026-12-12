@@ -1,0 +1,40 @@
+method | bars, 3 m from the wall, 50° | bars, 6 m from the wall, 30° | no bars (control), 3 m, 50° | hall corner, floor 3.5 m, 0.1 m from the wall | hall corner, floor 3.5 m, 0.3 m from the wall | hall corner, floor 6 m, 0.2 m from the wall
+reference: rays in the slice, GTAO falloff | 0.437 | 0.459 | 1.000 | 0.143 | 0.198 | 0.190
+reference: rays in the slice, hard radius | 0.356 | 0.331 | 1.000 | 0.139 | 0.179 | 0.181
+GTAO as built (3 steps) | 0.204 | 0.372 | 1.000 | 0.418 | 0.634 | 0.759
+GTAO, r.ao.thin 1.5 | 0.775 | 0.862 | 1.000 | 0.801 | 0.926 | 0.932
+GTAO, horizon decay 0.1 | 0.267 | 0.418 | 1.000 | 0.513 | 0.687 | 0.802
+GTAO, horizon decay 0.3 | 0.430 | 0.570 | 1.000 | 0.702 | 0.789 | 0.879
+GTAO, horizon decay 0.3, full-weight samples only | 0.220 | 0.411 | 1.000 | 0.418 | 0.634 | 0.759
+GTAO, horizon decay 0.6, full-weight samples only | 0.234 | 0.478 | 1.000 | 0.418 | 0.634 | 0.759
+GTAO, horizon decay 0.6, full-weight samples only, 8 steps | 0.057 | 0.336 | 1.000 | 0.176 | 0.393 | 0.455
+GTAO as built, 8 steps | 0.043 | 0.053 | 1.000 | 0.176 | 0.393 | 0.455
+A: GTAO, thin samples left out | 1.000 | 1.000 | 1.000 | 0.418 | 0.634 | 0.759
+B: GTAO horizons + thin samples own sectors (0.03 m), 3 steps | 0.979 | 0.980 | 1.000 | 0.417 | 0.634 | 0.759
+C: bitmask+falloff, per surface (bars 0.03, walls inf), 3 steps | 0.881 | 0.862 | 1.000 | 0.393 | 0.603 | 0.742
+C, 8 steps | 0.697 | 0.662 | 1.000 | 0.163 | 0.362 | 0.434
+C, bars 0.10, 3 steps | 0.846 | 0.817 | 1.000 | 0.393 | 0.603 | 0.742
+D: paper-style bitmask, t 0.05, 3 steps | 0.872 | 0.844 | 1.000 | 0.883 | 0.893 | 0.948
+D: paper-style bitmask, t 0.05, 6 steps | 0.749 | 0.704 | 1.000 | 0.798 | 0.800 | 0.902
+D: paper-style bitmask, t 0.05, 12 steps | 0.537 | 0.467 | 1.000 | 0.673 | 0.673 | 0.821
+D: paper-style bitmask, t 0.05, 24 steps | 0.246 | 0.219 | 1.000 | 0.494 | 0.502 | 0.698
+D: paper-style bitmask, t 0.1, 3 steps | 0.838 | 0.800 | 1.000 | 0.840 | 0.863 | 0.934
+D: paper-style bitmask, t 0.1, 6 steps | 0.677 | 0.633 | 1.000 | 0.731 | 0.746 | 0.878
+D: paper-style bitmask, t 0.1, 12 steps | 0.422 | 0.364 | 1.000 | 0.549 | 0.596 | 0.770
+D: paper-style bitmask, t 0.1, 24 steps | 0.135 | 0.159 | 1.000 | 0.327 | 0.404 | 0.613
+D: paper-style bitmask, t 0.25, 3 steps | 0.728 | 0.698 | 1.000 | 0.726 | 0.776 | 0.894
+D: paper-style bitmask, t 0.25, 6 steps | 0.487 | 0.465 | 1.000 | 0.551 | 0.613 | 0.803
+D: paper-style bitmask, t 0.25, 12 steps | 0.173 | 0.201 | 1.000 | 0.295 | 0.412 | 0.625
+D: paper-style bitmask, t 0.25, 24 steps | 0.031 | 0.058 | 1.000 | 0.179 | 0.226 | 0.394
+D: paper-style bitmask, t 0.5, 3 steps | 0.568 | 0.533 | 1.000 | 0.564 | 0.644 | 0.828
+D: paper-style bitmask, t 0.5, 6 steps | 0.261 | 0.280 | 1.000 | 0.324 | 0.424 | 0.679
+D: paper-style bitmask, t 0.5, 12 steps | 0.059 | 0.054 | 1.000 | 0.158 | 0.230 | 0.421
+D: paper-style bitmask, t 0.5, 24 steps | 0.002 | 0.003 | 1.000 | 0.133 | 0.178 | 0.252
+D: paper-style bitmask, t 1, 3 steps | 0.288 | 0.300 | 1.000 | 0.271 | 0.417 | 0.700
+D: paper-style bitmask, t 1, 6 steps | 0.085 | 0.038 | 1.000 | 0.185 | 0.229 | 0.434
+D: paper-style bitmask, t 1, 12 steps | 0.001 | 0.006 | 1.000 | 0.133 | 0.173 | 0.224
+D: paper-style bitmask, t 1, 24 steps | 0.000 | 0.000 | 1.000 | 0.133 | 0.173 | 0.179
+D: paper-style bitmask, t inf, 3 steps | 0.122 | 0.300 | 1.000 | 0.135 | 0.305 | 0.553
+D: paper-style bitmask, t inf, 6 steps | 0.011 | 0.038 | 1.000 | 0.133 | 0.175 | 0.227
+D: paper-style bitmask, t inf, 12 steps | 0.000 | 0.006 | 1.000 | 0.133 | 0.173 | 0.184
+D: paper-style bitmask, t inf, 24 steps | 0.000 | 0.000 | 1.000 | 0.133 | 0.173 | 0.179
