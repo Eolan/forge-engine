@@ -15046,7 +15046,10 @@ bake). The lumps' leaves are as they were.
   fallback, the serial frame: 0 px on the main street; on the green two runs of either path
   differ by the same 9 px as the paths do, and a mesh run equals a fallback run to the pixel.
   Validation with the synchronization checks, the shoots with rays, without (`r.rays 0`) and on
-  the fallback: no message. The gate by hand: 1,245 tests, the demos' 66.
+  the fallback: no message. The gate by hand: 1,245 tests, the demos' 66. The sentinels of every
+  demo on both paths against the set taken before this change (after the push): 0 px, the
+  ballad's HDR frame 600 apart (92 px, #71's flake), and the A/B harness and the mesh path
+  against the fallback 0 px within the new set.
 - **Not measured:** DLSS quality and balanced, the night, the RTX 5070 Ti, a walk by eye.
 - **Still the owner's:** 3 above, and whether the crowns' denser look past ten metres is the
   one wanted (`r.cutouts.fuller` to compare; `FULLER_MOST` and `FULLER_FROM` to move it).
