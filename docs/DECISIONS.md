@@ -14821,7 +14821,124 @@ the lumps' village draws as it did.
   apart differ on 2.0 to 2.3 % of the main street's pixels and 1.0 to 1.3 % from the air, where
   the lumps' differ on 0.3 and 0.2 %. It is the leaves' own (as much without the sun's shadows),
   not the far steps': the impostors flicker less than the shoots they replace, and their sun
-  through the crowns adds none. #440.
+  through the crowns adds none. #440. Diagnosed the same day (D-116): no shading term, but the
+  upscaler's picture following the jitter's cycle on the sky seen through an open crown; four
+  jitter positions for eight halve it (`r.aa.jitter 4`, the default unchanged, the owner's to
+  judge).
 - **What the shoots cost after steps 1 and 2** (the frame, the lumps' beside it): from the air
   39.2 ms for 30.5, on the main street 46.7 for 32.4 (the geometry 15.0 for 5.9, the probes' rays
   and the shadows about 5 more).
+
+## D-116 — The jitter at the shown size: four positions for a still image's leaf edges, not eight 🟡 (proposed 2026-12-12, #440; D-070, D-091, D-115)
+
+**The question** (#440). The leaves as shoots (`--twig-leaves`, D-091) shimmer on a still camera
+seven times more than the lumps: what flickers, and what tames it without touching the near
+look? Measured on 2026-12-12 on the RTX 5060 Laptop (2000 × 1125, DLAA, `--village 600
+--time-of-day 0.75 --view=-79.8,1.7,-272.0,-98.3,0`, the main street, `--fixed-step`), as the
+share of pixels that change by more than 2 levels of 255 between two frames. Scripts, trial
+patches and pictures: `reports/2026-12-12-shoots-shimmer/`.
+
+**What flickers: the upscaler's picture follows the jitter's cycle, on the sky seen through an
+open crown.**
+
+- **No shading term is at fault.** With the anti-aliasing off (no jitter) the lumps and the
+  shoots flicker alike, by the shadows' and the occlusion's noise: 11.8 and 11.9 % of a near
+  crown. With that noise off too the shoots are still to the pixel (0.001 %). With it off and
+  DLAA on, 2.0 % of the crown flickers: the jitter alone.
+
+  | A near crown, a row of trees 30 m off (frames 10 apart) | The shoots | The lumps |
+  |---|---|---|
+  | As shipped (DLAA) | 4.14, 4.77 % | 0.08, 0.30 % |
+  | FSR | 4.64, 4.53 % | 0.17, 0.50 % |
+  | No anti-aliasing, so no jitter | 11.9, 13.1 % | 11.8, 15.1 % |
+  | No sun shadows | 2.19, 2.94 % | 0.04, 0.27 % |
+  | No sun shadows, no occlusion | 1.98, 2.65 % | not run |
+  | The same, no anti-aliasing | 0.001, 0.02 % | not run |
+  | The jitter held at one position, DLAA on | 0.02, 0.02 % | not run |
+
+- **The image repeats with the jitter's eight frames.** Frame 200 against the eight after it
+  (the whole image): 1.14, 2.04, 2.85, 3.43, 2.84, 2.13, 1.23 %, then 0.004 %: frame 208 is
+  frame 200. So the pair ten frames apart, which the docs' shimmer figures use, sees one offset
+  of the cycle (two frames); the mean over the eight pairs is the fair figure for comparing
+  cycles, 1.96 % of the image for the shoots (3.83 % of the near crown) and 0.29 % for the lumps
+  (0.08 %).
+- **Three quarters of it is on leaf-against-sky edges.** Of the shoots' flickering pixels 72 to
+  78 % lie within a pixel of such an edge. Per edge pixel the lumps flicker nearly as much (8 to
+  12 % of them, the shoots 17 to 18 %, and 9 to 10 % without the shadows that darken the leaves
+  against the sky); but those pixels are 18 to 20 % of an open crown and 0.1 to 2.9 % of a
+  lump's. It is the look D-091 chose, seen through an upscaler.
+- **It is slight per pixel:** of the near crown 4.14 % changes by more than 2 levels, 1.31 % by
+  more than 4, 0.15 % by more than 8, 0.001 % by more than 16.
+- **Turning 2 px a frame** (the forest's view, #414's measure) the shoots flicker 2.2 times the
+  lumps under DLAA (2.79 to 2.93 % against 1.23 to 1.33 %) and 2.6 times under FSR (4.46 to 4.83
+  against 1.65 to 1.91).
+
+**What does not move it** (the whole image, frames 10 apart, 2.05 % as shipped; each through a
+flag, a variable or a trial build that is not in the tree):
+
+| Tried | Flicker | |
+|---|---|---|
+| No twigs; the cards unfolded; the leaves' normal maps off; the crown's normals alone | 1.95, 1.98, 2.04, 2.12 % | |
+| No occlusion; the shadows by the rings; a leaf's shadow over its 3 × 3 pixels | 1.98, 2.04, 2.03 % | the shadows add contrast, not noise |
+| The textures' mips one finer, one and two coarser | 2.13, 2.23, 2.81 % | coarser is worse |
+| DLSS's presets J, L, M (K is the default) | 2.05, 3.27, 7.69 % | |
+| The impostor from 13 px, from 18 px | 2.06, 2.09 % | |
+| The cut-out read at the pixel's unjittered centre | 1.62 % | jagged leaves, and 3.0 % turning for 2.9 |
+| The jitter handed to DLSS with x, y or both flipped; as zero | 2.56, 2.51, 6.65; 2.06 % (over the cycle, 1.96 shipped) | the sign is right |
+| The same eight in another order; four of them and their opposites; a symmetric set of eight, opposite points in turn, in two orders | 1.96; 1.91; 1.86, 2.00 % (over the cycle) | the order does not matter |
+
+**What moves it.**
+
+- **How many positions the cycle holds.** Over the cycle, the near crown: one position 0.02 %
+  (frames 10 apart), two 0.56 %, four 1.76 %, eight 3.83 %, sixteen 7.03 %. DLAA's picture is
+  led by its last few frames, whatever their order.
+- **Fuller cut-outs:** the leaves' alpha times 1.5, 2 and 3 takes 26, 36 and 43 % off the near
+  crown's (less sky shows through), for 9, 13 and 17 % of its detail (the mean step of luma). A
+  change of look; keyed to a card's size on screen it would leave the near leaves. Not built
+  (`fuller-cutouts.png`).
+- **No sun shadows:** 40 to 47 % off, and not an option.
+
+**Proposed: four positions at the shown size**, a rotated grid's (each row and column of a
+4 × 4 grid once, opposite points in turn), where the frame is drawn at the size it is shown
+(DLAA, FSR's anti-aliasing). Built as `r.aa.jitter` (8, the default: Halton's, nothing changes,
+0 px; or 4). An upscaler keeps its own cycle, eight positions per shown pixel a drawn one
+covers (0 px under DLSS quality with the variable at 4). The noise that repeats with the jitter
+(the soft shadows', the occlusion's, the probes' turns) keeps its eight frames.
+
+| Over the cycle: the whole image, the near crown | 8 positions | 4 positions |
+|---|---|---|
+| The shoots, DLAA | 1.96, 3.83 % | 0.89, 1.76 % |
+| The lumps, DLAA | 0.29, 0.08 % | 0.14, 0.04 % |
+| The shoots, FSR | 1.78, 3.83 % | 1.09, 2.24 % |
+| The lumps, FSR | 0.30, 0.14 % | 0.20, 0.11 % |
+| Turning 2 px a frame, the shoots, the lumps (DLAA) | 2.79–2.93, 1.23–1.33 % | 2.69–2.84, 1.19–1.26 % |
+| The same under FSR | 4.46–4.83, 1.65–1.91 % | 4.74–4.86, 1.75–1.82 % |
+| The crowns' detail (the mean step of luma), near, 30 m off | 11.41, 10.42 | 11.46, 10.65 |
+
+- **What it costs.** Four samples of an edge where there were eight. A trunk against the sky
+  and a lamp's arm, six times enlarged, read alike at 8 and 4, softer at 2 and jagged at 1
+  (`edges-8-4-2-1.png`, `lamp-8-4-2-1.png`); the crowns read alike (`crowns-8-4.png`). The two
+  images differ on 19.6 % of their pixels (38 % in the crowns, 1.7 % on the paving, none in the
+  sky; ꟻLIP mean 0.034) with equal means: another estimate of each edge, so every accepted
+  capture drawn with DLAA or FSR would change.
+- **What it leaves.** The shoots still flicker six times the lumps on a still camera (0.89 %
+  against 0.14 %) and 2.2 times turning: an open crown has that many more edges against the
+  sky. Under an upscaler the still image flickers more for its longer cycle (the lumps under
+  DLSS quality 1.45 % over eight pairs, DLAA's 0.29 %), which this does not touch.
+- **Not measured:** the RTX 5070 Ti, where the cycle runs at 60 frames a second (7.5 Hz for the
+  laptop's 3); thin geometry past the lamp's arm (wires, railings far off); a walk (an approach
+  cannot be read by this measure, #414).
+
+**For the owner.**
+
+1. **`r.aa.jitter 4` as the default?** To look at on the main street, still and walking, with
+   `--twig-leaves` and without: `city-plan --village 600 --twig-leaves --set r.aa.jitter=4`, or
+   the variable in the console to switch live. Recommended if the edges pass the eye; then the
+   accepted captures are taken again.
+2. **Fuller cut-outs with distance for the shoots,** on top or instead: a third less flicker
+   for a tenth of the mid crowns' detail. Recommended only if 1 is not enough.
+3. **Whether what is left stands in the way of `--twig-leaves` as the default.** It is slight
+   per pixel (under 8 levels on 99.85 % of a crown) and the lumps' own outlines do it too.
+
+**Patents.** A rotated grid of four sample positions is the 1990s graphics cards' anti-aliasing
+pattern; no patent in force is known for it and none was searched. Nothing else here is built.

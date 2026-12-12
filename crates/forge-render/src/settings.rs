@@ -36,6 +36,31 @@ pub fn aa(default: usize) -> Spec<usize> {
     )
 }
 
+/// [`aa_jitter`]'s choices: the jitter's positions at the shown size.
+pub const AA_JITTER: &[&str] = &["8", "4"];
+
+/// How many positions the anti-aliasing's jitter visits where the frame is drawn at its shown
+/// size (#440, D-116).
+pub fn aa_jitter() -> Spec<usize> {
+    Spec::choice(
+        "r.aa.jitter",
+        AA_JITTER,
+        0,
+        "The jitter's positions at the window's size (DLAA, FSR's anti-aliasing): 8 (Halton's), \
+         or 4 (a rotated grid's): a still image's leaf edges shimmer half as much, the same in \
+         motion. An upscaler keeps its own longer cycle.",
+    )
+}
+
+/// [`aa_jitter`]'s positions for its choice `index`.
+pub fn aa_jitter_of(index: usize) -> crate::taa::NativeJitter {
+    if index == 1 {
+        crate::taa::NativeJitter::RotatedGrid
+    } else {
+        crate::taa::NativeJitter::Halton
+    }
+}
+
 /// [`dlss_mode`]'s choices: DLSS's upscaling modes, after DLAA in [`DlssMode::ALL`].
 pub const DLSS_MODES: &[&str] = &["quality", "balanced", "performance", "ultra-performance"];
 

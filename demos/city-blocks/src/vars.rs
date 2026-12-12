@@ -22,6 +22,8 @@ pub(crate) struct RenderVars {
     fsr_sharpen: Var<bool>,
     fsr_sharpness: Var<f64>,
     fsr_velocity_factor: Var<f64>,
+    /// The jitter's positions at the window's size (`r.aa.jitter`, #440).
+    aa_jitter: Var<usize>,
     tonemap: Var<usize>,
     bloom: Var<bool>,
     bloom_strength: Var<f64>,
@@ -300,6 +302,7 @@ impl Gallery {
             fsr_sharpen: s.add(rs::fsr_sharpen(rs::FSR_SHARPEN)),
             fsr_sharpness: s.add(rs::fsr_sharpness(rs::FSR_SHARPNESS)),
             fsr_velocity_factor: s.add(rs::fsr_velocity_factor(rs::FSR_VELOCITY_FACTOR)),
+            aa_jitter: s.add(rs::aa_jitter()),
             tonemap,
             bloom: s.add_from(rs::bloom(true), true, self.bloom_on),
             // A look's own as the setting's default (`--set` and forge.cfg win over it), written as in decimal.
@@ -789,6 +792,14 @@ impl Gallery {
                 .flatten()
             {
                 fsr.velocity_factor = factor;
+            }
+        }
+        if s.changed_since(v.aa_jitter, seen) {
+            // Another set of positions: the upscaler's history was made of the other's.
+            let native = rs::aa_jitter_of(s.get(v.aa_jitter));
+            if self.taa.native_jitter != native {
+                self.taa.native_jitter = native;
+                self.taa.reset_history();
             }
         }
         if s.changed_since(v.tonemap, seen) {

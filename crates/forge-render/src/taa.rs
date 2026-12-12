@@ -59,6 +59,42 @@ pub fn jitter(index: u64, phases: u32) -> Vec2 {
     Vec2::new(halton(i, 2) - 0.5, halton(i, 3) - 0.5)
 }
 
+/// [`NativeJitter::RotatedGrid`]'s four positions, pixels (x right, y down): a rotated grid's,
+/// each row and each column of a 4 × 4 grid once, a point and its opposite one after the other.
+pub const ROTATED_GRID: [Vec2; 4] = [
+    Vec2::new(-0.125, -0.375),
+    Vec2::new(0.125, 0.375),
+    Vec2::new(0.375, -0.125),
+    Vec2::new(-0.375, 0.125),
+];
+
+/// The positions the jitter visits where the frame is drawn at its shown size (`r.aa.jitter`,
+/// #440, D-116). A still image under DLAA or FSR repeats with the jitter's cycle, and its edges
+/// change from frame to frame by how many positions the cycle holds, not by their order: over
+/// four, half as many pixels change as over eight, and over sixteen twice as many. An
+/// upscaler's longer cycle ([`jitter_phases`]) is Halton's either way: it needs a position for
+/// every shown pixel a drawn one covers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum NativeJitter {
+    /// Halton's first [`JITTER_PHASES`] points (bases 2 and 3).
+    #[default]
+    Halton,
+    /// [`ROTATED_GRID`]'s four, twice a round of the noise that repeats with the jitter (the
+    /// soft shadows', the occlusion's), which keeps its [`JITTER_PHASES`] frames.
+    RotatedGrid,
+}
+
+/// Sub-pixel jitter of frame `index` in a sequence of `phases`, as [`jitter`], or over
+/// [`ROTATED_GRID`] where `native` asks for it and the frame is drawn at its shown size
+/// (`phases` is [`JITTER_PHASES`]).
+pub fn jitter_of(native: NativeJitter, index: u64, phases: u32) -> Vec2 {
+    if native == NativeJitter::RotatedGrid && phases == JITTER_PHASES {
+        ROTATED_GRID[(index % ROTATED_GRID.len() as u64) as usize]
+    } else {
+        jitter(index, phases)
+    }
+}
+
 /// Shifts a projection so the scene moves by `jitter` pixels (x right, y down) on an image of
 /// `extent` pixels.
 pub fn jittered_projection(projection: Mat4, jitter: Vec2, extent: vk::Extent2D) -> Mat4 {
@@ -114,6 +150,8 @@ pub struct Taa {
     /// Length of the jitter sequence ([`JITTER_PHASES`] at native resolution, more when an
     /// upscaler draws below it: [`jitter_phases`]).
     pub jitter_phases: u32,
+    /// The positions the jitter visits at the shown size (`r.aa.jitter`).
+    pub native_jitter: NativeJitter,
 }
 
 impl Taa {
@@ -143,6 +181,7 @@ impl Taa {
             enabled: true,
             bloom_strength: 0.04,
             jitter_phases: JITTER_PHASES,
+            native_jitter: NativeJitter::default(),
         })
     }
 
@@ -186,7 +225,7 @@ impl Taa {
         camera: CellPos,
     ) -> TaaFrame {
         let jitter = if self.enabled {
-            jitter(self.frame_index, self.jitter_phases)
+            jitter_of(self.native_jitter, self.frame_index, self.jitter_phases)
         } else {
             Vec2::ZERO
         };
@@ -310,6 +349,38 @@ mod tests {
         };
         assert_eq!(jitter_phases(native, native), JITTER_PHASES);
         assert_eq!(jitter_phases(half, native), 32);
+    }
+
+    #[test]
+    fn the_rotated_grid_s_jitter_is_centred_and_only_at_the_shown_size() {
+        let mean = ROTATED_GRID.iter().copied().sum::<Vec2>();
+        assert_eq!(mean, Vec2::ZERO);
+        // Each row and each column of a 4 x 4 grid once, and opposite points in turn.
+        for axis in 0..2 {
+            let mut cells: Vec<i32> = ROTATED_GRID
+                .iter()
+                .map(|p| ((p[axis] + 0.5) * 4.0).floor() as i32)
+                .collect();
+            cells.sort_unstable();
+            assert_eq!(cells, [0, 1, 2, 3]);
+        }
+        assert_eq!(ROTATED_GRID[1], -ROTATED_GRID[0]);
+        assert_eq!(ROTATED_GRID[3], -ROTATED_GRID[2]);
+        // A whole number of rounds in the noise's cycle, which repeats with `jitter_phases`.
+        assert_eq!(JITTER_PHASES as usize % ROTATED_GRID.len(), 0);
+        let grid = NativeJitter::RotatedGrid;
+        for i in 0..16 {
+            assert_eq!(
+                jitter_of(grid, i, JITTER_PHASES),
+                ROTATED_GRID[(i % 4) as usize]
+            );
+            // An upscaler's cycle, and the default, are Halton's.
+            assert_eq!(jitter_of(grid, i, 32), jitter(i, 32));
+            assert_eq!(
+                jitter_of(NativeJitter::Halton, i, JITTER_PHASES),
+                jitter(i, JITTER_PHASES)
+            );
+        }
     }
 
     #[test]

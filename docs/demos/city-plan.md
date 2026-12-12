@@ -2863,7 +2863,10 @@ frames, was measured and not built: at 18 px the impostors show as soft puffs, a
 texels change nothing of it (`crossings.png`). The crossing is `--tree-ladder PX`, 9 by default;
 the frame from the air is 39 ms there, 32 at 11 px and 26 at 18, the lumps' village 30.5. Seen
 on the way: the shoots shimmer on a still camera, 2.0 to 2.3 % of the main street's pixels
-between frames for the lumps' 0.3 % (#440). Cut that day without a pixel moved: the rays' opacity micromaps, one for every cluster
+between frames for the lumps' 0.3 % (#440). It is the upscaler's picture following the jitter's
+eight-frame cycle on the sky seen through an open crown, not a shading term (D-116 🟡): over four
+jitter positions (`r.aa.jitter 4`, off by default) half as many pixels change, 0.89 % of the
+image over the cycle for 1.96 %, the lumps' 0.14 for 0.29, and the same in a turn. Cut that day without a pixel moved: the rays' opacity micromaps, one for every cluster
 that draws a card (D-075), `shadow/trace` 13 to 16 % cheaper and a start 5 to 6 s where it took
 13 to 19.
 

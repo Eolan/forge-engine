@@ -195,6 +195,7 @@ command line": `--no-ao` and `--set r.ao=0` give the same image to the pixel.
 | Name | What | Values | Gallery default |
 |---|---|---|---|
 | `r.aa` | anti-aliasing | off, dlaa, dlss, fsr | dlaa where it runs, else fsr |
+| `r.aa.jitter` | the jitter's positions where the frame is drawn at the window's size (DLAA, FSR's anti-aliasing; D-116 🟡, #440): 8 are Halton's; 4 a rotated grid's, a still image's leaf edges shimmering half as much (the main street with leaves as shoots 0.89 % of its pixels over the cycle for 1.96 %), the same in a turn. An upscaler keeps its own longer cycle | 8, 4 | 8 |
 | `r.dlss.mode` | how much smaller DLSS renders under `r.aa dlss` (#377); FSR's mode where DLSS cannot run | quality, balanced, performance, ultra-performance | quality |
 | `r.fsr.mode` | how much smaller FSR renders under `r.aa fsr` (#377) | native, quality (1.5 × smaller), balanced (1.7), performance (2), ultra-performance (3) | native |
 | `r.fsr.sharpen`, `r.fsr.sharpness` | RCAS over FSR's image (D-070), and how strong on AMD's scale | 0, 1; 0..1 | 1; 0.5 |
