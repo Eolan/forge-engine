@@ -269,6 +269,35 @@ Checked and irrelevant: Tencent's US 12,293,451 B2 (precomputed radiance transfe
 - **Derived:** §1's loop arithmetic, §2.2's example, every reach and cost except those measured, and ρ = 0.6.
 - **One file landed on disk unintended:** WebFetch could not parse the GIBS 2024 PDF and saved it (7 MB) outside the repository. It was never opened, and it was deleted the same night.
 
+## 5. Far from an opening (*measured*, #446, D-118)
+
+The room grids light a room facing its window as Forge's path does, and over-light a room reached
+only through doorways, more with each doorway. Linear captures at 15:00 without clouds, the
+laptop, the frame's mean against `r.gi.reference 4`:
+
+| Scene | the probes | the path | ratio |
+|---|---|---|---|
+| The openings lab, room A (its window) | 1042 | 1083 | 0.96 |
+| … room B (one doorway on) | 61.4 | 53.5 | 1.15 |
+| … room C (two doorways on) | 2.86 | 1.72 | 1.67 |
+| The village's landing (from the hall's openings) | 242 | 114 | 2.1 |
+
+- **Where it is:** in the probes' bounce feedback. Their one-bounce light matches the path (41
+  against 37 on the landing). With their hits taking nothing where no grid covers them, the
+  landing reads 124.
+- **What does not change it:**
+  - the lookup's visibility and facing weights;
+  - the grids' inset (0.1 m: 2.80 in room C);
+  - extrapolating past the outer probes (2.92);
+  - painted glass, the leaves kept, one more traced bounce at every hit.
+- **What makes it worse:** denser probes (0.5 m: 3.24, 0.25 m: 3.38).
+- **Reading:** a probe before a doorway sees through it at a wide angle, where the floor, ceiling and
+  side walls beside it see it edge-on. The grid gives them the probe's light, and the feedback
+  hands the excess back, once per doorway. A surface cache does not have it: D-088 measured SHaRC
+  at ×0.99 on the landing where the probes read ×1.50.
+- **Decided:** recorded as the probes' limit (D-118, A). The shipped image indoors reads SHaRC
+  (D-090).
+
 ## Sources
 
 - **Forge:** #353 https://github.com/Eolan/forge-engine/issues/353 ; `docs/research/probe-leaks-indoors.md`, `docs/research/lighting-patents.md`, D-068 in `docs/DECISIONS.md`

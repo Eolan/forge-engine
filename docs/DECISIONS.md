@@ -8887,6 +8887,15 @@ apart (`reports/2026-12-12-night-lamps/room-grid-blend-approach.png`, the build 
 day the map check changes in 0.085 % of the garden's pixels, 0.04 % of the walk's, the others 0 to
 42 pixels. Test `a_grids_share_rises_with_the_approach`.
 
+**Its limit, recorded (2026-12-13, D-118, #446):** the grids light a room facing its window as the
+path does, but over-light a room reached only through doorways, more with each doorway. The
+openings lab (`physics-lab --lab openings`) reads 0.96, 1.15 and 1.67 times the path in its three
+rooms; the village's landing 2.1 times with the probes alone. It is the probes' bounce feedback: a
+probe before a doorway sees more of it than the surfaces beside it. Denser grids make it worse,
+not better (0.5 m: 1.88, 0.25 m: 1.96 in the third room). The shipped image indoors reads SHaRC
+under the bounce (D-090) and does not show it; the captures, a run with rays and no NRD, and what
+still reads the probes under SHaRC do.
+
 *(research: probe-levels-indoors.md; D-068; issue #353)*
 
 ## D-079 — Marks where bodies strike: a pool of run-time decals on static surfaces ✅ (proposed 2026-10-24, accepted the same day, Phase 7)
@@ -11222,6 +11231,13 @@ run as the owner runs it takes SHaRC (`gi/sharc update` 0.10 ms, the frame 5.54 
   3. measure it in a walk, where it trains as it goes.
 
   To decide by the owner.
+
+**Where the probes still light indoors, and by how much (2026-12-13, D-118, #446):** under option 2
+the probes still light the captures and the A/B harness (`r.gi.cache off`), a run with rays and no
+NRD, a mirror ray's hit, the haze's ambient, and SHaRC's misses. There they over-light a room far
+from its openings: 1.15 times the path one doorway from a window, 1.67 two doorways on (the
+openings lab), the village's landing 2.1 times with the probes alone. D-118 records this as the
+probes' limit and leaves them as they are.
 
 ## D-091 — A tree's leaves as shoots at its twigs' tips, a prototype behind `--twig-leaves` ✅ (proposed and decided 2026-10-31, #379; the owner's go on the look the same day: "Yes, finish it"; D-063, D-075)
 
@@ -15340,7 +15356,7 @@ laptop and taken out again (research/thin-occluders.md §11; the code in
 
 **The owner (2026-12-13), told GTAO with A came out better:** "ok then keep gtao with the fix A".
 
-## D-118 — The probes alone over-light a room far from its openings: where it shows, and what to do there 🟡 (proposed 2026-12-13, #446; D-078, D-088, D-090; `physics-lab --lab openings`)
+## D-118 — The probes alone over-light a room far from its openings: where it shows, and what to do there ✅ (proposed 2026-12-13, #446; the owner the same day: "A, as recommended"; D-078, D-088, D-090; `physics-lab --lab openings`)
 
 **The question** (#446). Measured on the laptop with the probes alone (no NRD there, so no traced
 bounce), linear captures against Forge's path (`r.gi.reference 4`) at 15:00 without clouds: the
@@ -15417,3 +15433,10 @@ and the horizon; the landing within 10 %; the outdoors unchanged (the map check'
 
 **For the owner to choose:** A (recommended); A with D; B after the measurement; C; or E as a
 research step.
+
+**Decided** (the owner, 2026-12-13: "A, as recommended"): the limit recorded, the probes left as
+they are. D-078 and D-090 each carry a note of where the probes over-light and by how much, and
+`research/probe-levels-indoors.md` §5 the measurements. The openings lab stays as the test any
+later change is measured on. No image changes. B waits for a measurement on the main machine that
+shows a probe-lit path off, and E for a research step; D stays open if rooms are ever to be judged
+on the laptop.
