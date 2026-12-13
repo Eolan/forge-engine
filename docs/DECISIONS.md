@@ -9189,10 +9189,16 @@ shutters; behind closed shutters they stay open. In full day none is drawn.
   (`DRAWN_GROUP`), whose glass is an opaque fabric drawn after the resolve. The room's lamps no
   longer light the street, the reveal and the frame through it, and the room's probes see the
   cloth. Before that the frame's edges beside the curtain stood lit as by a bare window.
-- **A fault left (#444):** the frame bars' inner faces still take a probe's light that sees the
-  lit room, a one-pixel line beside a curtain, which alternates by 3 levels every other frame on
-  a still camera (265 pixels a frame against 57 without curtains; gone with `r.probes 0`). The
-  probes' leak through a thin wall, unseen while the glass was bare.
+- **A fault found, fixed the next morning (#444):** the frame bars' inner faces took the room's
+  light beside a curtain, a one-pixel line that alternated by 3 levels every other frame on a
+  still camera (265 pixels a frame against 57 without curtains; gone with `r.probes 0`). Not a
+  leak through the wall but the window's room box (`probe_regions`): it started 1 cm before the
+  glass, so a frame bar's side in that strip was in its room's region and took its probes'
+  light. It starts 5 mm behind the glass now, the glass's own boundary: the line reads 0 where it
+  read 243 to 251, the still camera 55 to 65 pixels a frame. By day the map check changes in 0.05
+  to 0.17 % of its pixels at the windows' frames, and the landing in 27 % by up to 11 levels: its
+  hall 2 to 7 % lighter in linear light, the frames' strips there now taking the daylight
+  (against the path, 3.6 times darker in that hall without the bounce, #417, a little farther).
   `reports/2026-12-12-night-lamps/curtain-edge-leak.png`.
 - **Not modelled:** from the room the curtain hangs at the glass, inside the frame, where a real
   one hangs before the reveal from a rail above it.

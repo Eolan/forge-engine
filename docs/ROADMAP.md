@@ -293,7 +293,7 @@ open shutters closed for the night by household (90 of the village's 135 at midn
 night's exposure floor at EV100 +1, the owner's choice the same day; sheers behind 148 of the
 village's 671 clear panes, by household, the same evening (`r.glass.sheers`); curtains drawn for
 the night, by household, that night (89 of the panes at 21:00, `r.glass.curtains`; a frame-edge
-leak left, #444). Left of step 2: shutters on the ground floors, a day look for the owner.
+leak fixed the next morning, #444). Left of step 2: shutters on the ground floors, a day look for the owner.
 
 **Known faults of the latest commits:** the blinds seen from inside (#424), fixed the same evening.
 

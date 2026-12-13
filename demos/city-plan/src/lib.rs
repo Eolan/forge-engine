@@ -3791,11 +3791,13 @@ fn probe_regions(
                 OpeningKind::Window => {
                     // From the window's glass to the inner face. The module stands two thirds
                     // into the wall (`kit`), its glass 5 cm before its back (`modules::window`):
-                    // the box starts 6 cm before it, so the glass's outer face, 2 cm off it, stays
-                    // outside's, its sky's reflection lit by the street's probes. What stands
-                    // before the glass (the frame's outer bars) is outside the room, lit by
-                    // every probe as the walls are.
-                    let from = (wall.thickness * 0.65).clamp(0.12, 0.40) - 0.06;
+                    // the box starts 5 mm behind the glass, so the glass's outer face, 2 cm off
+                    // it, stays outside's, its sky's reflection lit by the street's probes, and its
+                    // inner face is the room's. What stands before the glass (the frame's bars and
+                    // their sides) is outside the room, lit by every probe as the walls are. The
+                    // box started 1 cm before the glass: the strip of a frame bar's side there took
+                    // its room's light through a drawn curtain, a lit line beside it (#444).
+                    let from = (wall.thickness * 0.65).clamp(0.12, 0.40) - 0.045;
                     out.push(RegionVolume {
                         corners: [at(lo, from), at(hi, from), at(hi, deep), at(lo, deep)]
                             .map(corner),
