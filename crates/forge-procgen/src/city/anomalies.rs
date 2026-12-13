@@ -91,11 +91,21 @@ pub enum Kind {
     /// together except if there is another door to a corridor for each. Having to have to go
     /// through a bedroom to reach the second one is very unusual").
     BedroomThroughRoom,
+    /// A walker's capsule ([`super::sweep::WALKER`]) climbing a house's flight, from before its
+    /// foot onto the landing above, meets a solid: a partition, a cupboard, a guard or the floor
+    /// over it (#276; the owner, 2026-10-17: "test with the shape the navigation places are
+    /// supposed to be navigated by"). Found by `city-plan`'s `walker_sweeps`, which sweeps the
+    /// insides as it draws them, not by [`village`].
+    CapsuleOnFlight,
+    /// A walker's capsule passing through a doorway of a house's insides, 0.4 m either side of
+    /// its partition, meets a solid: a partition or its head, the furniture as drawn or a floor
+    /// (#276). Found by `city-plan`'s `walker_sweeps`, as [`Kind::CapsuleOnFlight`].
+    CapsuleInDoorway,
 }
 
 impl Kind {
     /// Every kind, in order.
-    pub const ALL: [Kind; 21] = [
+    pub const ALL: [Kind; 23] = [
         Kind::RoomOutsideWalls,
         Kind::PartitionInOpening,
         Kind::UnlitRoom,
@@ -117,6 +127,8 @@ impl Kind {
         Kind::DoorBlocked,
         Kind::SharpWallCorner,
         Kind::BedroomThroughRoom,
+        Kind::CapsuleOnFlight,
+        Kind::CapsuleInDoorway,
     ];
 }
 

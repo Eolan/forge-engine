@@ -255,12 +255,19 @@ fn made(cli: &Cli) -> anyhow::Result<Option<Made>> {
                 let mut all = city::anomalies::village(&v, &structures);
                 let fills = city::facades::fills(&grammar, &structures, &dress(&structures));
                 all.extend(city::anomalies::openings(&structures, &fills));
+                // A walker's capsule up the flights and through the doorways (#276).
+                all.extend(
+                    city_plan::walker_sweeps(&city::sweep::WALKER, &v.masses, &structures)
+                        .anomalies,
+                );
                 for a in &all {
                     let inside = matches!(
                         a.kind,
                         city::anomalies::Kind::PartitionInOpening
                             | city::anomalies::Kind::UnlitRoom
                             | city::anomalies::Kind::BedroomThroughRoom
+                            | city::anomalies::Kind::CapsuleOnFlight
+                            | city::anomalies::Kind::CapsuleInDoorway
                     );
                     let (y, pitch) = if inside {
                         (a.height.max(1.6), 0.0)

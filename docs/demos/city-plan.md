@@ -980,6 +980,30 @@ mesh to test navigations inside the houses"):
   - **The doorways:** it passes through every doorway of the insides, 0.4 m either side of the
     partition, against the partitions and their heads, the drawn furniture and the floors. All
     350 doorways are clear.
+  - **The misses as anomalies** (2026-12-13): both sweeps are one function, `walker_sweeps`, and
+    what they meet is two anomaly kinds, `CapsuleOnFlight` and `CapsuleInDoorway`, one per
+    flight or doorway at the first place the capsule meets a solid. `--anomalies` prints each with
+    a view at eye height, 1.5 m back along the way (down the flight, or on the doorway's side away
+    from what it met), and its note says what was met: a partition, cupboard or guard, a floor,
+    or a piece of furniture. The test `the_villages_walkers_capsule_anomalies_never_grow` counts
+    them per village size, 400 to 900 m, on the houses as `--anomalies` takes them (dressed,
+    their windows fitted). Every size has none, and the test holds them there.
+
+    | Village | Flights | Doorways | `CapsuleOnFlight` | `CapsuleInDoorway` |
+    |---|---|---|---|---|
+    | 400 m | 14 | 58 | 0 | 0 |
+    | 500 m | 7 | 62 | 0 | 0 |
+    | 600 m | 90 | 410 | 0 | 0 |
+    | 700 m | 138 | 584 | 0 | 0 |
+    | 800 m | 156 | 665 | 0 | 0 |
+    | 900 m | 105 | 464 | 0 | 0 |
+
+    A control shows that the sweep looks: a capsule 1.3 m across meets all 410 of the 600 m
+    village's doorways, each one an anomaly with its view. The flights' test still sweeps every
+    size over two seeds (989 flights) and holds them at none. The sweeps run in `city-plan`'s
+    tests, which CI leaves out with the other demos' tests, not in `forge-procgen`'s
+    `the_villages_anomalies_never_grow`: the solids are the insides as `city-plan` draws them.
+
   Along its open side, away from the walls, each flight has a plastered balustrade 0.9 m over the
   steps' nosings and 7.5 cm thick (`balustrade`), on the string's plane, a box over each tread in
   the walker's pieces. Before, the steps' edges stood open to the corridor, a fall of up to

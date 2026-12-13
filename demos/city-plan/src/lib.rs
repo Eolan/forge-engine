@@ -5670,6 +5670,161 @@ fn interior_floors(
     out
 }
 
+/// What a walker's capsule met in a village's houses ([`walker_sweeps`]).
+pub struct Swept {
+    /// The flights it climbed.
+    pub flights: usize,
+    /// The doorways it passed.
+    pub doorways: usize,
+    /// Each flight or doorway where it met a solid, at the first place it met one: the anomaly
+    /// kinds `CapsuleOnFlight` and `CapsuleInDoorway` ([`forge_procgen::city::anomalies::Kind`]).
+    pub anomalies: Vec<forge_procgen::city::anomalies::Anomaly>,
+}
+
+/// A walker's `capsule` (`city::sweep::WALKER`) swept up every flight and through every doorway
+/// of the houses `masses` with their `structures`, their insides as they are drawn here
+/// (`interior_solids`, `interior_floors`, the furniture of `walk::furnished`): #276, the owner's
+/// "test with the shape the navigation places are supposed to be navigated by". The point
+/// samples stay the fast first pass.
+///
+/// - **A flight:** up its middle from 0.6 m before its first riser (a turning flight's from the
+///   end of its turning steps, behind which stands the back wall) to 0.7 m onto the landing
+///   above, on the floor, each tread and the landing in turn, against the insides' solids (the
+///   flight's own steps are what it climbs) and the upper floors round their stairwells.
+/// - **A doorway:** through its middle, 0.4 m either side of its partition, against the
+///   partitions (their heads over the doorways included), the furniture and the upper floors.
+///
+/// Each place is seen at eye height from 1.5 m back along the way (`--anomalies`).
+pub fn walker_sweeps(
+    capsule: &forge_procgen::city::sweep::Capsule,
+    masses: &[Mass],
+    structures: &[Structure],
+) -> Swept {
+    use forge_procgen::city::anomalies::{Anomaly, Kind};
+    use forge_procgen::city::sweep::{self, Prism};
+    let going = cores::GOING;
+    let mut out = Swept {
+        flights: 0,
+        doorways: 0,
+        anomalies: Vec::new(),
+    };
+    for (i, (m, s)) in masses.iter().zip(structures).enumerate() {
+        let Some(inner) = interior::house(m, s) else {
+            continue;
+        };
+        let solids = interior_solids(s, &inner, m.height);
+        let floors = interior_floors(m, s, &inner);
+        let furniture: Vec<(Vec<DVec2>, f64, f64)> =
+            forge_procgen::city::walk::furnished(m, s, &inner)
+                .iter()
+                .map(|p| {
+                    let y = floor_level(s, p.storey);
+                    (p.outline().to_vec(), y, y + p.piece.height())
+                })
+                .collect();
+        // In three runs, a hit's index telling which: the insides' solids less the steps, the
+        // floors, then the furniture (which the doorways alone are swept against).
+        let prisms: Vec<Prism<'_>> = solids
+            .iter()
+            .filter(|(_, _, _, step)| !step)
+            .map(|(ring, y0, y1, _)| (ring, *y0, *y1))
+            .chain(floors.iter().map(|(ring, y0, y1)| (ring, *y0, *y1)))
+            .chain(furniture.iter().map(|(ring, y0, y1)| (ring, *y0, *y1)))
+            .map(|(ring, y0, y1)| Prism { ring, y0, y1 })
+            .collect();
+        let built = prisms.len() - furniture.len();
+        let parts = built - floors.len();
+        let what = |solid: usize| {
+            if solid < parts {
+                "a partition, cupboard or guard"
+            } else if solid < built {
+                "a floor"
+            } else {
+                "a piece of furniture"
+            }
+        };
+        if let Some(stair) = inner.stair {
+            let middle = 0.5 * (stair[0] + stair[1]);
+            let climb = inner.climb.normalize_or_zero();
+            for (k, &r) in inner.risers.iter().enumerate() {
+                if k + 1 >= s.storeys.len() || r == 0 {
+                    break;
+                }
+                out.flights += 1;
+                let base = floor_level(s, k);
+                let top = floor_level(s, k + 1);
+                let rise = (s.storeys[k + 1].level - base) / f64::from(r);
+                let run = f64::from(r - 1) * going;
+                // A turning flight's from the end of its turning steps (its way on from the
+                // corridor: `the_village_flights_feet_are_clear`).
+                let before = if inner.turn.is_some() && r > TURN_STEPS + 1 {
+                    -f64::from(TURN_STEPS) * going
+                } else {
+                    0.6
+                };
+                let path = [middle - climb * before, middle + climb * (run + 0.7)];
+                // The ground under the walker: the floor, the tread it stands on, the landing.
+                let ground = |along: f64, _: DVec2| {
+                    let v = along - before;
+                    if v < 0.0 {
+                        base
+                    } else if v >= run {
+                        top
+                    } else {
+                        base + ((v / going).floor() + 1.0) * rise
+                    }
+                };
+                let hits = sweep::sweep(capsule, &path, 0.05, ground, &prisms[..built]);
+                if let Some(hit) = hits.first() {
+                    out.anomalies.push(Anomaly {
+                        kind: Kind::CapsuleOnFlight,
+                        at: hit.at,
+                        height: hit.ground + 1.6,
+                        from: hit.at - climb * 1.5,
+                        note: format!(
+                            "house {i}: a walker climbing its flight from storey {k} meets {} \
+                             {:.2} m along ({} samples met)",
+                            what(hit.solid),
+                            hit.along,
+                            hits.len()
+                        ),
+                    });
+                }
+            }
+        }
+        for p in &inner.partitions {
+            let t = (p.b - p.a).normalize_or_zero();
+            let n = DVec2::new(-t.y, t.x);
+            let ground = floor_level(s, p.storey);
+            for &(d0, d1) in &p.doors {
+                out.doorways += 1;
+                let middle = p.a + t * ((d0 + d1) * 0.5);
+                let path = [middle - n * 0.4, middle + n * 0.4];
+                let hits = sweep::sweep(capsule, &path, 0.05, |_, _| ground, &prisms);
+                if let Some(hit) = hits.first() {
+                    // Seen from the side away from what it met.
+                    let away = if hit.along >= 0.4 { -n } else { n };
+                    out.anomalies.push(Anomaly {
+                        kind: Kind::CapsuleInDoorway,
+                        at: middle,
+                        height: ground + 1.6,
+                        from: middle + away * 1.5,
+                        note: format!(
+                            "house {i}: a walker through its doorway of {:.2} m on storey {} \
+                             meets {} ({} samples met)",
+                            d1 - d0,
+                            p.storey,
+                            what(hit.solid),
+                            hits.len()
+                        ),
+                    });
+                }
+            }
+        }
+    }
+    out
+}
+
 /// The insides of the houses near the view as the walker's convex pieces, the world's metres:
 /// their partitions, their flights' steps, their upper floors and their furniture.
 fn interior_pieces(
@@ -11432,93 +11587,29 @@ mod tests {
     }
 
     /// A walker's capsule climbs every flight of the village's houses without meeting a solid
-    /// (#276: the owner's "test with the shape the navigation places are supposed to be
-    /// navigated by"): up the flight's middle from 0.6 m before its first riser to 0.7 m onto the
-    /// landing above, on the floor, each tread and the landing in turn, against the insides'
-    /// solids (the flight's own steps are what it climbs) and the upper floors round their
-    /// stairwells. The point tests above stay the fast first pass.
+    /// (#276, [`walker_sweeps`]), at every size and both seeds.
     #[test]
     fn the_village_flights_pass_a_walkers_capsule() {
-        use forge_procgen::city::sweep::{self, Prism};
-        let going = cores::GOING;
+        use forge_procgen::city::anomalies::Kind;
+        use forge_procgen::city::sweep;
         let (mut flights, mut met) = (0, Vec::new());
         for (name, v, structures) in every_village() {
-            for (m, s) in v.masses.iter().zip(&structures) {
-                let Some(inner) = interior::house(m, s) else {
-                    continue;
-                };
-                let Some(stair) = inner.stair else {
-                    continue;
-                };
-                let solids = interior_solids(s, &inner, m.height);
-                let floors = interior_floors(m, s, &inner);
-                let prisms: Vec<Prism<'_>> = solids
+            let swept = walker_sweeps(&sweep::WALKER, &v.masses, &structures);
+            flights += swept.flights;
+            met.extend(
+                swept
+                    .anomalies
                     .iter()
-                    .filter(|(_, _, _, step)| !step)
-                    .map(|(ring, y0, y1, _)| Prism {
-                        ring,
-                        y0: *y0,
-                        y1: *y1,
-                    })
-                    .chain(floors.iter().map(|(ring, y0, y1)| Prism {
-                        ring,
-                        y0: *y0,
-                        y1: *y1,
-                    }))
-                    .collect();
-                let middle = 0.5 * (stair[0] + stair[1]);
-                let climb = inner.climb.normalize_or_zero();
-                for (k, &r) in inner.risers.iter().enumerate() {
-                    if k + 1 >= s.storeys.len() || r == 0 {
-                        break;
-                    }
-                    flights += 1;
-                    let base = floor_level(s, k);
-                    let top = floor_level(s, k + 1);
-                    let rise = (s.storeys[k + 1].level - base) / f64::from(r);
-                    let run = f64::from(r - 1) * going;
-                    // A turning flight's from the end of its turning steps, behind which stands
-                    // the back wall (its way on from the corridor: `the_village_flights_feet_are_
-                    // clear`).
-                    let turned = f64::from(TURN_STEPS) * going;
-                    let before = if inner.turn.is_some() && r > TURN_STEPS + 1 {
-                        -turned
-                    } else {
-                        0.6
-                    };
-                    let after = 0.7;
-                    let path = [middle - climb * before, middle + climb * (run + after)];
-                    // The ground under the walker: the floor, the tread it stands on, the landing.
-                    let ground = |along: f64, _: DVec2| {
-                        let v = along - before;
-                        if v < 0.0 {
-                            base
-                        } else if v >= run {
-                            top
-                        } else {
-                            base + ((v / going).floor() + 1.0) * rise
-                        }
-                    };
-                    for hit in sweep::sweep(&sweep::WALKER, &path, 0.05, ground, &prisms) {
-                        met.push((
-                            name.clone(),
-                            m.lot,
-                            k,
-                            (hit.along * 100.0).round() / 100.0,
-                            hit.solid,
-                        ));
-                    }
-                }
-            }
+                    .filter(|a| a.kind == Kind::CapsuleOnFlight)
+                    .map(|a| format!("{name}: {}", a.note)),
+            );
         }
         println!("{flights} flights climbed by a walker's capsule");
         assert!(flights > 50, "{flights}");
         assert!(
             met.is_empty(),
-            "{} capsule samples meet a solid on {flights} flights (lot, storey, metres along, \
-             solid): {:?}",
-            met.len(),
-            &met[..met.len().min(12)]
+            "{} of {flights} flights meet a walker's capsule: {met:#?}",
+            met.len()
         );
     }
 
@@ -11955,67 +12046,73 @@ mod tests {
         }
     }
 
-    /// A walker's capsule passes every doorway of the village's houses' insides (#276): through
-    /// the doorway's middle, 0.4 m either side of its partition, against the partitions (their
-    /// heads over the doorways included), the furniture as drawn ([`walk::furnished`]) and the
-    /// upper floors.
+    /// The walker's capsule's anomalies in each village ([`walker_sweeps`], #276), counted as
+    /// `forge-procgen`'s `the_villages_anomalies_never_grow` counts the plan's: never more than
+    /// when the check came in, each fix lowering its bound. The houses are taken as
+    /// `city-plan --anomalies` takes them: dressed (the Mediterranean rules, 0.9 m over the
+    /// roofs, seed 12) and their windows fitted to their modules.
     #[test]
-    fn the_village_doorways_pass_a_walkers_capsule() {
-        use forge_procgen::city::sweep::{self, Prism};
-        use forge_procgen::city::walk;
-        let size = 600.0;
-        let site = example::site(size, 10.0);
-        let v = forge_procgen::city::village::village(
-            &site,
-            &forge_procgen::city::village::params(size),
-            1,
-        );
-        let structures = structure::structures(&v.plan, &v.masses);
-        let (mut doorways, mut met) = (0, Vec::new());
-        for (m, s) in v.masses.iter().zip(&structures) {
-            let Some(inner) = interior::house(m, s) else {
-                continue;
-            };
-            let solids = interior_solids(s, &inner, m.height);
-            let floors = interior_floors(m, s, &inner);
-            let furniture: Vec<(Vec<DVec2>, f64, f64)> = walk::furnished(m, s, &inner)
-                .iter()
-                .map(|p| {
-                    let y = floor_level(s, p.storey);
-                    (p.outline().to_vec(), y, y + p.piece.height())
-                })
-                .collect();
-            let prisms: Vec<Prism<'_>> = solids
-                .iter()
-                .filter(|(_, _, _, step)| !step)
-                .map(|(ring, y0, y1, _)| (ring, *y0, *y1))
-                .chain(floors.iter().map(|(ring, y0, y1)| (ring, *y0, *y1)))
-                .chain(furniture.iter().map(|(ring, y0, y1)| (ring, *y0, *y1)))
-                .map(|(ring, y0, y1)| Prism { ring, y0, y1 })
-                .collect();
-            for p in &inner.partitions {
-                let t = (p.b - p.a).normalize_or_zero();
-                let n = DVec2::new(-t.y, t.x);
-                let ground = floor_level(s, p.storey);
-                for &(d0, d1) in &p.doors {
-                    doorways += 1;
-                    let middle = p.a + t * ((d0 + d1) * 0.5);
-                    let path = [middle - n * 0.4, middle + n * 0.4];
-                    let hits = sweep::sweep(&sweep::WALKER, &path, 0.05, |_, _| ground, &prisms);
-                    if let Some(hit) = hits.first() {
-                        met.push((m.lot, p.storey, d1 - d0, hit.solid));
-                    }
+    fn the_villages_walkers_capsule_anomalies_never_grow() {
+        use forge_procgen::city::anomalies::{Kind, count};
+        use forge_procgen::city::sweep::{self, Capsule};
+        let grammar = Grammar::parse(facades::MEDITERRANEAN).expect("the rules");
+        // The other sizes' own, where they had some when the kinds came in (2026-12-13).
+        let since: [(f64, Kind, usize); 0] = [];
+        let mut over = Vec::new();
+        for size in [400.0, 500.0, 600.0, 700.0, 800.0, 900.0] {
+            let site = example::site(size, 10.0);
+            let v = forge_procgen::city::village::village(
+                &site,
+                &forge_procgen::city::village::params(size),
+                1,
+            );
+            let mut structures = structure::structures(&v.plan, &v.masses);
+            let every: Vec<usize> = (0..v.masses.len()).collect();
+            let dressed = facades::dress(&grammar, &structures, &v.masses, &every, 0.9, 12).0;
+            let fills = facades::fills(&grammar, &structures, &dressed);
+            facades::fit_windows(&mut structures, &fills);
+            let swept = walker_sweeps(&sweep::WALKER, &v.masses, &structures);
+            println!(
+                "{size} m: {} flights, {} doorways",
+                swept.flights, swept.doorways
+            );
+            for a in &swept.anomalies {
+                println!("{size} m, {:?}: {}", a.kind, a.note);
+            }
+            if size == 600.0 {
+                assert!(swept.flights > 20, "{}", swept.flights);
+                assert!(swept.doorways > 200, "{}", swept.doorways);
+                // A control, so a sweep that finds nothing has looked: a capsule 1.3 m across
+                // meets doorways of 0.8 to 0.9 m, each an anomaly seen from 1.5 m off it.
+                let wide = Capsule {
+                    radius: 0.65,
+                    ..sweep::WALKER
+                };
+                let fat = walker_sweeps(&wide, &v.masses, &structures);
+                let met = count(&fat.anomalies, Kind::CapsuleInDoorway);
+                println!("600 m, a capsule 1.3 m across: {met} doorways met");
+                assert!(met > fat.doorways / 2, "{met} of {}", fat.doorways);
+                assert!(
+                    fat.anomalies
+                        .iter()
+                        .all(|a| (a.from.distance(a.at) - 1.5).abs() < 1e-6),
+                    "{:?}",
+                    fat.anomalies.first()
+                );
+            }
+            for kind in [Kind::CapsuleOnFlight, Kind::CapsuleInDoorway] {
+                let bound = since
+                    .iter()
+                    .find(|&&(s, k, _)| s == size && k == kind)
+                    .map_or(0, |&(_, _, b)| b);
+                let n = count(&swept.anomalies, kind);
+                println!("{size} m, {kind:?}: {n} ({bound} at most)");
+                if n > bound {
+                    over.push(format!("{size} m: {n} {kind:?}, {bound} at most"));
                 }
             }
         }
-        println!("{doorways} doorways passed by a walker's capsule");
-        assert!(doorways > 200, "{doorways}");
-        assert!(
-            met.is_empty(),
-            "{} of {doorways} doorways meet a walker's capsule (lot, storey, width, solid): {:?}",
-            met.len(),
-            &met[..met.len().min(12)]
-        );
+        assert!(over.is_empty(), "{over:?}");
     }
 
     /// The village houses' probe regions (D-068), as the lookup finds them: each room's middle
