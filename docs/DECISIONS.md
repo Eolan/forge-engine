@@ -15339,3 +15339,81 @@ laptop and taken out again (research/thin-occluders.md §11; the code in
 - **The cost:** the `ao/*` zones 0.32 to 0.33 ms with A, 0.70 to 0.75 with Blender.
 
 **The owner (2026-12-13), told GTAO with A came out better:** "ok then keep gtao with the fix A".
+
+## D-118 — The probes alone over-light a room far from its openings: where it shows, and what to do there 🟡 (proposed 2026-12-13, #446; D-078, D-088, D-090; `physics-lab --lab openings`)
+
+**The question** (#446). Measured on the laptop with the probes alone (no NRD there, so no traced
+bounce), linear captures against Forge's path (`r.gi.reference 4`) at 15:00 without clouds: the
+village's landing reads 2.1 times the path (242 against 114 cd/m², its walls 3.4 times), the hall
+at 21:00 1.25 times. The lab built for it (7e1c58f3, `docs/demos/physics-lab.md`, "`openings`")
+reproduces it in three rooms in a row with the village's regions and grids: the room facing its
+window 0.96, the next one through a doorway 1.15, the one beyond 1.67. The probes' excess grows
+with each doorway between a room and its opening.
+
+**Where it shows, and where it does not:**
+- **Not in the shipped image indoors on a card with NRD and SHaRC** (the main machine, a player's
+  preset with rays): the bounce's hits in a room read SHaRC (D-090, option 2), which D-088
+  measured on the landing at ×0.99 where the probes read ×1.50.
+- **Not in the tier without rays** (D-108; the laptop's first-launch preset): a room's light comes
+  from its cube there, not from the probes.
+- **It shows:**
+  - in the captures and the A/B harness, which keep `r.gi.cache off` (D-090): the bounce's hits
+    read the probes;
+  - in a run with rays and no NRD (the laptop's scripted runs): the probes light alone;
+  - in what still reads the probes indoors under SHaRC: a mirror ray's hit, the haze's ambient,
+    SHaRC's misses (its first frames in a place).
+
+**What it is** (#446's trials, each reverted; the figures on the issue):
+- **All of it is in the probes' bounce feedback:** their one-bounce light matches the path (41
+  against 37); with their hits taking nothing where no grid covers them, the landing reads 124.
+- **Not the lookup:**
+  - neither its visibility nor its facing weights (240 and 238 against 242);
+  - nor the grids' inset (0.1 m: room C 2.80 against 2.86);
+  - nor extrapolating past the outer probes in place of clamping (2.92);
+  - nor denser probes, which make it worse (0.5 m 3.24, 0.25 m 3.38).
+- **Not what a probe's ray meets:**
+  - painted glass, the leaves kept, or one more traced bounce at every hit (249);
+  - back faces in the path.
+- **Reading:** the limit D-088 met. The probes float in the air, and one before a doorway sees
+  through it at a wide angle where the floor, ceiling and side walls beside it see it edge-on.
+  The grid gives those surfaces the probe's light, and they hand the excess back to the probes
+  through the bounce feedback, once more per doorway. SHaRC measures the light on the surfaces
+  themselves, which is why it does not have the fault.
+
+**The options:**
+- **A, record the limit and leave the probes:** D-078 and D-090 say where the probes over-light
+  and by how much; the lab stays as its test. Nothing changes in any image; the captures and the
+  laptop's rays-on runs keep the excess in rooms far from their openings.
+- **B, the probes' rays read SHaRC at their hits in a room, where SHaRC runs:** what reads the
+  probes indoors (mirror rays' hits, the haze, SHaRC's own misses) takes the surfaces' light. The
+  probes' pass would compile SHaRC's headers, as `gi/trace` does. Not deterministic, so off in
+  scripted runs, as SHaRC is; the captures keep the excess. Cost to measure on the main machine;
+  the probes' rays are 4.99 ms of the laptop's village frame today.
+- **C, the captures read SHaRC indoors, judged by error:** the captures show the shipped image;
+  the 0-pixel rule (D-016) then holds only with `r.gi.cache off`, as a separate check. D-090
+  declined this.
+- **D, the laptop gets NRD and SHaRC:** its rays-on runs then show the shipped image indoors. Both
+  are git-ignored and local: `tools/fetch-nrd.sh` downloads and builds NRD (the owner's go needed),
+  and SHaRC's headers would come from the main machine's `sharc-sdk/`.
+- **E, a deterministic surface cache of Forge's own under the probes:** fixes every place that
+  reads the probes, captures included. A research project first: D-088's port is
+  nondeterministic, and its deterministic entry rule read on a live patent (below).
+
+**Recommended: A, with D if the owner wants to judge rooms on the laptop.** The shipped image
+indoors is already right (SHaRC), the tier without rays never reads the probes, and no probe
+tweak measured fixes it. B waits for a measurement on the main machine showing a probe-lit path
+off: a mirror's reflection of the hall, the haze in a room.
+
+**Patents** (D-088's notes; not legal advice): B uses SHaRC as NVIDIA designed it (D-088's
+amendment). E meets NVIDIA's US 12,394,144 B2 (consistent sampling for spatial hashing, to about
+2041-12-08), on which the port's deterministic entry rule read. An entry whose point no election
+picks would stay out of its claim 1, but that is to be read again before any build. The owner
+accepted the risk of NVIDIA's Pantaleoni family and Keller's path space filtering for the port
+(D-088).
+
+**The test for B or E:** the openings lab's three rooms within 10 % of the path at 15:00, noon
+and the horizon; the landing within 10 %; the outdoors unchanged (the map check's street views
+0 pixels with `r.gi.cache off`); the probes' passes before and after.
+
+**For the owner to choose:** A (recommended); A with D; B after the measurement; C; or E as a
+research step.
