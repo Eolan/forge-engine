@@ -15337,3 +15337,5 @@ laptop and taken out again (research/thin-occluders.md §11; the code in
   0.57; the map check's every view changes (ꟻLIP mean 0.13 to 0.16 in the rooms) and its walls
   take a grain.
 - **The cost:** the `ao/*` zones 0.32 to 0.33 ms with A, 0.70 to 0.75 with Blender.
+
+**The owner (2026-12-13), told GTAO with A came out better:** "ok then keep gtao with the fix A".
