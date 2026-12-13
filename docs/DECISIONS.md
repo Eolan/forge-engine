@@ -1581,6 +1581,10 @@ dark between the bars", "it's moving with the camera movement".
 Picture: `reports/2026-12-12-night-lamps/balcony-bars-occlusion.png`. Since D-117 (the same day) the
 railings are left out of the occlusion's depth by their material; `r.ao.thin` stays off.
 
+**The level each sample reads** (the log₂ of its distance on the screen, XeGTAO's rule after SAO's)
+meets, on a plain reading, every element of NVIDIA's US 9,111,393 B2, active to 2033-10-26: D-119 🟡
+(#443, 2026-12-13) proposes every sample from the first level, after a measurement.
+
 ## D-031 — Reflections start with the sky: Fresnel-weighted, from the sky-view table ✅ (2026-09-25)
 
 Research step (4) is hybrid reflections: rays on the RTX tiers (SSR first, then rays on a
@@ -15440,3 +15444,155 @@ they are. D-078 and D-090 each carry a note of where the probes over-light and b
 later change is measured on. No image changes. B waits for a measurement on the main machine that
 shows a probe-lit path off, and E for a research step; D stays open if rooms are ever to be judged
 on the laptop.
+
+## D-119 — The occlusion's depth level and NVIDIA's US 9,111,393: keep it, read every sample from the first level, or ask a counsel 🟡 (proposed 2026-12-13, #443; D-030, D-117; research/thin-occluders.md §7)
+
+**The question** (#443, met while researching #442). The occlusion (D-030) took XeGTAO's level
+choice as it is: each depth sample reads the level of the distance chain that its distance on the
+screen picks, by a base-two logarithm. NVIDIA's US 9,111,393 B2 claims an ambient obscurance map
+made that way. Does the code as built read on it, and what would avoid it? Not legal advice: a
+plain reading, so the owner can judge and a counsel can be briefed quickly.
+
+**The owner** (2026-12-13, while this was written): ""sampling a hierarchical depth map" is too
+vague and is how every advanced 3D game works, the patent is probably not about this particular
+point which is too vague". The title is that vague; the claims are not. What they need is narrower than the title and is this point: a sample's
+level from the log of its screen distance, for an ambient obscurance map. Forge's other levels
+picked by a log are not concerned: the culling's pyramid (`pyramid_visible` in `meshlet.slang`, a
+level from a rectangle's size), the near light without rays (D-108, `screen_gi.slang`, one
+half-resolution depth), the sky's and the textures' levels. None makes an ambient obscurance map,
+or picks a level by a sample's distance from a pixel. The question is one line of `gtao.slang`.
+
+**The patent** (Google Patents, read 2026-12-13 through WebFetch and web searches; the shared
+browser was not used and no PDF was downloaded). The fetch tool returns at most 125 characters of
+a page word for word, and the claims came back only as summaries, four times (two fetches, two
+searches), consistent with each other. So the claims below are summarised, not quoted; the
+description's equation was read word for word.
+- "System, method, and computer program product for sampling a hierarchical depth map"; NVIDIA;
+  Morgan McGuire, David Luebke, Michael Mara. Application 13/685,599 filed 2012-11-26, no earlier
+  priority; granted 2015-08-18.
+- Google: active, "Adjusted expiration" 2033-10-26 (20 years from filing is 2032-11-26, so about
+  eleven months of term adjustment). The 4th- and 8th-year fees paid (2019-01-28, 2023-01-21; from
+  the summary). The 12th-year fee falls due by 2027-02-18, 2027-08-18 with the surcharge; unpaid,
+  the patent lapses then.
+- Family: US 2014/0146045 A1; DE 10 2013 222 685 (a B4 of 2024-03-21, from the summary, its claims
+  not read); TW I514315 B; CN 103838548 A (withdrawn, from the summary). No EP, JP or KR member seen.
+- 20 claims. Three independent ones carry the same steps: 1 (a method), 14 (a computer-readable
+  medium), 17 (a system with a processor). Claim 1, its elements:
+  1. a hierarchical depth map of at least two levels is generated (the one phrase a summary
+     quoted: "generating a hierarchical depth map including at least two levels");
+  2. a value for a sample pixel is read from a target level of the map;
+  3. the target level comes from the base-two logarithm of a ratio: the screen-space distance
+     between the sample pixel and the target pixel, over a "screen-space radius increment value";
+  4. an ambient obscurance map is generated from the value.
+- The description: the increment q′ is the distance from the target pixel at which the level read
+  changes; the level is m = ⌊log₂(h′/q′)⌋, clamped to the map's levels; q′ is typically 8 to 32
+  pixels. That is SAO's rule (McGuire, Mara, Luebke, "Scalable Ambient Obscurance", HPG 2012).
+- The dependent claims, against Forge:
+
+  | Claims | They add | Forge |
+  |---|---|---|
+  | 2 to 4 | a first level at half the base's resolution; a third level | yes (five levels, each half) |
+  | 5 to 7 | a coarser level holds a subset of the finer one's values, picked by a rotated grid | no: a weighted average of 2 × 2 |
+  | 8 | the increment set from the resolution, the GPU's core count or its cache size | a constant (XeGTAO's 3.3): arguably no |
+  | 9 | the base level filled from a depth buffer rendered on the GPU | yes |
+  | 10 | several samples per target pixel, each from its own level | yes (18) |
+  | 11 to 13 | bilateral filtering of the result, two passes of seven taps | no: one 3 × 3 pass |
+  | 18 to 20 | a multi-core GPU (18, 19); the rotated grid (20) | yes; no |
+
+**Forge against claim 1** (`shaders/gtao.slang`, `crates/forge-render/src/gtao.rs`; on a plain
+reading):
+
+| Element | Forge | Met? |
+|---|---|---|
+| 1. A hierarchical depth map, two levels or more | `ao/depth chain`: the view-axis distance of every pixel and four levels at half resolution each, each texel a 2 × 2 average weighted towards the near samples (`prefilter0_main`, `prefilter_main`) | yes |
+| 2. A sample pixel's value read from a target level | each of a pixel's 18 samples (3 slices × 3 steps × 2 sides): `chain.SampleLevel(point_clamp, uv, level)` | yes |
+| 3. The level from log₂(distance / increment) | `level = clamp(log2(length(offset)) − 3.3, 0, 4)`, `offset` the sample's distance in pixels: log₂ of the distance over 2^3.3 = 9.8 px. The sampler's nearest-mip rounding makes it ⌊log₂(d / 7.0 px)⌋, the description's own equation, with q′ just under its 8 to 32 | yes |
+| 4. An ambient obscurance map from the values | the samples' horizons give `ao/gtao`'s image, denoised, which scales the sky's light | yes |
+
+Every element of claims 1, 14 and 17 is there; the narrower dependents (the rotated grid, the
+two-pass filter) are not. Writing log₂(d) − c instead of log₂(d / q′) is the same number by the
+logarithm's identity, and GTAO's horizons instead of SAO's obscurance estimator change nothing in
+these claims as summarised. XeGTAO (Intel, 2021, MIT) took the rule from SAO; its licence
+carries no licence to NVIDIA's patent. How widely the rule has shipped since says nothing of a
+licence; no assertion of the patent was searched for.
+
+**Prior art** (for a counsel; the filing date is 2012-11-26, and the law before March 2013
+applies to it):
+- **SAO itself** (HPG, June 2012), the inventors' paper five months before the filing: in the US,
+  inside the year the old law left an inventor's own publication, so not prior art there. Germany
+  has no such year, and the paper predates the priority date: the German member's claims, granted
+  in 2024, are likely narrower (not read).
+- **Snyder and Nowrouzezahrai, "Fast Soft Self-Shadowing on Dynamic Height Fields"** (EGSR 2008,
+  Computer Graphics Forum 27(4)): a horizon search over "a multi-resolution pyramid on the height
+  field", whose coarser levels are read as the caster's distance from the receiver grows: a
+  sampling logarithmic in distance (the abstract, *read*), for soft shadows from low-frequency
+  light. Four years before the filing and not among the patent's citations as summarised: the
+  nearest prior art found. Whether it anticipates (a height field rather than a screen's depth, a
+  level indexed by distance rather than the log of a ratio, shadowing rather than an obscurance
+  map) is a counsel's question.
+- **Cited on the patent**, so weighed by the examiner: Hoang and Low's multi-resolution SSAO (2010,
+  2012), Nichols and Wyman's multiresolution splatting (2009), Nichols, Shopf and Wyman's
+  hierarchical image-space radiosity (2009), Soler et al. (2010).
+- **One depth resolution, no level per sample** (*from memory*, not re-read): Crytek's SSAO
+  (Mittring 2007), NVIDIA's HBAO (Bavoil, Sainz, Dimitrov 2008), McGuire's Alchemy AO (HPG 2011),
+  to which SAO added the hierarchy. They anticipate nothing in element 3; they are the way B goes
+  back to.
+- **Later choices** (*read* in their sources): XeGTAO, SAO's rule with the offset 3.3, which its
+  header calls the "main trade-off between performance (memory bandwidth) and quality"; Blender's
+  EEVEE 2.8x, the level from the step's index (`max(i - jitter * 4.0, 0.0) * aoQuality`, capped at
+  6), its steps growing geometrically; EEVEE 4.2's horizon scan, `1.0 + saturate(float(j) -
+  noise.w) * lod_factor`: level 1 for the first step, 1 + `lod_factor` from the third, the second
+  in between by its noise.
+
+**The options.**
+- **K, keep as is.** No change to the image or the cost. The risk: on a plain reading the
+  occlusion as built practises claims 1, 14 and 17 wherever Forge is made, used or sold in the US
+  until 2033-10-26 (2027-08-18 if the 12th-year fee goes unpaid), and perhaps in Germany to
+  2033-11-07 if the German claims read the same (not read). Which acts count where:
+  research/lighting-patents.md §4.
+- **B, every sample from the chain's first level.** `gtao_main` loads level 0 at the sample's
+  rounded pixel; the chain's four coarser levels are no longer built (`prefilter_main`'s
+  dispatches go); D-117's thin sign stays as it is in level 0. Elements 1 and 3 are gone outright:
+  the way of the art before SAO.
+  - **Where the image changes:** only samples farther than 14 px from their pixel (nearer ones read
+    level 0 today, the level rounding to 0 below 2^3.8 px). At 1600 × 900 and the 70° field, that
+    is surfaces within about 100 m on the laptop (the 1.5 m radius) and 40 m under the traced
+    bounce (0.6 m).
+  - **How:** a far sample reads one pixel's distance instead of an average of 4 to 256. That means
+    more change from pixel to pixel and frame to frame on fine geometry (leaves, grilles, gravel),
+    which the 3 × 3 denoise and the anti-aliasing must average: a shimmer risk, the owner's first
+    concern.
+  - **The cost** (an estimate, not measured): the coarse levels keep the far reads in small images
+    that stay in the first-level caches. Level 0 spreads them over 5.8 MB at 1600 × 900, which
+    fits the second-level cache of both GPUs (32 MB on the laptop's RTX 5060, 48 MB on the 5070
+    Ti; *from memory*), so the 2012 penalty should not come back whole: SAO's 7× at 2560 × 1600 is
+    for all its changes together. Guess: `ao/gtao` +0.05 to +0.3 ms on the laptop at 1600 × 900
+    (0.34 ms today), less the four dispatches of `ao/depth chain`.
+  - **A cheap measurement first:** raise `DEPTH_MIP_SAMPLING_OFFSET` past the screen's size in a
+    trial (not committed). Every sample then reads level 0 with nothing else changed.
+- **C, the level from the step's index** (Blender's way since 2.8): step j reads level j, whatever
+  its distance. Close up, the last step reads level 2 where today it reads 4 (more detail and more
+  cost); far off it reads 2 where today it reads 0 (coarser, on surfaces whose occlusion is fading
+  out anyway). Its cost lies between today's and B's. No logarithm is computed, but the level
+  still grows with the sample's distance. With steps that doubled (EEVEE 2.8x at `aoQuality` 1)
+  the index would be log₂ of the distance over the first step: the claimed number computed another
+  way. Forge's steps grow by the square of (j + noise) / 3, so here it is not; whether a counsel
+  would call it an equivalent is open. Weaker than B.
+- **L, ask a counsel** for a freedom-to-operate opinion on the US patent and its German member,
+  with Snyder and Nowrouzezahrai 2008 as the lead on validity, and SAO's paper on the German one.
+  It costs a fee and settles what a plain reading can only describe; it is needed before any
+  release in the US or Germany if K is kept. The claims' wording, unconfirmed here, comes with it
+  (or with the PDF, which needs the owner's go to download).
+- **Rejected:** deinterleaved depth (Bavoil 2014; NVIDIA's application on it abandoned, §7). It is
+  kind to the cache without a hierarchy, but rewrites the sampling for a cost B may not have. A
+  level from the pixel's screen radius, one for all its samples, is still the log of a distance.
+
+**Recommended: B, after its measurement.** First the trial offset: `ao/*` on the laptop at
+1600 × 900 and the main machine at 1440p, before and after; the map check with its ꟻLIP numbers;
+the forest turn's flicker as #440 measured it; D-117's ratio behind the railing unchanged within
+0.02. If the cost stays under about 0.1 ms on the laptop and the flicker does not rise, build B:
+the question goes, and the chain gets simpler. If it costs more, keep K and ask a counsel (L)
+before the first release; the 12th-year fee may settle it in 2027. C only on a counsel's word.
+
+**For the owner to choose:** B after the measurement (recommended); K, keeping the line as it is
+(the owner's reading, with the risk above); K and L; or C. Nothing is changed until then.

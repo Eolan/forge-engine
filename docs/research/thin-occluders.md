@@ -283,6 +283,7 @@ up, not that nothing exists. Statuses and expiries are Google's. Not legal advic
 | CN 102592305 A, depth-peeling layers for SSAO | Zhejiang University | deemed withdrawn 2014 | — | free (*read*) |
 | US 5,720,020 A, refraction from back and front faces | IBM | lapsed 2006 | — | free (*read*) |
 | US 7,538,766 B2, "Pre-computed shadow fields" | Microsoft | filed 2005-06-08, no term adjustment | Fields round an occluder, read at receivers, for soft shadows | past its 20 years (expired by 2025-06-08 at the latest; *search-recorded*): H is free of it |
+| US 9,111,393 B2, "sampling a hierarchical depth map" (McGuire, Luebke, Mara) | NVIDIA | US, filed 2012-11-26; DE (B4 2024), TW, CN (withdrawn); 8th-year fee paid 2023; active, adjusted expiry 2033-10-26 (2027-08-18 if the 12th-year fee goes unpaid) | A depth map of two levels or more; a sample's value read from the level given by log₂ of its screen distance from the target pixel over a "screen-space radius increment"; an ambient obscurance map from it (claims 1, 14, 17; summarised four times, the wording not read) | Not A, H or C, which neither add nor remove it. D-030 as built meets every element on a plain reading (`gtao.slang`'s level, XeGTAO's rule after SAO's): D-119 🟡, #443 (*read*, the claims as summaries) |
 
 **Nothing found** on: a bitmask or sector occlusion with an assumed thickness (Therrien et al., and
 what option C would build); GTAO and its heuristic (no patent under Activision found); deep
@@ -303,6 +304,13 @@ al., HPG 2012), and XeGTAO's, which Forge's occlusion took as it is (`gtao.slang
 D-030 as built, not on this proposal, which neither adds nor removes it. Filed for the owner as its
 own issue (#443). The alternatives there: the level from the step's index (Blender), or every sample
 from the first level (as `screen_gi.slang` does).
+
+**Since** (#443, 2026-12-13): the claims read again, as summaries (the fetch tool returns no more
+than 125 characters of a page word for word), the description's equation word for word (SAO's
+⌊log₂(h′/q′)⌋): every element of claims 1, 14 and 17 is met by `gtao.slang`'s level on a plain
+reading, the narrower dependents (a rotated grid, a two-pass filter) are not. The proposal, with
+the prior art for a counsel (Snyder and Nowrouzezahrai's height-field pyramid of 2008 the nearest),
+is D-119 🟡: every sample from the first level, after a measurement of its cost and shimmer.
 
 **D-108's owed search** (the near light's visibility bitmask, step 4): the bitmask rows above are
 that search's first pass, with the same weakness.
