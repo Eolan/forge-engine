@@ -165,3 +165,12 @@
 # GPU code and shaders: Tier 0 also runs its sets on the fallback path and under validation.
 "shaders/**" = true
 "crates/forge-render/**" = true
+
+[docs]
+# Words alone (D-043 amended, 2026-12-13): nothing the build, the tests or Clippy reads; the
+# credits check reads docs/credits-crates.md. When every path not yet pushed matches one of these,
+# verify.sh runs the docs tier, that check alone, and CI skips the push: its `paths-ignore`
+# (.github/workflows/ci.yml) lists the same patterns. Keep the two in step.
+"**/*.md" = true
+"docs/**" = true
+"reports/**" = true

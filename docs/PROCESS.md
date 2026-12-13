@@ -77,11 +77,34 @@ runs it:
 
 | Tier | When | What runs |
 |---|---|---|
-| gate | Every changed path maps to no capture: `docs/`, `reports/`, Markdown, `tools/credits/` | fmt, clippy `-D warnings`, the tests, the credits check |
+| docs | Everything not yet pushed (the commits since `origin/main`, the working tree) is words: Markdown, `docs/`, `reports/` (`[docs]` in `tools/impact.toml`) | The credits check alone. Push, and post the issue's summary at once: CI skips the push |
+| gate | Every changed path maps to no capture: `tools/credits/`, `.gitignore`, the headless crates | fmt, clippy `-D warnings`, the tests, the credits check |
 | 0 | Every changed path is mapped in `tools/impact.toml` | The gate, the sentinels and the sets the paths select, on the mesh path. `--recook` when `forge-procgen` or `forge-geom` changed. With GPU code or shaders (`forge-render`, `shaders/`), also the fallback and the validation of those sets |
 | 0, the day check (D-071) | A path is not mapped: `forge-gpu`, `forge-app`, the render graph, a shared pass or shader, `Cargo.lock`, the toolchain, the scripts | The gate and the sentinels on both paths, with their validation: a few minutes. The sets the mapped paths select, and the rest of the batch, run that night |
 | 1 | The night check (`tools/night.sh`), `--tier 1`, or no accepted set yet | The full batch on both paths, validation, and the timings with `--timings BASE_BIN` |
 | 2 | A milestone: every ~5 commits (the night check runs it when due), before a showcase, when a system closes (`--tier 2`) | Tier 1, the batch again with `FORGE_ASYNC=0` (it must match), `tools/origins.sh`, and the real-time tour for the owner to watch |
+
+**The docs tier** (D-043 amended; the owner, 2026-12-13): a push of words alone runs no build.
+- **Why:** nothing in the gate reads Markdown, `docs/` or `reports/`. No crate includes a
+  Markdown file (`include_str!`, `#[doc]`), fmt and Clippy read Rust, the Luau check reads Luau,
+  and the scripts kept with the reports are never run. Only the credits check reads a doc,
+  `docs/credits-crates.md`, so it runs. On 2026-12-13, D-119's push (07c71b41) ran the full cold
+  gate on the laptop: 7.5 minutes of build, then the tests and Clippy, for a Markdown edit.
+- **What it looks at:** what a push would bring, the commits since `origin/main` as last
+  fetched and the working tree (`--committed`: the commits only). It doesn't use the accepted
+  set: CI has seen what is pushed, and a machine without accepted sets (the laptop) gets the tier
+  too. A stale `origin/main` only adds paths, so fetch before the check to get the tier.
+- **Forcing it:** `--tier gate` still runs the whole gate on words. `--tier docs` on other
+  paths runs the credits check alone and says so.
+- **CI skips such a push** (`paths-ignore` in `.github/workflows/ci.yml`, on `push` only):
+  - **Pull requests keep every run:** the ruleset requires both jobs, and a workflow its paths
+    skip would leave them waiting.
+  - **The cost:** `main`'s CI status is the last code push's. A docs commit at the tip shows no
+    run, and `gh run list` lists code pushes only. A red `main` can then come only from a code
+    push. A toolchain release that breaks Clippy shows on the next code push, not on whichever
+    push comes first.
+  - **The saving:** in the 100 pushes before 2026-12-13, 26 were words alone. Each took 14 to
+    23 minutes of both runners, 481 minutes of runs in all.
 
 **The night check** (D-071, the owner's choice of 2026-10-18): the full batch moved out of
 the day. Under DLAA (D-070) a Tier 1 takes about 25 minutes, and every push of a shared
@@ -255,6 +278,7 @@ Measured on 2026-10-02 (RTX 5070 Ti):
 | Change | Tier | Time |
 |---|---|---|
 | a docs-only change | gate | 16 s (55 s with clippy's first run in a tree) |
+| a docs-only change, 2026-12-13 (laptop, RTX 5060) | docs | 3 s; 51 s in a fresh tree, the credits tool's first build (the gate's cold build alone took 7.5 min there) |
 | #133 (`def84e5`) against its parent | 0: sentinels, island, city; recooked | 233 s in all: 23 captures with the island cooked again (218 s), the gate beside them |
 | #133 by hand, before this tool | 0 | about 4 min of captures |
 | `ec4e626` (#133 to #135 since the last accepted set), `--tier 2 --timings` | 2 | 1 592 s (26.5 min) in all |

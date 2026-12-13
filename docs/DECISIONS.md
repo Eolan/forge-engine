@@ -2404,6 +2404,31 @@ Not chosen: the full batch every time (too slow), and the sentinels alone (an is
 must see the island). A 3DMark-style benchmark in one process ("forge-mark") is a later step,
 run far less often.
 
+**Amendment ✅ (proposed and accepted 2026-12-13, #448; the owner: "push to main"): a docs
+tier, and CI skips a push of words.** The owner, while D-119's Markdown-only push (07c71b41)
+ran the full cold gate on the laptop (a 7.5-minute build, then the tests and Clippy): "you
+changed only md files no ? no code ? were clippy and the gate necessary runs then ?", then
+"since no code changed don't wait for CI I think". This entry had put "a change to the docs alone" in the gate, and every tier ran the
+whole gate. On the laptop, which has no accepted set, `verify.sh` even picked Tier 1 for it.
+- **The docs tier:** when everything a push would bring is words (Markdown, `docs/`,
+  `reports/`: `[docs]` in `tools/impact.toml`), `tools/verify.sh` runs the credits check
+  alone (it reads `docs/credits-crates.md`). No build, tests, Clippy, fmt or Luau check: none
+  of them reads those paths (no crate includes a Markdown file). The session pushes and posts
+  the issue's summary without waiting for CI.
+- **What a push would bring,** not the change since the accepted set: the commits since
+  `origin/main` and the working tree. CI has seen what is pushed, and the laptop gets the
+  tier too. The gate-only tier keeps the paths that are code without pixels (`tools/credits/`,
+  the headless crates).
+- **CI skips a push of words** (`paths-ignore` on `push`; pull requests keep every run, which
+  the ruleset's required checks need). The cost: `main`'s CI status is the last code push's,
+  so a red `main` can come only from a code push. A toolchain release that breaks Clippy shows
+  on the next code push, not on whichever push comes first. The saving: 26 of the 100 pushes
+  before this one were words alone, 481 minutes of runs.
+
+Not chosen: keeping CI on every push and only not waiting for it. On a push of words it can
+only report a fault already on `main` (a new toolchain's lint), which the next code push
+reports too, to a session that waits for it.
+
 ## D-044 — A particle liquid for the lab; the heightfield and particles for the world ✅ (2026-10-03)
 
 The owner's request of 2026-10-03 (#155, #156): glass tanks in the physics lab with the water's

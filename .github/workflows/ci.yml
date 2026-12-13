@@ -4,6 +4,14 @@ on:
   pull_request:
   push:
     branches: [main]
+    # A push of words alone (D-043 amended, 2026-12-13): nothing below reads them but the credits
+    # check, which tools/verify.sh's docs tier runs before the push. The same patterns as [docs]
+    # in tools/impact.toml: keep the two in step. Pull requests still run every time: the ruleset
+    # requires both jobs, and a workflow skipped by its paths would leave them waiting.
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'reports/**'
 
 permissions:
   contents: read

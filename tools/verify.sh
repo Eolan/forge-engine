@@ -5,7 +5,7 @@
 # tier asks for, compares them with the last accepted set, and accepts the new set when it
 # passes.
 #
-#   tools/verify.sh [--tier gate|0|1|2] [--base COMMIT] [--committed] [--expect PATTERNS]
+#   tools/verify.sh [--tier docs|gate|0|1|2] [--base COMMIT] [--committed] [--expect PATTERNS]
 #                   [--sets SETS] [--timings BASE_BIN] [--no-accept] [--dry-run] [--rebaseline]
 #   tools/verify.sh --accept DIR [COMMIT]
 #
@@ -17,8 +17,13 @@
 # hand, check out the base first (a worktree), re-baseline it there, then verify the change.
 #
 # The tiers:
-#   gate  every changed path maps to no capture (docs, reports): fmt, clippy, the tests and the
-#         credits check only.
+#   docs  every path not yet pushed (the commits since origin/main, and without --committed the
+#         working tree) is words: [docs] in tools/impact.toml (Markdown, docs/, reports/). The
+#         credits check only; no build, tests or clippy, and CI skips the push (D-043 amended,
+#         2026-12-13). It looks at what is not pushed, not at the accepted set: CI has seen the
+#         rest, and a machine without accepted sets (the laptop) gets it too.
+#   gate  every changed path maps to no capture (tools/credits/, the headless crates): fmt,
+#         clippy, the tests and the credits check only.
 #   0     every changed path is mapped: the gate, the sentinels and the sets the paths select, on
 #         the mesh path; with GPU code or shaders also the fallback and their validation.
 #         A path that is not mapped (shared rendering, Cargo.lock, the toolchain, ...) is the
@@ -100,7 +105,7 @@ while [ $# -gt 0 ]; do
     *) usage ;;
   esac
 done
-case $forced in "" | gate | 0 | 1 | 2) ;; *) usage ;; esac
+case $forced in "" | docs | gate | 0 | 1 | 2) ;; *) usage ;; esac
 # Paths given relative to where the script was called from.
 [ -n "$timings_bin" ] && [[ $timings_bin != /* ]] && timings_bin=$here/$timings_bin
 [ -n "$accept_dir" ] && [[ $accept_dir != /* ]] && accept_dir=$here/$accept_dir
@@ -131,7 +136,7 @@ glob_regex() {
   echo "^$r\$"
 }
 
-paths_re=() paths_sets=() paths_glob=() recook_re=() gpu_re=()
+paths_re=() paths_sets=() paths_glob=() recook_re=() gpu_re=() docs_re=()
 read_impact() {
   local table="" line pattern value regex set
   while IFS= read -r line || [ -n "$line" ]; do
@@ -159,6 +164,7 @@ read_impact() {
         ;;
       recook) [ "$value" = true ] && recook_re+=("$regex") ;;
       gpu) [ "$value" = true ] && gpu_re+=("$regex") ;;
+      docs) [ "$value" = true ] && docs_re+=("$regex") ;;
       *) echo "tools/impact.toml: unknown table [$table]" >&2; exit 2 ;;
     esac
   done < "$impact"
@@ -332,6 +338,21 @@ mapfile -t changed < "${TMPDIR:-/tmp}/verify-paths.$$"
 rm -f "${TMPDIR:-/tmp}/verify-paths.$$"
 # The working tree's own changes, which the build includes whatever --committed says.
 mapfile -t dirty < <({ git diff --name-only --no-renames HEAD; git ls-files --others --exclude-standard; } | sort -u)
+# What a push would bring (the docs tier, D-043 amended): the commits since origin/main as last
+# fetched and, without --committed, the working tree. A stale origin/main only adds paths.
+pushed=$(git merge-base HEAD origin/main 2> /dev/null)
+unpushed=() docs_only=0
+if [ -n "$pushed" ]; then
+  mapfile -t unpushed < <({
+    git diff --name-only --no-renames "$pushed" HEAD
+    [ $committed = 1 ] || printf '%s\n' "${dirty[@]}"
+  } | grep . | sort -u)
+  docs_only=1
+  [ ${#unpushed[@]} -gt 0 ] || docs_only=0
+  for path in "${unpushed[@]}"; do
+    matches "$path" "${docs_re[@]}" || { docs_only=0; break; }
+  done
+fi
 # The demos the change touches (`-p NAME` each): the gate builds and tests them beside the engine,
 # which is all a plain build covers since the demos left the default members (2026-11-01).
 demo_packages=()
@@ -377,6 +398,9 @@ if [ -n "$forced" ]; then
 elif [ -n "$only_sets" ]; then
   tier=0
   why="--sets names the sets the change reaches: $selected"
+elif [ $docs_only = 1 ]; then
+  tier=docs
+  why="words only since origin/main: the credits check; the build, the tests and clippy wait for the next code push, and CI skips this one (D-043 amended)"
 elif [ -z "$base" ]; then
   tier=1
   why="no accepted set in HEAD's history ($accepted_dir): the full batch makes the first"
@@ -398,7 +422,7 @@ else
   tier=0
   why="every changed path is mapped; they select: $selected"
 fi
-[ -n "$base" ] && [ -z "$base_set" ] && [ "$tier" != gate ] && [ "$tier" != 1 ] && [ "$tier" != 2 ] && {
+[ -n "$base" ] && [ -z "$base_set" ] && [ "$tier" = 0 ] && {
   tier=1
   why="$(git rev-parse --short "$base") has no accepted set to compare with"
 }
@@ -416,7 +440,7 @@ fi
 
 # What runs.
 case $tier in
-  gate) sets="" paths="" ;;
+  docs | gate) sets="" paths="" ;;
   0)
     sets="sentinels${selected:+ $selected}"
     paths=mesh
@@ -443,31 +467,45 @@ timings_sets=""
 [ -n "$timings_bin" ] && case $tier in 0) timings_sets=$sets ;; 1 | 2) timings_sets=all ;; esac
 
 echo "tools/verify.sh at $(git rev-parse --short HEAD)$([ ${#dirty[@]} -gt 0 ] && echo " with ${#dirty[@]} uncommitted paths"), $(date -u +%FT%TZ)"
-if [ -n "$base" ]; then
-  echo "base: $(git log -1 --format='%h %s' "$base")${base_set:+ (accepted set)}"
+if [ "$tier" = docs ]; then
+  # The docs tier reads what a push would bring, not the change since the accepted set.
+  if [ -n "$pushed" ]; then
+    echo "to push: ${#unpushed[@]} paths since origin/main at $(git rev-parse --short "$pushed")$([ $committed = 1 ] && echo " (committed only)"): ${unpushed[*]:0:8}$([ ${#unpushed[@]} -gt 8 ] && echo " ...")"
+  else
+    echo "to push: unknown (no origin/main)"
+  fi
+  if [ $docs_only = 0 ]; then
+    echo "note: --tier docs, but not everything to push is words: the build, the tests and clippy are skipped all the same"
+  fi
 else
-  echo "base: none"
+  if [ -n "$base" ]; then
+    echo "base: $(git log -1 --format='%h %s' "$base")${base_set:+ (accepted set)}"
+  else
+    echo "base: none"
+  fi
+  echo "changed: ${#changed[@]} paths$([ $committed = 1 ] && echo " (committed only)")"
+  for i in "${!paths_glob[@]}"; do
+    [ -n "${by_rule[i]:-}" ] && echo "  ${by_rule[i]} under ${paths_glob[i]}: ${paths_sets[i]:-gate only}"
+  done
+  [ ${#unmapped[@]} -gt 0 ] && echo "  ${#unmapped[@]} unmapped: ${unmapped[*]:0:12}$([ ${#unmapped[@]} -gt 12 ] && echo " ...")"
 fi
-echo "changed: ${#changed[@]} paths$([ $committed = 1 ] && echo " (committed only)")"
-for i in "${!paths_glob[@]}"; do
-  [ -n "${by_rule[i]:-}" ] && echo "  ${by_rule[i]} under ${paths_glob[i]}: ${paths_sets[i]:-gate only}"
-done
-[ ${#unmapped[@]} -gt 0 ] && echo "  ${#unmapped[@]} unmapped: ${unmapped[*]:0:12}$([ ${#unmapped[@]} -gt 12 ] && echo " ...")"
 echo "Tier $tier: $why"
-if [ "$tier" != gate ]; then
+if [ "$tier" != gate ] && [ "$tier" != docs ]; then
   echo "captures: $sets, paths $paths$([ $recook = 1 ] && echo ", recooked (forge-procgen or forge-geom changed)")"
   echo "validation: ${validate_sets:-none}; timings: ${timings_sets:-none}"
 fi
 since=0 milestone=""
-for sha in $(git rev-list -n 500 HEAD); do
-  [ -f "$accepted_dir/$sha/manifest.txt" ] && grep -q "^tier: 2" "$accepted_dir/$sha/manifest.txt" &&
-    milestone=$sha && break
-  since=$((since + 1))
-done
-if [ -z "$milestone" ]; then
-  echo "Tier 2 is due: no milestone check (--tier 2) accepted in HEAD's history yet"
-elif [ $since -ge 5 ]; then
-  echo "Tier 2 is due: $since commits since the last milestone check"
+if [ "$tier" != docs ]; then
+  for sha in $(git rev-list -n 500 HEAD); do
+    [ -f "$accepted_dir/$sha/manifest.txt" ] && grep -q "^tier: 2" "$accepted_dir/$sha/manifest.txt" &&
+      milestone=$sha && break
+    since=$((since + 1))
+  done
+  if [ -z "$milestone" ]; then
+    echo "Tier 2 is due: no milestone check (--tier 2) accepted in HEAD's history yet"
+  elif [ $since -ge 5 ]; then
+    echo "Tier 2 is due: $since commits since the last milestone check"
+  fi
 fi
 if [ $committed = 1 ] && ! gate_only "${dirty[@]}"; then
   echo "note: the build includes uncommitted changes that can move pixels; the run will not be accepted"
@@ -475,7 +513,7 @@ fi
 # The base's set and this machine (D-070): another driver or DLSS DLL moves every image, which
 # would fail the whole batch. The manifests before D-070 name no DLSS.
 stale=""
-if [ -n "$base_set" ] && [ "$tier" != gate ]; then
+if [ -n "$base_set" ] && [ "$tier" != gate ] && [ "$tier" != docs ]; then
   set_driver=$(sed -n 's/^driver: //p' "$base_set/manifest.txt" | head -n 1)
   set_dlss=$(sed -n 's/^dlss: //p' "$base_set/manifest.txt" | head -n 1)
   machine_driver=$(nvidia-smi --query-gpu=name,driver_version --format=csv,noheader 2> /dev/null | head -n 1)
@@ -492,6 +530,22 @@ if [ -n "$stale" ]; then
   exit 3
 fi
 [ $dry = 1 ] && exit 0
+
+# --- the docs tier -------------------------------------------------------------------------------
+
+# Words alone (D-043 amended, 2026-12-13): nothing the build, the tests, Clippy, fmt or the Luau
+# check reads changed, so none of them runs here, and CI skips the push (`paths-ignore`). The
+# credits check reads docs/credits-crates.md. No run directory: there is nothing to accept.
+if [ "$tier" = docs ]; then
+  echo "== credits"
+  if cargo run --release -q -p credits -- --check; then
+    echo "Tier docs in $((SECONDS - start)) s"
+    echo "PASSED: push, then post the issue's summary at once (CI skips a push of words)"
+    exit 0
+  fi
+  echo "FAILED: credits"
+  exit 1
+fi
 
 # --- the run -------------------------------------------------------------------------------------
 
