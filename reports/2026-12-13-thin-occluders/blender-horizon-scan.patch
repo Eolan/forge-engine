@@ -1,0 +1,440 @@
+diff --git a/crates/forge-render/src/gtao.rs b/crates/forge-render/src/gtao.rs
+index 247cfb16..106d8633 100644
+--- a/crates/forge-render/src/gtao.rs
++++ b/crates/forge-render/src/gtao.rs
+@@ -45,9 +45,27 @@ struct GtaoPush {
+     ignore_nearer: f32,
+     thin: f32,
+     thin_mask: u32,
++    thickness_near: f32,
++    thickness_far: f32,
++    bitmask_slices: u32,
++    bitmask_steps: u32,
+ }
+ 
+-const _: () = assert!(std::mem::size_of::<GtaoPush>() == 72);
++const _: () = assert!(std::mem::size_of::<GtaoPush>() == 88);
++
++/// Blender's horizon scan in place of GTAO's horizons (EEVEE 4.2+, a visibility bitmask;
++/// `bitmask_main` in `gtao.slang`), for the comparison with D-117 (#442).
++#[derive(Clone, Copy, Debug)]
++pub struct GtaoBitmask {
++    /// Blender's Thickness Near: metres behind each sample along the view (its default 0.25).
++    pub near: f32,
++    /// Blender's Thickness Far: the least angle a sample covers, radians (its default 45°).
++    pub far: f32,
++    /// Slices per pixel (Blender's 2).
++    pub slices: u32,
++    /// Steps each way along a slice (Blender's 8).
++    pub steps: u32,
++}
+ 
+ /// What a frame's occlusion needs.
+ #[derive(Clone, Copy, Debug)]
+@@ -76,6 +94,8 @@ pub struct GtaoParams {
+     /// `None`. The depth chain marks them, and no sample of theirs counts as an occluder: a
+     /// railing's bars do not shade the wall behind them as a panel would.
+     pub thin_mask: Option<ImageHandle>,
++    /// Blender's horizon scan in place of GTAO's horizons, or `None` (#442's comparison).
++    pub bitmask: Option<GtaoBitmask>,
+ }
+ 
+ /// The passes' pipelines.
+@@ -83,6 +103,7 @@ pub struct Gtao {
+     prefilter0: Pipeline,
+     prefilter: Pipeline,
+     main: Pipeline,
++    bitmask: Pipeline,
+     denoise: Pipeline,
+ }
+ 
+@@ -106,6 +127,7 @@ impl Gtao {
+             prefilter0: compute("prefilter0_main", "ao depth chain 0")?,
+             prefilter: compute("prefilter_main", "ao depth chain")?,
+             main: compute("gtao_main", "ao")?,
++            bitmask: compute("bitmask_main", "ao bitmask")?,
+             denoise: compute("denoise_main", "ao denoise")?,
+         })
+     }
+@@ -201,9 +223,24 @@ impl Gtao {
+                 });
+         }
+         let groups = [extent.width.div_ceil(GROUP), extent.height.div_ceil(GROUP)];
+-        let pipeline = &self.main;
++        let (pipeline, bitmask) = match params.bitmask {
++            Some(b) => (&self.bitmask, b),
++            None => (
++                &self.main,
++                GtaoBitmask {
++                    near: 0.0,
++                    far: 0.0,
++                    slices: 0,
++                    steps: 0,
++                },
++            ),
++        };
+         graph
+-            .pass("ao/gtao")
++            .pass(if params.bitmask.is_some() {
++                "ao/bitmask"
++            } else {
++                "ao/gtao"
++            })
+             .image(chain, ImageAccess::Sampled(compute))
+             .image(raw, ImageAccess::StorageWrite(compute))
+             .run(move |resources, commands| {
+@@ -213,6 +250,10 @@ impl Gtao {
+                     &GtaoPush {
+                         dst: resources.storage(raw, 0).0,
+                         depth_mips: resources.sampled(chain).0,
++                        thickness_near: bitmask.near,
++                        thickness_far: bitmask.far,
++                        bitmask_slices: bitmask.slices,
++                        bitmask_steps: bitmask.steps,
+                         ..base
+                     },
+                 );
+diff --git a/crates/forge-render/src/lib.rs b/crates/forge-render/src/lib.rs
+index 4d5ece63..426e2548 100644
+--- a/crates/forge-render/src/lib.rs
++++ b/crates/forge-render/src/lib.rs
+@@ -103,7 +103,7 @@ pub use fsr::{FsrGroup, FsrMode, FsrUpscaler};
+ pub use glass::{
+     Glass, GlassCapacity, GlassLook, GlassPanes, GlassParams, NO_LAMP, PaneSetId, drawn_curtain,
+ };
+-pub use gtao::{Gtao, GtaoParams};
++pub use gtao::{Gtao, GtaoBitmask, GtaoParams};
+ pub use holograms::{HologramPanes, HologramParams, HologramRow, Holograms};
+ pub use liquid::{
+     FRESH_FOAM_LIFE, LIQUID_MAX_OBSTACLES, LIQUID_MAX_SUBSTEPS, Liquid, LiquidDrawParams,
+diff --git a/crates/forge-render/src/settings.rs b/crates/forge-render/src/settings.rs
+index 0c3cc6d3..b8ed9d13 100644
+--- a/crates/forge-render/src/settings.rs
++++ b/crates/forge-render/src/settings.rs
+@@ -378,6 +378,56 @@ pub fn ao_thin_materials(default: bool) -> Spec<bool> {
+     )
+ }
+ 
++/// Blender's horizon scan in place of GTAO (#442's comparison with D-117).
++pub fn ao_bitmask(default: bool) -> Spec<bool> {
++    Spec::bool(
++        "r.ao.bitmask",
++        default,
++        "The ambient occlusion by Blender's horizon scan (a visibility bitmask, EEVEE 4.2) in \
++         place of GTAO's horizons, with r.ao.bitmask_near, _far, _slices and _steps.",
++    )
++}
++
++/// Blender's Thickness Near for `r.ao.bitmask`.
++pub fn ao_bitmask_near(default: f64) -> Spec<f64> {
++    Spec::float(
++        "r.ao.bitmask_near",
++        default,
++        0.0..=10.0,
++        "Metres behind each sample along the view (Blender's Thickness Near, 0.25).",
++    )
++}
++
++/// Blender's Thickness Far for `r.ao.bitmask`, degrees.
++pub fn ao_bitmask_far(default: f64) -> Spec<f64> {
++    Spec::float(
++        "r.ao.bitmask_far",
++        default,
++        0.0..=90.0,
++        "The least angle a sample covers, degrees (Blender's Thickness Far, 45).",
++    )
++}
++
++/// Slices per pixel for `r.ao.bitmask`.
++pub fn ao_bitmask_slices(default: i64) -> Spec<i64> {
++    Spec::int(
++        "r.ao.bitmask_slices",
++        default,
++        1..=8,
++        "Slices per pixel of the horizon scan (Blender's 2).",
++    )
++}
++
++/// Steps each way for `r.ao.bitmask`.
++pub fn ao_bitmask_steps(default: i64) -> Spec<i64> {
++    Spec::int(
++        "r.ao.bitmask_steps",
++        default,
++        1..=32,
++        "Steps each way along a slice of the horizon scan (Blender's 8).",
++    )
++}
++
+ /// What the ambient occlusion leaves out near the camera (#337).
+ pub fn ao_ignore_nearer(default: f64) -> Spec<f64> {
+     Spec::float(
+diff --git a/demos/asteroids/src/main.rs b/demos/asteroids/src/main.rs
+index 1d4701f0..b3d82ac0 100644
+--- a/demos/asteroids/src/main.rs
++++ b/demos/asteroids/src/main.rs
+@@ -1037,6 +1037,7 @@ impl Demo for Ballad {
+                     ignore_nearer: 0.0,
+                     thin_occluders: 0.0,
+                     thin_mask: None,
++                    bitmask: None,
+                 },
+             )
+         });
+diff --git a/demos/city-blocks/src/lib.rs b/demos/city-blocks/src/lib.rs
+index 3c2e1ba5..41840092 100644
+--- a/demos/city-blocks/src/lib.rs
++++ b/demos/city-blocks/src/lib.rs
+@@ -1036,6 +1036,10 @@ struct Gallery {
+     ao_thin: f32,
+     /// `r.ao.thin_materials`: the occlusion leaves the thin occluders' pixels out (D-117).
+     ao_thin_materials: bool,
++    /// `r.ao.bitmask` and its parameters: Blender's horizon scan in place of GTAO (#442).
++    ao_bitmask: Option<forge_render::GtaoBitmask>,
++    /// The horizon scan's parameters while `r.ao.bitmask` is off.
++    ao_bitmask_params: forge_render::GtaoBitmask,
+     /// `r.ao.contact`: how far the occlusion reaches under D-088's bounce, metres.
+     ao_contact: f32,
+     /// Diffuse light from probes (issue #53), on while `probes_on`; `probes_live` while they
+@@ -2632,6 +2636,13 @@ impl Gallery {
+             ao_ignore_nearer: 0.0,
+             ao_thin: AO_THIN,
+             ao_thin_materials: true,
++            ao_bitmask: None,
++            ao_bitmask_params: forge_render::GtaoBitmask {
++                near: 0.25,
++                far: 45f32.to_radians(),
++                slices: 2,
++                steps: 8,
++            },
+             ao_contact: AO_CONTACT,
+             probes,
+             region_check,
+@@ -4245,6 +4256,7 @@ impl Demo for Gallery {
+                     // short of what stands free before a wall, and keep their match.
+                     thin_occluders: if bounce_planned { 0.0 } else { self.ao_thin },
+                     thin_mask,
++                    bitmask: self.ao_bitmask,
+                 },
+             )
+         });
+diff --git a/demos/city-blocks/src/vars.rs b/demos/city-blocks/src/vars.rs
+index 01c2af56..c5156b65 100644
+--- a/demos/city-blocks/src/vars.rs
++++ b/demos/city-blocks/src/vars.rs
+@@ -50,6 +50,11 @@ pub(crate) struct RenderVars {
+     ao_ignore_nearer: Var<f64>,
+     ao_thin: Var<f64>,
+     ao_thin_materials: Var<bool>,
++    ao_bitmask: Var<bool>,
++    ao_bitmask_near: Var<f64>,
++    ao_bitmask_far: Var<f64>,
++    ao_bitmask_slices: Var<i64>,
++    ao_bitmask_steps: Var<i64>,
+     ao_contact: Var<f64>,
+     exposure_brighten: Var<f64>,
+     exposure_darken: Var<f64>,
+@@ -337,6 +342,11 @@ impl Gallery {
+             ao_ignore_nearer: s.add(rs::ao_ignore_nearer(0.0)),
+             ao_thin: s.add(rs::ao_thin(f64::from(crate::AO_THIN))),
+             ao_thin_materials: s.add(rs::ao_thin_materials(true)),
++            ao_bitmask: s.add(rs::ao_bitmask(false)),
++            ao_bitmask_near: s.add(rs::ao_bitmask_near(0.25)),
++            ao_bitmask_far: s.add(rs::ao_bitmask_far(45.0)),
++            ao_bitmask_slices: s.add(rs::ao_bitmask_slices(2)),
++            ao_bitmask_steps: s.add(rs::ao_bitmask_steps(8)),
+             ao_contact: s.add(rs::ao_contact(f64::from(crate::AO_CONTACT))),
+             // The scene's own (its look's) as the settings' defaults, written as in decimal.
+             exposure_brighten: {
+@@ -880,6 +890,20 @@ impl Gallery {
+         if changed(v.ao_thin_materials) {
+             self.ao_thin_materials = s.get(v.ao_thin_materials);
+         }
++        if changed(v.ao_bitmask)
++            || s.changed_since(v.ao_bitmask_near, seen)
++            || s.changed_since(v.ao_bitmask_far, seen)
++            || s.changed_since(v.ao_bitmask_slices, seen)
++            || s.changed_since(v.ao_bitmask_steps, seen)
++        {
++            self.ao_bitmask_params = forge_render::GtaoBitmask {
++                near: s.get(v.ao_bitmask_near) as f32,
++                far: (s.get(v.ao_bitmask_far) as f32).to_radians(),
++                slices: s.get(v.ao_bitmask_slices) as u32,
++                steps: s.get(v.ao_bitmask_steps) as u32,
++            };
++            self.ao_bitmask = s.get(v.ao_bitmask).then_some(self.ao_bitmask_params);
++        }
+         if s.changed_since(v.exposure_brighten, seen) {
+             self.auto_exposure.speed_brighten = s.get(v.exposure_brighten) as f32;
+         }
+diff --git a/demos/planet/src/main.rs b/demos/planet/src/main.rs
+index 87f02b89..c21230ef 100644
+--- a/demos/planet/src/main.rs
++++ b/demos/planet/src/main.rs
+@@ -1685,6 +1685,7 @@ impl Demo for PlanetDemo {
+                     ignore_nearer: 0.0,
+                     thin_occluders: 0.0,
+                     thin_mask: None,
++                    bitmask: None,
+                 },
+             )
+         });
+diff --git a/shaders/gtao.slang b/shaders/gtao.slang
+index 833a6f5c..36b37626 100644
+--- a/shaders/gtao.slang
++++ b/shaders/gtao.slang
+@@ -45,6 +45,10 @@ struct Push
+     float ignore_nearer;     // metres: nearer depth counts as empty (0: none; a first-person weapon, #337)
+     float thin;              // XeGTAO's thin occluder compensation (0: none): see `gtao_main`
+     uint thin_mask;          // sampled (r32f): 1 where a pixel shows a thin occluder (D-117), or ~0
++    float thickness_near;    // `bitmask_main`: metres behind a sample along the view (Blender's Thickness Near)
++    float thickness_far;     // `bitmask_main`: the least angle a sample covers, radians (Blender's Thickness Far)
++    uint bitmask_slices;     // `bitmask_main`: slices per pixel
++    uint bitmask_steps;      // `bitmask_main`: steps each way along a slice
+ };
+ 
+ [[vk::push_constant]]
+@@ -281,6 +285,144 @@ void gtao_main(uint3 id : SV_DispatchThreadID)
+     dst[id.xy] = max(visibility, 0.03);
+ }
+ 
++// ---- Blender's horizon scan, for comparison (#442, `r.ao.bitmask`) -------------------------------
++// A visibility bitmask (Therrien, Levesque and Gilet 2023) as Blender's EEVEE 4.2 ships it
++// (`eevee_horizon_scan_eval_lib.glsl`): per slice 32 sectors of the hemisphere round the projected
++// normal; a sample covers the sectors from its front to its back, the back `thickness_near` metres
++// further along the view ray ("Thickness Near"), and at least `thickness_far` wide ("Thickness
++// Far"); a sample past the reach is left out (no falloff). The visible sectors are integrated
++// against the cosine as `gtao_main`'s arc. A thin material's sample (negative, D-117) is
++// THIN_THICKNESS thick and takes no angular minimum. Positions, the normal, the noise, the depth
++// levels and the final power as `gtao_main`.
++static const float THIN_THICKNESS = 0.03;
++
++// The sectors, of 32, between two shares of the hemisphere, the part of them in [0, 1]
++// (`screen_gi.slang`'s).
++uint sectors(float a, float b)
++{
++    uint first = uint(floor(saturate(min(a, b)) * 32.0));
++    uint end = uint(ceil(saturate(max(a, b)) * 32.0));
++    if (first >= 32u || end <= first)
++        return 0u;
++    uint count = end - first;
++    return (count >= 32u ? 0xFFFFFFFFu : (1u << count) - 1u) << first;
++}
++
++// The slice's integrand cos(θ − n) |sin θ| integrated from 0 to `h`, signed: `gtao_main`'s arc.
++float slice_primitive(float h, float n, float cos_n)
++{
++    float arc = (cos_n + 2.0 * h * sin(n) - cos(2.0 * h - n)) / 4.0;
++    return h < 0.0 ? -arc : arc;
++}
++
++[shader("compute")]
++[numthreads(8, 8, 1)]
++void bitmask_main(uint3 id : SV_DispatchThreadID)
++{
++    if (id.x >= push.size.x || id.y >= push.size.y)
++        return;
++    RWTexture2D<float> dst = g_storage_images_r32f[NonUniformResourceIndex(push.dst)];
++    Texture2D<float> chain = g_sampled_images_r[NonUniformResourceIndex(push.depth_mips)];
++    SamplerState point_clamp = g_samplers[SAMPLER_NEAREST_CLAMP];
++    int2 pixel = int2(id.xy);
++    int2 last = int2(push.size) - 1;
++    float center_z = abs(chain.Load(int3(pixel, 0)));
++    if (center_z >= SKY_DISTANCE * 0.5)
++    {
++        dst[id.xy] = 1.0;
++        return;
++    }
++    float left_z = abs(chain.Load(int3(max(pixel - int2(1, 0), int2(0, 0)), 0)));
++    float right_z = abs(chain.Load(int3(min(pixel + int2(1, 0), last), 0)));
++    float top_z = abs(chain.Load(int3(max(pixel - int2(0, 1), int2(0, 0)), 0)));
++    float bottom_z = abs(chain.Load(int3(min(pixel + int2(0, 1), last), 0)));
++    float2 uv = (float2(id.xy) + 0.5) * push.pixel_size;
++    float3 position = view_position(uv, center_z);
++    float4 edges = depth_edges(center_z, left_z, right_z, top_z, bottom_z);
++    float3 normal = depth_normal(edges, position,
++        view_position(uv - float2(push.pixel_size.x, 0.0), left_z),
++        view_position(uv + float2(push.pixel_size.x, 0.0), right_z),
++        view_position(uv - float2(0.0, push.pixel_size.y), top_z),
++        view_position(uv + float2(0.0, push.pixel_size.y), bottom_z));
++    position *= 0.99920;
++    float3 view = normalize(-position);
++    float effect = push.radius * RADIUS_MULTIPLIER;
++    float pixel_view_size = position.z * abs(push.ndc_to_view_mul.x) * push.pixel_size.x;
++    float screen_radius = effect / pixel_view_size;
++    float min_s = PIXEL_TOO_CLOSE / screen_radius;
++    float2 jitter = float2(interleaved_gradient_noise(id.xy, push.frame, float2(0.0, 0.0)),
++        interleaved_gradient_noise(id.xy, push.frame, float2(47.0, 17.0)));
++    uint slices = max(push.bitmask_slices, 1u);
++    uint steps = max(push.bitmask_steps, 1u);
++
++    float visibility = 0.0;
++    for (uint slice = 0; slice < slices; slice++)
++    {
++        float phi = (float(slice) + jitter.x) / float(slices) * PI;
++        float cos_phi = cos(phi);
++        float sin_phi = sin(phi);
++        float2 omega = float2(cos_phi, -sin_phi) * screen_radius;
++        float3 direction = float3(cos_phi, sin_phi, 0.0);
++        float3 ortho_direction = direction - dot(direction, view) * view;
++        float3 axis = normalize(cross(ortho_direction, view));
++        float3 projected_normal = normal - axis * dot(normal, axis);
++        float sign_normal = sign(dot(ortho_direction, projected_normal));
++        float projected_length = length(projected_normal);
++        float cos_normal = saturate(dot(projected_normal, view) / max(projected_length, 1e-6));
++        float n = sign_normal * acos(cos_normal);
++        uint mask = 0u;
++        for (uint j = 0; j < steps; j++)
++        {
++            float step_noise = frac(jitter.y + float(slice + j * steps) * 0.6180339887);
++            float s = (float(j) + step_noise) / float(steps);
++            s = pow(s, SAMPLE_DISTRIBUTION_POWER) + min_s;
++            float2 offset = s * omega;
++            float level = clamp(log2(length(offset)) - DEPTH_MIP_SAMPLING_OFFSET, 0.0, float(DEPTH_MIPS - 1));
++            offset = round(offset) * push.pixel_size;
++            [unroll]
++            for (uint side = 0; side < 2; side++)
++            {
++                float2 at = side == 0 ? uv + offset : uv - offset;
++                float z = chain.SampleLevel(point_clamp, at, level);
++                float az = abs(z);
++                if (az >= SKY_DISTANCE * 0.5)
++                    continue;
++                float3 front = view_position(at, az);
++                float3 delta = front - position;
++                float dist = length(delta);
++                if (dist > effect || dist < 1e-4)
++                    continue;
++                bool thin = z < 0.0;
++                float3 back = front + normalize(front) * (thin ? THIN_THICKNESS : push.thickness_near) - position;
++                float sgn = side == 0 ? 1.0 : -1.0;
++                float a = sgn * acos(clamp(dot(delta / dist, view), -1.0, 1.0));
++                float b = sgn * acos(clamp(dot(normalize(back), view), -1.0, 1.0));
++                // From the front towards the side's end of the hemisphere, at least Blender's angle.
++                float least = thin ? 0.0 : push.thickness_far;
++                b = side == 0 ? max(b, a + least) : min(b, a - least);
++                mask |= sectors((a - n + PI_HALF) / PI, (b - n + PI_HALF) / PI);
++            }
++        }
++        // The visible sectors' share of the slice's integral.
++        projected_length = lerp(projected_length, 1.0, 0.05);
++        float start = n - PI_HALF;
++        float before = slice_primitive(start, n, cos_normal);
++        float visible = 0.0;
++        for (uint k = 0; k < 32u; k++)
++        {
++            float after = slice_primitive(start + float(k + 1u) * (PI / 32.0), n, cos_normal);
++            if ((mask & (1u << k)) == 0u)
++                visible += after - before;
++            before = after;
++        }
++        visibility += projected_length * visible;
++    }
++    visibility /= float(slices);
++    visibility = pow(saturate(visibility), FINAL_VALUE_POWER);
++    visibility = lerp(1.0, visibility, saturate((screen_radius - PIXEL_TOO_CLOSE) / 4.0));
++    dst[id.xy] = max(visibility, 0.03);
++}
++
+ [shader("compute")]
+ [numthreads(8, 8, 1)]
+ void denoise_main(uint3 id : SV_DispatchThreadID)

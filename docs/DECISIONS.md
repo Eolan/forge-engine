@@ -15325,3 +15325,15 @@ or leave it, since the main machine's default path does not show it.
   towards the path's 0.76. Not started.
 
 Picture: `reports/2026-12-13-thin-occluders/balcony-bars-after.png`.
+
+**Tested against Blender's horizon scan (2026-12-13; the owner: "test the blender solution in #442
+and keep the best one"): A kept.** EEVEE 4.2's horizon scan (a visibility bitmask, every sample
+0.25 m thick and at least 45° wide, 2 slices × 8 steps) was built behind a switch, measured on the
+laptop and taken out again (research/thin-occluders.md §11; the code in
+`reports/2026-12-13-thin-occluders/blender-horizon-scan.patch`).
+- **The bars**, against the path (mean distance): A 0.14 stop; Blender as shipped 1.57, darker than
+  GTAO before A (0.98); Blender with A's mask 0.12.
+- **The corners** (five patches in the hall and the room, against the path): A 0.26 stop, Blender
+  0.57; the map check's every view changes (ꟻLIP mean 0.13 to 0.16 in the rooms) and its walls
+  take a grain.
+- **The cost:** the `ao/*` zones 0.32 to 0.33 ms with A, 0.70 to 0.75 with Blender.

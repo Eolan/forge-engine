@@ -406,3 +406,56 @@ On the laptop (the path without the traced bounce, where the fault shows), with
 - **The slice model's limits:** one slice in 2-D, the bars as a comb in its plane, a constant pixel
   size of 90° over 1,920 pixels, the depth chain's coarser levels left out (every sample reads exact
   depth), the noise averaged rather than drawn frame by frame.
+
+## 11. Blender's horizon scan, tested in the engine (2026-12-13)
+
+The owner asked for Blender's remedy (§5) to be tested against A once A was built, and the better
+one kept. **A is kept**; the horizon scan was built behind a switch, measured, and taken out again
+(`reports/2026-12-13-thin-occluders/blender-horizon-scan.patch` holds it, with
+`blender-runs.sh` to measure it again).
+
+**What was built:** `bitmask_main` in `gtao.slang`, as EEVEE 4.2's horizon scan: 32 sectors per
+slice, each sample covering from its front to a back 0.25 m further along the view ("Thickness
+Near") and at least 45° ("Thickness Far"), samples past the reach left out (no falloff), 2 slices
+and 8 steps each way, the visible sectors integrated against the cosine as GTAO's arc; positions,
+normal, noise, depth levels and the final power as GTAO's. Run as Blender ships it, and with A's
+mask (a railing's sample 3 cm thick, with no angular minimum). The slice model (§3) had predicted
+it: its 45° minimum turns every bar into a block.
+
+**The bars** (§9's test, the laptop, the walk; the ratio of §1, over the path's at each frame):
+
+| | Frame 40 | Frame 60 | Frame 80 | Mean distance from the path |
+|---|---|---|---|---|
+| GTAO before A | 0.49 | 0.54 | 0.50 | 0.98 stop |
+| **A** | 1.02 | 1.25 | 0.96 | **0.14 stop** |
+| Blender as shipped | 0.28 | 0.33 | 0.42 | 1.57 stop |
+| Blender with A's mask | 0.98 | 1.07 | 0.85 | 0.12 stop |
+
+**The corners** (the hall and the room at frame 200: a patch at a corner over a patch in the middle
+of the same surface, over the same with `r.ao 0`, against the path's, in stops; Blender with and
+without the mask are the same indoors, where nothing is thin):
+
+| | A | Blender |
+|---|---|---|
+| The hall: the floor beside the stair's wall | −0.68 | −0.31 |
+| The hall: the right wall over the floor | −0.17 | −0.35 |
+| The room: the back wall over the floor | −0.17 | −1.03 |
+| The room: the back wall under the ceiling | −0.13 | −0.45 |
+| The room: the floor before the back wall | −0.14 | −0.72 |
+| **Mean distance** | **0.26** | **0.57** |
+
+**The rest:**
+- **The map check** against A: every view changes, the rooms most (ꟻLIP mean: the hall 0.131, the
+  door 0.152, the room 0.137, the landing 0.132, the way in 0.162; the street views 0.05 to 0.11),
+  where A changed the hall, the door and the room by 0 to 2 pixels. Its two slices leave a grain
+  on the walls and floors that the denoise and DLSS do not take out
+  (`reports/2026-12-13-thin-occluders/blender-hall.png`).
+- **The cost**, the `ao/*` zones together on the laptop at 1000 × 563: A 0.32 to 0.33 ms (the hall
+  0.31), Blender 0.70 to 0.73 (the hall 0.75), 0.74 with the mask.
+
+**So:** as shipped, the horizon scan darkens the bars more than GTAO ever did. With A's mask it
+matches A on the bars, but it darkens corners well past the path, changes every image, adds grain
+and costs 0.4 ms more. A stays. One thing the test shows beyond the bars: the path barely darkens a
+room's corners at all, and A (GTAO) still darkens some of them by up to 0.7 stop. That is the
+occlusion's level against the path in general, a question of its own, not this one.
+Pictures: `reports/2026-12-13-thin-occluders/blender-bars.png`, `blender-hall.png`.
