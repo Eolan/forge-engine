@@ -510,9 +510,33 @@ pub fn houses(
     // depth, the deeper is laid again at the other's depth where its rooms keep their storeys
     // and its stair's depth. A lot keeping one shallower, or the backs shrinking one, stepped
     // their ridges. Repeated while it changes something, once a house at most.
+    // Houses that touch across a block's corner count too (#308's last ridge steps, 2026-12-13):
+    // their party walls back to back though their lots share no front corner. Where the deeper
+    // cannot be laid at the other's depth, the shallower is deepened to it if its lot allows and
+    // it keeps no yard behind.
+    let mut pairs = touching.clone();
+    for i in 0..prints.len() {
+        for j in i + 1..prints.len() {
+            if pairs.contains(&(i, j)) || pairs.contains(&(j, i)) {
+                continue;
+            }
+            // Only where the two walls are each its house's depth and differ by more than
+            // 0.3 m: the ridge step itself. A corner house whose party wall is its back keeps
+            // its depth, and so the 600 m village stays as it is.
+            if let (Some(p), Some(q), Some(a), Some(b)) =
+                (&prints[i], &prints[j], &drafts[i], &drafts[j])
+                && let Some((la, lb)) = adjoin(p, q)
+                && (la - lb).abs() > 0.3
+                && (la - a.plan.depth).abs() < 0.3
+                && (lb - b.plan.depth).abs() < 0.3
+            {
+                pairs.push((i, j));
+            }
+        }
+    }
     for _ in 0..lots.len() {
         let mut changed = false;
-        for &(i, j) in &touching {
+        for &(i, j) in &pairs {
             let (Some(a), Some(b)) = (&drafts[i], &drafts[j]) else {
                 continue;
             };
@@ -521,18 +545,15 @@ pub fn houses(
             {
                 continue;
             }
-            let (deep, depth) = if a.plan.depth > b.plan.depth {
-                (i, b.plan.depth)
+            let (deep, depth, shallow, deeper) = if a.plan.depth > b.plan.depth {
+                (i, b.plan.depth, j, a.plan.depth)
             } else {
-                (j, a.plan.depth)
+                (j, a.plan.depth, i, b.plan.depth)
             };
             let Some(d) = drafts[deep].as_mut() else {
                 continue;
             };
             let storeys = d.plan.storeys.len();
-            if storeys > 1 && depth < stair - 1e-6 {
-                continue;
-            }
             let mut plan = rooms::plan(
                 &rooms::programme(d.people, d.means),
                 d.s1 - d.s0,
@@ -542,12 +563,33 @@ pub fn houses(
                 plan.deepen(stair.min(depth));
             }
             plan.deepen(depth);
-            if plan.storeys.len() != storeys || (plan.depth - depth).abs() > 1e-6 {
+            if !(storeys > 1 && depth < stair - 1e-6)
+                && plan.storeys.len() == storeys
+                && (plan.depth - depth).abs() <= 1e-6
+            {
+                d.plan = plan;
+                prints[deep] = footprint_of(&lots[deep], d);
+                changed = true;
                 continue;
             }
-            d.plan = plan;
-            prints[deep] = footprint_of(&lots[deep], d);
-            changed = true;
+            // Else the shallower deepened to the other's depth, where its lot reaches and it
+            // keeps no yard (a blind back's or a light court's).
+            let Some(d) = drafts[shallow].as_mut().filter(|_| shrink[shallow] == 0.0) else {
+                continue;
+            };
+            let least = least_depth(
+                &lots[shallow],
+                d.a,
+                d.t,
+                DVec2::new(-d.t.y, d.t.x),
+                d.s0,
+                d.s1,
+            );
+            if deeper <= MAX_DEPTH + 0.05 && deeper <= d.room + 0.05 && least >= deeper - 0.05 {
+                d.plan.deepen(deeper);
+                prints[shallow] = footprint_of(&lots[shallow], d);
+                changed = true;
+            }
         }
         if !changed {
             break;
@@ -570,6 +612,27 @@ pub fn houses(
             })
         })
         .collect()
+}
+
+/// Where footprints `p` and `q` stand back to back on a party wall (a wall of each facing the
+/// other's, within 5 cm, along a metre at least; #308: houses touching across a block's
+/// corner): the two walls' lengths.
+fn adjoin(p: &[DVec2], q: &[DVec2]) -> Option<(f64, f64)> {
+    let (pn, qn) = (p.len(), q.len());
+    (0..pn).find_map(|e| {
+        let (a0, a1) = (p[e], p[(e + 1) % pn]);
+        let ta = (a1 - a0).normalize_or_zero();
+        let out = DVec2::new(ta.y, -ta.x);
+        let length = a0.distance(a1);
+        (0..qn).find_map(|f| {
+            let (b0, b1) = (q[f], q[(f + 1) % qn]);
+            let tb = (b1 - b0).normalize_or_zero();
+            let (u0, u1) = ((b0 - a0).dot(ta), (b1 - a0).dot(ta));
+            let overlap = u0.max(u1).min(length) - u0.min(u1).max(0.0);
+            (ta.dot(tb) < -0.999 && (b0 - a0).dot(out).abs() < 0.05 && overlap > 1.0)
+                .then(|| (length, b0.distance(b1)))
+        })
+    })
 }
 
 /// Two houses' walls facing each other closer than a metre without touching: the first's wall

@@ -3004,6 +3004,13 @@ stands, laid once.
   its front, met its neighbour's side on a lot line 6.3° off at the back and stood 0.97 m from it
   at the street; it adjoins now, and the sliver and its two lone party walls are gone. What is
   left over the six sizes: a ridge step at 700, 800 and 900 m.
+  **Since 2026-12-13 (`houses`, `adjoin`):** houses that touch across a block's corner count as a
+  pair for the ridge, as row neighbours do, where each one's wall along the party wall is its
+  depth and the two differ by more than 0.3 m. The deeper is laid again at the other's depth, or
+  else the shallower deepened to it where its lot reaches and it keeps no yard. 900 m's step is
+  gone, and 900 m has no anomaly left; the 400 to 800 m villages are the same to the digest. Left:
+  700 m's step (one house's wall along the party wall is not its depth; taken loosely the rule
+  closed it and left a sliver and two lone party walls instead) and 800 m's yard.
 
 Every lot now has its house: 10, 10, 65, 102, 116 and 81 houses from 400 to 900 m (the 600 m
 village had 60).

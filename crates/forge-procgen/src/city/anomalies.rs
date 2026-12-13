@@ -1274,11 +1274,11 @@ mod tests {
         // steps its ridge from its row neighbour's, which has no room to give up for the same
         // depth: a roof line for a room with a window. The same day `swing` took walls to 7° apart:
         // 800 m's two houses 0.84 m apart in a V of 6.3° adjoin, their lone party walls with them.
-        let since: [(f64, Kind, usize); 3] = [
-            (700.0, Kind::RidgeStep, 1),
-            (800.0, Kind::RidgeStep, 1),
-            (900.0, Kind::RidgeStep, 1),
-        ];
+        // Houses touching across a block's corner share a ridge where their walls along the
+        // party wall are each its house's depth (2026-12-13, `houses`): 900 m's step gone, the
+        // other villages the same to the digest.
+        let since: [(f64, Kind, usize); 2] =
+            [(700.0, Kind::RidgeStep, 1), (800.0, Kind::RidgeStep, 1)];
         let mut over = Vec::new();
         for (kind, bound) in bounds {
             let bound = since
