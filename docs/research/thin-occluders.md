@@ -311,6 +311,9 @@ than 125 characters of a page word for word), the description's equation word fo
 reading, the narrower dependents (a rotated grid, a two-pass filter) are not. The proposal, with
 the prior art for a counsel (Snyder and Nowrouzezahrai's height-field pyramid of 2008 the nearest),
 is D-119 🟡: every sample from the first level, after a measurement of its cost and shimmer.
+Measured that night on the laptop (the owner: "B, measure first"): the image and the flicker hardly
+move, but `ao/gtao` costs +0.15 to +0.60 ms in near views, over the bar, so the fallback is to keep
+it and ask a counsel before release (D-119; `reports/2026-12-13-depth-level/`).
 
 **D-108's owed search** (the near light's visibility bitmask, step 4): the bitmask rows above are
 that search's first pass, with the same weakness.

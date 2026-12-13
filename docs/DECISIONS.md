@@ -15470,7 +15470,7 @@ later change is measured on. No image changes. B waits for a measurement on the 
 shows a probe-lit path off, and E for a research step; D stays open if rooms are ever to be judged
 on the laptop.
 
-## D-119 — The occlusion's depth level and NVIDIA's US 9,111,393: keep it, read every sample from the first level, or ask a counsel 🟡 (proposed 2026-12-13, #443; D-030, D-117; research/thin-occluders.md §7)
+## D-119 — The occlusion's depth level and NVIDIA's US 9,111,393: keep it, read every sample from the first level, or ask a counsel 🟡 (proposed 2026-12-13, #443; the owner the same day: "B, measure first"; measured that night: B over its cost bar; D-030, D-117; research/thin-occluders.md §7)
 
 **The question** (#443, met while researching #442). The occlusion (D-030) took XeGTAO's level
 choice as it is: each depth sample reads the level of the distance chain that its distance on the
@@ -15621,3 +15621,32 @@ before the first release; the 12th-year fee may settle it in 2027. C only on a c
 
 **For the owner to choose:** B after the measurement (recommended); K, keeping the line as it is
 (the owner's reading, with the risk above); K and L; or C. Nothing is changed until then.
+
+**B measured (2026-12-13; the owner: "B, measure first").** The trial (`level0.patch`: every sample
+reads the chain's first level, the coarser levels still built) against the occlusion as built, on
+the laptop at 2000 × 1125 under DLAA, one run each, in the night (the other passes in the same logs
+agree within about 3 %). Scripts, patch and numbers: `reports/2026-12-13-depth-level/`.
+
+| | As built | B |
+|---|---|---|
+| `ao/gtao`, far views (the start view, the forest turning, the air) | 0.545, 0.356, 0.635 ms | 0.521, 0.381, 0.582 ms |
+| `ao/gtao`, the map check's twelve other views (streets, rooms, the house) | 0.566 to 0.968 ms | 0.800 to 1.555 ms: **+0.15 to +0.60 ms** (+22 to +66 %) |
+| The map check, B against as built | — | 0.19 to 3.43 % of pixels, ꟻLIP mean 0.006 to 0.016 |
+| Flicker, still over the jitter cycle (whole, near crown, trees, far line) | 0.16, 0.25, 0.29, 1.66 % | 0.16, 0.25, 0.29, 1.65 % |
+| Flicker, the forest turning 2 px a frame (three pairs); its detail | 1.22, 1.26, 1.19 %; 1.30 | 1.22, 1.27, 1.19 %; 1.30 |
+| D-117's ratio behind the railing (frame 60) | 0.940 | 0.943 |
+
+- **The cost** is where the estimate went wrong. In far views both read level 0, since their samples lie
+  within 14 px. Near views are where the hierarchy earns its keep: their far samples read the small coarse
+  levels, which stay in the first-level caches, while B's spread over the 9 MB first level. The second-level
+  cache holds it, but the latency still costs up to 0.6 ms on the laptop. The coarser levels no longer
+  built would save `ao/depth chain`'s 0.03 to 0.05 ms of it.
+- **The image** hardly moves (ꟻLIP means under 0.02), and the flicker measured does not move. Those two
+  views are far ones, where B changes little; the near views' flicker was not measured.
+- **Against the bar** (under about 0.1 ms on the laptop, no added flicker): B fails on its cost, in
+  every near view. The recommendation's fallback is therefore K, with L before the first release in
+  the US or Germany. The main machine was not measured (its occlusion reaches 0.6 m, not 1.5, under
+  the traced bounce, so its near samples sit nearer and the cost should be lower).
+
+**For the owner to choose, after the measurement:** K and L (the recommendation's fallback); B
+anyway, at up to 0.6 ms on the laptop's near views; or C. Nothing is built until then.

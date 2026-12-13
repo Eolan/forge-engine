@@ -1,0 +1,41 @@
+D-119's measurement (#443), the laptop (RTX 5060 Laptop GPU), 2026-12-13 23:01 to 23:24, base 07c71b41.
+A: the occlusion as built. B: level0.patch applied (every sample from the chain's first level; the
+coarser levels still built, so ao/depth chain is unchanged here). DLSS (DLAA) in every run.
+One run per build and view (no alternating rounds): the other passes in the same logs agree within
+about 3 %, so the ao/gtao differences below are B's.
+
+runs.sh (A, then B):
+                                   A                      B
+walk, frame 60, 1000 x 563         ao/gtao 0.177 ms       0.183 ms
+  railing ratio (bars.py masked)   0.940                  0.943          (D-117 measured 0.94)
+still, start view, 2000 x 1125     ao/gtao 0.545 ms       0.521 ms
+  flicker over the jitter cycle    0.16 / 0.25 / 0.29 / 1.66 %    0.16 / 0.25 / 0.29 / 1.65 %
+                                   (whole, near crown, trees at 30 m, far line)
+  frame 200, A against B           5 px of 2 250 000 differ (> 2 levels)
+turn, forest view, 2 px a frame    ao/gtao 0.356 ms       0.381 ms
+  strip flicker, 3 pairs           1.22 / 1.26 / 1.19 %   1.22 / 1.27 / 1.19 %
+  strip detail (mean luma step)    1.30                   1.30
+  frame 100, A against B           0.76 % of pixels differ
+
+tools/map-check.sh, 2000 x 1125: A captures/map/20261213-230719 (against the accepted set: ꟻLIP
+mean 0 to 0.0024), B captures/map/20261213-231721. B against A, and ao/gtao per shot:
+shot      differ    ꟻLIP mean  ao/gtao A  ao/gtao B  (shading/standard A / B)
+air       0.0002 %  0.0009     0.635      0.582
+house     0.76 %    0.0080     0.663      1.054      10.84 / 10.96
+green     0.49 %    0.0060     0.632      0.901
+main      1.00 %    0.0109     0.737      0.912       8.50 / 8.64
+junction  0.94 %    0.0110     0.697      0.850
+garden    0.59 %    0.0069     0.566      0.800
+hall      0.19 %    0.0074     0.907      1.457       9.40 / 9.13
+door      3.43 %    0.0161     0.906      1.505       9.65 / 9.36
+room      0.77 %    0.0124     0.706      1.241       9.80 / 10.17
+landing   0.97 %    0.0138     0.968      1.555       8.52 / 8.65
+walk      1.20 %    0.0119     0.664      0.975      10.91 / 11.02
+enter     2.38 %    0.0140     0.966      1.520       9.67 / 9.68
+vault     0.25 %    0.0114     0.708      1.162      10.28 / 10.58
+
+Reading: far views (the start view, the forest, the air) cost the same, since their samples lie within
+14 px, where both read level 0. Near views (streets, rooms, the house) cost +0.15 to +0.60 ms
+(+22 to +66 %), where A's far samples read the small coarse levels and B's spread over the
+9 MB first level. The image changes little (ꟻLIP mean 0.006 to 0.016) and the flicker measured
+(far views only) does not move; the near views' flicker was not measured.

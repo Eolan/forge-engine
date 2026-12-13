@@ -1,0 +1,13 @@
+diff --git a/shaders/gtao.slang b/shaders/gtao.slang
+index 833a6f5c..dd49d611 100644
+--- a/shaders/gtao.slang
++++ b/shaders/gtao.slang
+@@ -242,7 +242,7 @@ void gtao_main(uint3 id : SV_DispatchThreadID)
+             float s = (float(j) + step_noise) / float(STEPS);
+             s = pow(s, SAMPLE_DISTRIBUTION_POWER) + min_s;
+             float2 offset = s * omega;
+-            float level = clamp(log2(length(offset)) - DEPTH_MIP_SAMPLING_OFFSET, 0.0, float(DEPTH_MIPS - 1));
++            float level = 0.0; // D-119 trial (B): every sample from the first level of the chain
+             // Whole pixels, so the sample reads the texel it names.
+             offset = round(offset) * push.pixel_size;
+             float2 uv0 = uv + offset;
