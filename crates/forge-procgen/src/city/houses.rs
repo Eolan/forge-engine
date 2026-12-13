@@ -236,6 +236,7 @@ pub fn houses(
             if s1 - s0 < MIN_FRONT {
                 return None;
             }
+            let whole = (s0, s1);
             // A front far wider than the household's rooms want (a corner's two lots made one,
             // `parcels::strips_by`): the house as wide as they want, against its row neighbour,
             // the rest a garden round the corner. Across the whole front, it was a long thin house
@@ -326,6 +327,7 @@ pub fn houses(
                 t,
                 s0,
                 s1,
+                whole,
                 plan,
                 room,
                 people,
@@ -595,6 +597,106 @@ pub fn houses(
             break;
         }
     }
+    // A house narrowed to its household's width whose back stands against a neighbour's side,
+    // that side its neighbour's depth and longer than this back by more than 0.3 m: laid again
+    // across its whole front, its back then the lot's back line, the neighbour's side (#308: at
+    // 700 m a corner house 6.2 m wide on a front of 9.6 m stood against 10.7 m of its
+    // neighbour's side at one eave height, a ridge step). Where its rooms keep its depth and its
+    // stair's, three storeys at most and no wider than 1.6 times its depth; it may take fewer
+    // storeys, its eaves then a storey under the neighbour's. Only a house narrowed to its
+    // front's start whose lot's far side is open (on a street): its back blind, a room behind its
+    // front band takes its light from that far side or none. A storey where one would stay
+    // unlit is turned front to back (its bands mirrored; the hall and the stair as they were),
+    // where that lights it and it has no landing; else the house stays narrow.
+    for j in 0..lots.len() {
+        let Some(b) = &drafts[j] else {
+            continue;
+        };
+        if b.s1 - b.s0 > b.whole.1 - b.whole.0 - 0.05 || b.s0 > b.whole.0 + 0.05 {
+            continue;
+        }
+        let lot = &lots[j];
+        if lot.len() < 4 {
+            continue;
+        }
+        let (p1, p2) = (lot[1], lot[2]);
+        let side = (p2 - p1).normalize_or_zero();
+        let probe = (p1 + p2) * 0.5 + DVec2::new(side.y, -side.x) * 0.5;
+        if (0..lots.len()).any(|k| k != j && lots[k].len() >= 3 && geom::contains(&lots[k], probe))
+        {
+            continue;
+        }
+        let Some(q) = &prints[j] else {
+            continue;
+        };
+        let against = (0..lots.len()).filter(|&i| i != j).any(|i| {
+            let (Some(a), Some(p)) = (&drafts[i], &prints[i]) else {
+                return false;
+            };
+            adjoin(p, q).is_some_and(|(la, lb)| {
+                a.plan.storeys.len() == b.plan.storeys.len()
+                    && la - lb > 0.3
+                    && (la - a.plan.depth).abs() < 0.3
+                    && (lb - (b.s1 - b.s0)).abs() < 0.3
+            })
+        });
+        if !against {
+            continue;
+        }
+        let (s0, s1) = b.whole;
+        let depth = b.plan.depth;
+        let inward = DVec2::new(-b.t.y, b.t.x);
+        let room = least_depth(&lots[j], b.a, b.t, inward, s0, s1);
+        let mut plan = rooms::plan(
+            &rooms::programme(b.people, b.means),
+            s1 - s0,
+            depth.min(plan_depth(ty)),
+        );
+        if plan.storeys.len() > 1 {
+            plan.deepen(stair.min(depth));
+        }
+        plan.deepen(depth);
+        if (plan.storeys.len() > 1 && depth < stair - 1e-6)
+            || plan.storeys.len() > 3
+            || (plan.depth - depth).abs() > 1e-6
+            || room < depth - 0.05
+            || plan.width > 1.6 * plan.depth
+        {
+            continue;
+        }
+        let end = plan.width - rooms::WALL;
+        let lit = |st: &[rooms::Placed]| {
+            st.iter()
+                .all(|r| rooms::dark(r.kind) || r.y.0 < 1e-6 || r.x.1 > end - 1e-6)
+        };
+        let mut all_lit = true;
+        for st in &mut plan.storeys {
+            if lit(st) {
+                continue;
+            }
+            let mut turned: Vec<rooms::Placed> = st
+                .iter()
+                .map(|r| rooms::Placed {
+                    y: (depth - r.y.1, depth - r.y.0),
+                    ..*r
+                })
+                .collect();
+            if st.iter().any(|r| r.kind == rooms::RoomKind::Landing) || !lit(&turned) {
+                all_lit = false;
+                break;
+            }
+            turned.sort_by(|a, b| a.y.0.total_cmp(&b.y.0).then(a.x.0.total_cmp(&b.x.0)));
+            *st = turned;
+        }
+        if !all_lit {
+            continue;
+        }
+        let Some(d) = drafts[j].as_mut() else {
+            continue;
+        };
+        (d.s0, d.s1, d.plan, d.room) = (s0, s1, plan, room.min(plan_depth(ty)).max(depth));
+        prints[j] = footprint_of(&lots[j], d);
+    }
     // Walls closer than a metre brought together (`snap`), those a degree or two apart swung
     // together (`swing`).
     snap(&mut prints);
@@ -859,6 +961,8 @@ struct Draft {
     t: DVec2,
     s0: f64,
     s1: f64,
+    /// The stretch before the house was narrowed to its household's width.
+    whole: (f64, f64),
     plan: rooms::Plan,
     room: f64,
     people: u32,

@@ -3037,6 +3037,24 @@ stands, laid once.
   gone, and 900 m has no anomaly left; the 400 to 800 m villages are the same to the digest. Left:
   700 m's step (one house's wall along the party wall is not its depth; taken loosely the rule
   closed it and left a sliver and two lone party walls instead) and 800 m's yard.
+  **700 m's step, the same evening (`houses`):** house 68 is a corner house. Its front is 9.6 m,
+  just over 1.5 times what its household wants, so it had been narrowed to 6.2 m, against its row
+  neighbour, with the corner left as a garden. Its 6.2 m back then stood against 10.7 m of house
+  21's side, at one eave height. Such a house is now laid across its whole front, which puts its
+  back on its lot's back line, along the neighbour's side (10.5 m against 10.7 m).
+  - **When:** only a house narrowed towards its front's start, whose back is that short against a
+    neighbour's side (the side being the neighbour's depth), and whose lot's far side is on a
+    street. Its rooms must keep its depth and its stair's.
+  - **The rooms:** its back is blind, so a room behind its front band can only take light from
+    the far side. On its wider plan it takes 2 storeys instead of 3, its eaves a storey under
+    house 21's. On its top storey the middle bedroom sat in the blind back band. That storey is
+    now turned front to back: the bedroom and the bathroom at the front, and the full-width
+    bedroom at the back, which reaches the corner's open side. The hall and the stair stay where
+    they were. Where turning a storey would not light every room, or the storey has a landing,
+    the house stays narrow.
+  - **Result:** 700 m has no anomaly left (1 → 0). The 400, 500, 600, 800 and 900 m villages are
+    the same to the digest, the map's 600 m village with them. What is left over the six sizes is
+    800 m's yard step.
 
 Every lot now has its house: 10, 10, 65, 102, 116 and 81 houses from 400 to 900 m (the 600 m
 village had 60).

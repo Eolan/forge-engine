@@ -1289,8 +1289,11 @@ mod tests {
         // Houses touching across a block's corner share a ridge where their walls along the
         // party wall are each its house's depth (2026-12-13, `houses`): 900 m's step gone, the
         // other villages the same to the digest.
-        let since: [(f64, Kind, usize); 2] =
-            [(700.0, Kind::RidgeStep, 1), (800.0, Kind::RidgeStep, 1)];
+        // A corner house narrowed to its household's width whose back stood against its
+        // neighbour's longer side is laid across its whole front (2026-12-13, `houses`): 700 m's
+        // step gone, its top storey turned front to back to light its rooms off the blind back;
+        // the other villages the same to the digest.
+        let since: [(f64, Kind, usize); 1] = [(800.0, Kind::RidgeStep, 1)];
         let mut over = Vec::new();
         for (kind, bound) in bounds {
             let bound = since

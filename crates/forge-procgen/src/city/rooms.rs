@@ -799,7 +799,7 @@ pub fn lit_bands(placed: &[Placed]) -> usize {
 }
 
 /// Whether a room does without a window: a bathroom, a store, a service room, a landing.
-fn dark(kind: RoomKind) -> bool {
+pub(crate) fn dark(kind: RoomKind) -> bool {
     matches!(
         kind,
         RoomKind::Bathroom | RoomKind::Store | RoomKind::Service | RoomKind::Landing
