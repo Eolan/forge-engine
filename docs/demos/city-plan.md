@@ -1053,7 +1053,9 @@ mesh to test navigations inside the houses"):
   A probe outside every house lights what its rays meet as the outside's, without the lookup
   (most probes, the coarse cascades' too). `--show-regions` tints each surface by the region
   that lights it: green in a reveal, white in a house's body, black outside, red where it fell
-  back to every probe. It costs 0.17–0.21 ms a frame (the room 3.67 → 3.85 ms, the hall 4.05 →
+  back to every probe. A room lit by a grid of its own (D-078) shows its colour (since
+  2026-12-13: the view tested the cascades' probes alone, retired in such a room, and every room
+  read red, #446). It costs 0.17–0.21 ms a frame (the room 3.67 → 3.85 ms, the hall 4.05 →
   4.26, the green 4.40 → 4.57, the landing 4.19 → 4.39), the city 0.04 (`docs/PROFILE.md`).
 - *Clear glass over the rooms* (D-065's part 4, #270: `module_panes`, `KIT_OPEN_GROUPS`,
   `forge_render::Glass`).

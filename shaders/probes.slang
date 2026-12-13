@@ -1479,7 +1479,10 @@ public float3 probe_region_tint(ProbeField* field, float3 p, float3 g, float3 v)
     if (mask.kind == REGION_SOLID)
         return float3(1.0);
     float3 unused;
-    if (cascades_lookup<0>(field, p, g, g, v, g, mask, true, true, unused).w <= 0.0)
+    // A room lit by a grid of its own (D-078), whose cascade probes are retired: its colour, as a
+    // room's lit by the cascades.
+    bool grid = room_grid_of(field, mask.region, p) != ROOM_NONE;
+    if (!grid && cascades_lookup<0>(field, p, g, g, v, g, mask, true, true, unused).w <= 0.0)
         return mask.region != REGION_OUTSIDE && far_from_rooms(field, p) ? float3(1.0, 0.5, 0.0) : float3(1.0, 0.0, 0.0);
     if (mask.kind == REGION_RECESS)
         return float3(0.0, 1.0, 0.0);
