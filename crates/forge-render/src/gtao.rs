@@ -44,9 +44,10 @@ struct GtaoPush {
     depth_mips: u32,
     ignore_nearer: f32,
     thin: f32,
+    thin_mask: u32,
 }
 
-const _: () = assert!(std::mem::size_of::<GtaoPush>() == 68);
+const _: () = assert!(std::mem::size_of::<GtaoPush>() == 72);
 
 /// What a frame's occlusion needs.
 #[derive(Clone, Copy, Debug)]
@@ -71,6 +72,10 @@ pub struct GtaoParams {
     /// what is behind a sample, and the horizon takes it for solid: with this, what stands free
     /// before a surface (a railing's bars before their wall) occludes it less.
     pub thin_occluders: f32,
+    /// D-117: the pixels that show a thin occluder ([`crate::MeshletRenderer::thin_mask`]), or
+    /// `None`. The depth chain marks them, and no sample of theirs counts as an occluder: a
+    /// railing's bars do not shade the wall behind them as a panel would.
+    pub thin_mask: Option<ImageHandle>,
 }
 
 /// The passes' pipelines.
@@ -146,8 +151,10 @@ impl Gtao {
             frame: params.frame as u32,
             ignore_nearer: params.ignore_nearer,
             thin: params.thin_occluders,
+            thin_mask: u32::MAX,
             ..GtaoPush::zeroed()
         };
+        let thin_mask = params.thin_mask;
         for level in 0..DEPTH_MIPS {
             let pipeline = if level == 0 {
                 &self.prefilter0
@@ -160,7 +167,11 @@ impl Gtao {
             ];
             let pass = graph.pass("ao/depth chain");
             let pass = if level == 0 {
-                pass.image(depth, ImageAccess::Sampled(compute))
+                let pass = pass.image(depth, ImageAccess::Sampled(compute));
+                match thin_mask {
+                    Some(mask) => pass.image(mask, ImageAccess::Sampled(compute)),
+                    None => pass,
+                }
             } else {
                 pass.image_mip(chain, level - 1, ImageAccess::Sampled(compute))
             };
@@ -178,6 +189,10 @@ impl Gtao {
                             },
                             src_level: level.saturating_sub(1),
                             dst: resources.storage(chain, level).0,
+                            thin_mask: match thin_mask {
+                                Some(mask) if level == 0 => resources.sampled(mask).0,
+                                _ => u32::MAX,
+                            },
                             ..base
                         },
                     );

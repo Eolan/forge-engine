@@ -1565,9 +1565,10 @@ dark between the bars", "it's moving with the camera movement".
   between the bars (62): the bars are resolved where the samples read them.
 - **What would fix it:** occlusion that knows a sample's thickness (sectors of a slice marked
   as hidden, light passing behind a thin thing), or the thin geometry kept out of the depth the
-  occlusion reads. Researched on 2026-12-13: D-117 🟡 proposes the second (research/thin-occluders.md).
+  occlusion reads. Researched on 2026-12-13: D-117 ✅, the second, built the same day (research/thin-occluders.md).
 
-Picture: `reports/2026-12-12-night-lamps/balcony-bars-occlusion.png`.
+Picture: `reports/2026-12-12-night-lamps/balcony-bars-occlusion.png`. Since D-117 (the same day) the
+railings are left out of the occlusion's depth by their material; `r.ao.thin` stays off.
 
 ## D-031 — Reflections start with the sky: Fresnel-weighted, from the sky-view table ✅ (2026-09-25)
 
@@ -15172,7 +15173,7 @@ bake). The lumps' leaves are as they were.
   1.2 to 1.3). What stands before `--twig-leaves` as the default is D-115's list without it: the
   cost on the ground, a timing on the RTX 5070 Ti, the owner's walk.
 
-## D-117 — Thin things out of the occlusion's depth: a railing's bars shade no wall as a panel would 🟡 (proposed 2026-12-13, #442; D-030; research/thin-occluders.md)
+## D-117 — Thin things out of the occlusion's depth: a railing's bars shade no wall as a panel would ✅ (proposed 2026-12-13, #442; D-030; research/thin-occluders.md; the owner's go the same day: A)
 
 **The question** (#442, the owner walking past the village's balconies on the laptop, 2026-12-12:
 "it looks too dark between the bars sometimes", "it's moving with the camera movement"). GTAO takes
@@ -15247,3 +15248,50 @@ surface.
 
 **For the owner to choose:** A (recommended); A, then H if the test's ratio comes out over 0.90; C;
 or leave it, since the main machine's default path does not show it.
+
+**A built (2026-12-13; the owner: "Go with A", "Yes, build it"):**
+- **The flag:** `RenderLayer::thin_occluder` (`MATERIAL_THIN` in the rows), on the kit's railings
+  (`METAL`, and `GRILLE` and the tiles' grille row for `--railing-cards`). Posts, fences and signs
+  are not tagged yet.
+- **The mask:** "ao/thin mask" (`MeshletRenderer::thin_mask`, `thin_mask_main` in
+  `meshlet.slang`), per pixel of the visibility buffer: the visible list, the cluster's section of
+  the triangle, the instance's row, its flag. A separate pass rather than in the depth chain: the
+  chain's shader knows nothing of the scene's records. A scene without a thin row draws none and
+  changes in nothing.
+- **The occlusion** (`gtao.slang`): the chain's first level turns a thin pixel's distance negative;
+  the coarser levels average the solid samples (a block all thin stays thin); `gtao_main` gives a
+  thin sample no weight, so its side's horizon stays low; the normal, the edges and the denoise
+  read the distance's magnitude. `r.ao.thin_materials` (on) switches the mask; off is the image
+  of before.
+- **The test** (§9, the laptop, `reports/2026-12-13-thin-occluders/bars-runs-after.sh` and
+  `bars.py masked`; the ratio as above, the path's from §1 at 15:00 and its own runs at noon and
+  the horizon):
+
+  | | As it was | A | The path |
+  |---|---|---|---|
+  | 15:00, frame 60 | 0.41 | **0.94** | 0.76 |
+  | 15:00, frames 40 / 60 / 80 | 0.51 / 0.41 / 0.47 | 0.99 / 0.94 / 0.93 | |
+  | Noon (0.5), frame 60 | 0.39 | 0.94 | 0.71 |
+  | The horizon (0.99), frame 60 | 0.41 | 0.93 | 0.83 |
+
+  1. Passes (0.64 or more), and over 0.90, which the test reports: 0.16 to 0.40 stop lighter than
+     the path where it was 0.86 to 1.02 stop darker. The railing's own shade is lost, as §8 said.
+  2. The spread over the walk 0.06, where it was 0.10: just over the test's 0.05. The regions at
+     frames 40 and 80 are placed by hand from where the railing's end stands, so part of it may be
+     theirs.
+  3. The map check: the hall 2 pixels, the door, the room and the landing 0, the corners as they
+     were. The house view changes in 2.4 % of its pixels, the walk 3.0 %, the junction 0.6 %, all
+     on the balconies and the wall behind them; the others by 0 to 16 pixels, 593 to 1 502 where
+     railings stand far off (the garden, the green, the vault).
+  4. Noon and the horizon as at 15:00 (above).
+  5. The cost: the `ao/*` zones together 0.32 ms at frame 60 with and without (1000 × 563, the
+     laptop power-capped), 0.31 and 0.33 at frame 40, 0.36 and 0.35 at frame 80. "ao/thin mask"
+     reads 0.11 to 0.13 ms because it now takes the wait for the visibility buffer that
+     "ao/depth chain" took before: that zone falls from 0.10 to 0.17 ms to 0.03.
+  6. The main machine's traced path: not measured. There the occlusion reaches 0.6 m, so only
+     what stands within 0.6 m of a thin thing changes (the French windows' guard rails before
+     their frames).
+- **Next, for the owner:** H, the railing's own shade baked behind it, would bring the 0.94 back
+  towards the path's 0.76. Not started.
+
+Picture: `reports/2026-12-13-thin-occluders/balcony-bars-after.png`.

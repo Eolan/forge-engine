@@ -1684,6 +1684,7 @@ impl Demo for PlanetDemo {
                     radius: 2.0,
                     ignore_nearer: 0.0,
                     thin_occluders: 0.0,
+                    thin_mask: None,
                 },
             )
         });

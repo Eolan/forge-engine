@@ -368,6 +368,16 @@ pub fn ao_thin(default: f64) -> Spec<f64> {
     )
 }
 
+/// The ambient occlusion's thin occluders left out (D-117).
+pub fn ao_thin_materials(default: bool) -> Spec<bool> {
+    Spec::bool(
+        "r.ao.thin_materials",
+        default,
+        "The ambient occlusion counts no thin occluder (a railing's bars, a post) as an occluder; \
+         off, they shade what is behind them as a panel would.",
+    )
+}
+
 /// What the ambient occlusion leaves out near the camera (#337).
 pub fn ao_ignore_nearer(default: f64) -> Spec<f64> {
     Spec::float(

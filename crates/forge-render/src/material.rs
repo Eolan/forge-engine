@@ -382,6 +382,11 @@ impl GpuMaterial {
         self.flags & (MATERIAL_MASKED | MATERIAL_DOUBLE_SIDED | MATERIAL_DRAWN_AFTER) != 0
     }
 
+    /// Whether it is a thin occluder (D-117), which the ambient occlusion leaves out.
+    pub fn thin(&self) -> bool {
+        self.flags & MATERIAL_THIN != 0
+    }
+
     /// Whether it is jelly, which the sun's shadow rays see through (#180, D-051).
     pub fn jelly(&self) -> bool {
         self.class_index == forge_core::material::ShadingClass::Jelly.index()
@@ -605,6 +610,10 @@ pub const MATERIAL_FULLER_FAR: u32 = 2097152;
 /// per-window UVs (`floor(uv)` = room id, `frac(uv)` = pane position) so batched/whole-building
 /// meshes never cut a partition wall through a window (`RenderLayer::interior_uv`).
 pub const MATERIAL_INTERIOR_UV: u32 = 1048576;
+
+/// [`GpuMaterial`]'s flags: a thin occluder (D-117, `RenderLayer::thin_occluder`): the ambient
+/// occlusion counts none of its pixels as an occluder.
+pub const MATERIAL_THIN: u32 = 4194304;
 
 /// The textures a world's materials sample, uploaded with their mips and visible to every
 /// shader through the bindless set. Released when dropped.
@@ -1522,6 +1531,7 @@ pub fn gpu_rows(table: &MaterialTable, textures: Option<&TextureSet>) -> Vec<Gpu
                         0
                     }
                     | if r.lamp { MATERIAL_LAMP } else { 0 }
+                    | if r.thin_occluder { MATERIAL_THIN } else { 0 }
                     | if r.drawn_after {
                         MATERIAL_DRAWN_AFTER
                     } else {

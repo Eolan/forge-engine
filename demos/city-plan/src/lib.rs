@@ -7829,6 +7829,7 @@ impl Scenario for PlanScenario {
                 "plan grille".into(),
                 RenderLayer {
                     grating: Some(modules::BAR_SHARE),
+                    thin_occluder: true,
                     ..colour([0.05, 0.05, 0.05], 30.0, 0.15)
                 },
             )],
@@ -7931,9 +7932,13 @@ impl Scenario for PlanScenario {
                     },
                 ),
                 (format!("{group} shutter"), colour(shutter, 14.0, 0.05)),
+                // The railings: thin occluders, which shade no wall as a panel would (D-117).
                 (
                     format!("{group} iron"),
-                    colour([0.05, 0.05, 0.05], 30.0, 0.15),
+                    RenderLayer {
+                        thin_occluder: true,
+                        ..colour([0.05, 0.05, 0.05], 30.0, 0.15)
+                    },
                 ),
                 (format!("{group} awning"), colour(fabric, 6.0, 0.02)),
                 (
@@ -7944,7 +7949,10 @@ impl Scenario for PlanScenario {
                 // The railings' cards are drawn by the tiles' own row (`take_cards`).
                 (
                     format!("{group} grille"),
-                    colour([0.05, 0.05, 0.05], 30.0, 0.15),
+                    RenderLayer {
+                        thin_occluder: true,
+                        ..colour([0.05, 0.05, 0.05], 30.0, 0.15)
+                    },
                 ),
                 // A shop behind the shopfronts' glass: no curtains, nor a living room
                 // with a sofa as the homes had.

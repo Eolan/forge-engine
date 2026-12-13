@@ -17,6 +17,13 @@
 // - `denoise_main`: a 3×3 blur that does not cross depth edges. The noise changes every
 //   frame, and TAA averages what is left.
 //
+// Thin occluders (D-117): a pixel that shows a thin thing standing free (a railing's bars,
+// `thin_mask_main` in meshlet.slang) keeps its distance in the chain with its sign turned, the
+// distance being always positive. The coarser levels average the solid samples alone (a block all
+// thin stays thin); `gtao_main` counts no thin sample as an occluder, so a railing does not shade
+// its wall as a panel would; a thin pixel takes its own occlusion from the solid samples round it;
+// the denoise reads the distance's magnitude.
+//
 // View space here is XeGTAO's: x right, y up, z the distance forward (the engine's world is
 // right-handed with -Z forward; nothing here needs it).
 import bindless;
@@ -37,6 +44,7 @@ struct Push
     uint depth_mips;         // sampled image: the distance chain (gtao_main, denoise_main)
     float ignore_nearer;     // metres: nearer depth counts as empty (0: none; a first-person weapon, #337)
     float thin;              // XeGTAO's thin occluder compensation (0: none): see `gtao_main`
+    uint thin_mask;          // sampled (r32f): 1 where a pixel shows a thin occluder (D-117), or ~0
 };
 
 [[vk::push_constant]]
@@ -72,7 +80,12 @@ void prefilter0_main(uint3 id : SV_DispatchThreadID)
     // sky is: it occludes no wall behind it (no dark halo trailing round it) and takes none.
     if (z < push.ignore_nearer)
         z = SKY_DISTANCE;
-    g_storage_images_r32f[NonUniformResourceIndex(push.dst)][id.xy] = min(z, SKY_DISTANCE);
+    z = min(z, SKY_DISTANCE);
+    // A thin occluder's pixel, by its sign (D-117).
+    if (push.thin_mask != 0xFFFFFFFFu && z < SKY_DISTANCE
+        && g_sampled_images_r[NonUniformResourceIndex(push.thin_mask)].Load(int3(id.xy, 0)) > 0.5)
+        z = -z;
+    g_storage_images_r32f[NonUniformResourceIndex(push.dst)][id.xy] = z;
 }
 
 [shader("compute")]
@@ -92,7 +105,16 @@ void prefilter_main(uint3 id : SV_DispatchThreadID)
         int2 at = min(int2(id.xy * 2 + uint2(k & 1u, k >> 1)), int2(src_size) - 1);
         z[k] = src.Load(int3(at, int(push.src_level)));
     }
-    float far = max(max(z[0], z[1]), max(z[2], z[3]));
+    // The solid samples alone where there are any (D-117): a thin occluder's are left out, and a
+    // block all thin stays thin.
+    bool all_thin = z[0] < 0.0 && z[1] < 0.0 && z[2] < 0.0 && z[3] < 0.0;
+    float far = 0.0;
+    [unroll]
+    for (uint k = 0; k < 4; k++)
+    {
+        if (all_thin || z[k] >= 0.0)
+            far = max(far, abs(z[k]));
+    }
     // XeGTAO's weights: samples well in front of the farthest one count fully, samples near it
     // fade, so an occluder's edge survives the averaging.
     float effect = 0.75 * push.radius * RADIUS_MULTIPLIER;
@@ -104,11 +126,15 @@ void prefilter_main(uint3 id : SV_DispatchThreadID)
     [unroll]
     for (uint k = 0; k < 4; k++)
     {
-        float w = saturate((far - z[k]) * falloff_mul + falloff_add);
-        sum += w * z[k];
+        if (!all_thin && z[k] < 0.0)
+            continue;
+        float a = abs(z[k]);
+        float w = saturate((far - a) * falloff_mul + falloff_add);
+        sum += w * a;
         weights += w;
     }
-    g_storage_images_r32f[NonUniformResourceIndex(push.dst)][id.xy] = sum / max(weights, 1e-6);
+    float mean = sum / max(weights, 1e-6);
+    g_storage_images_r32f[NonUniformResourceIndex(push.dst)][id.xy] = all_thin ? -mean : mean;
 }
 
 // How much the pixel's depth agrees with each neighbour (left, right, top, bottom): 1 on the
@@ -147,16 +173,17 @@ void gtao_main(uint3 id : SV_DispatchThreadID)
     SamplerState point_clamp = g_samplers[SAMPLER_NEAREST_CLAMP];
     int2 pixel = int2(id.xy);
     int2 last = int2(push.size) - 1;
-    float center_z = chain.Load(int3(pixel, 0));
+    // Distances by their magnitude: a thin occluder's carries a turned sign (D-117).
+    float center_z = abs(chain.Load(int3(pixel, 0)));
     if (center_z >= SKY_DISTANCE * 0.5)
     {
         dst[id.xy] = 1.0;
         return;
     }
-    float left_z = chain.Load(int3(max(pixel - int2(1, 0), int2(0, 0)), 0));
-    float right_z = chain.Load(int3(min(pixel + int2(1, 0), last), 0));
-    float top_z = chain.Load(int3(max(pixel - int2(0, 1), int2(0, 0)), 0));
-    float bottom_z = chain.Load(int3(min(pixel + int2(0, 1), last), 0));
+    float left_z = abs(chain.Load(int3(max(pixel - int2(1, 0), int2(0, 0)), 0)));
+    float right_z = abs(chain.Load(int3(min(pixel + int2(1, 0), last), 0)));
+    float top_z = abs(chain.Load(int3(max(pixel - int2(0, 1), int2(0, 0)), 0)));
+    float bottom_z = abs(chain.Load(int3(min(pixel + int2(0, 1), last), 0)));
     float2 uv = (float2(id.xy) + 0.5) * push.pixel_size;
     float3 position = view_position(uv, center_z);
     float4 edges = depth_edges(center_z, left_z, right_z, top_z, bottom_z);
@@ -220,14 +247,17 @@ void gtao_main(uint3 id : SV_DispatchThreadID)
             offset = round(offset) * push.pixel_size;
             float2 uv0 = uv + offset;
             float2 uv1 = uv - offset;
-            float3 delta0 = view_position(uv0, chain.SampleLevel(point_clamp, uv0, level)) - position;
-            float3 delta1 = view_position(uv1, chain.SampleLevel(point_clamp, uv1, level)) - position;
+            float z0 = chain.SampleLevel(point_clamp, uv0, level);
+            float z1 = chain.SampleLevel(point_clamp, uv1, level);
+            float3 delta0 = view_position(uv0, abs(z0)) - position;
+            float3 delta1 = view_position(uv1, abs(z1)) - position;
             float distance0 = length(delta0);
             float distance1 = length(delta1);
             float reach0 = length(float3(delta0.xy, delta0.z * stretch));
             float reach1 = length(float3(delta1.xy, delta1.z * stretch));
-            float weight0 = saturate(reach0 * falloff_mul + falloff_add);
-            float weight1 = saturate(reach1 * falloff_mul + falloff_add);
+            // A thin occluder's sample is no occluder (D-117): its side's horizon stays low.
+            float weight0 = z0 < 0.0 ? 0.0 : saturate(reach0 * falloff_mul + falloff_add);
+            float weight1 = z1 < 0.0 ? 0.0 : saturate(reach1 * falloff_mul + falloff_add);
             float cos0 = lerp(low_horizon0, dot(delta0 / max(distance0, 1e-6), view), weight0);
             float cos1 = lerp(low_horizon1, dot(delta1 / max(distance1, 1e-6), view), weight1);
             horizon0 = max(horizon0, cos0);
@@ -261,7 +291,7 @@ void denoise_main(uint3 id : SV_DispatchThreadID)
     Texture2D<float> chain = g_sampled_images_r[NonUniformResourceIndex(push.depth_mips)];
     int2 pixel = int2(id.xy);
     int2 last = int2(push.size) - 1;
-    float center_z = chain.Load(int3(pixel, 0));
+    float center_z = abs(chain.Load(int3(pixel, 0)));
     float sum = 0.0, weights = 0.0;
     [unroll]
     for (int y = -1; y <= 1; y++)
@@ -270,7 +300,7 @@ void denoise_main(uint3 id : SV_DispatchThreadID)
         for (int x = -1; x <= 1; x++)
         {
             int2 at = clamp(pixel + int2(x, y), int2(0, 0), last);
-            float z = chain.Load(int3(at, 0));
+            float z = abs(chain.Load(int3(at, 0)));
             // Same surface: depths within about 2 % (the edge test's scale); corners count half.
             float w = saturate(1.25 - abs(z - center_z) / (center_z * 0.022));
             w *= (x == 0 && y == 0) ? 1.0 : (x == 0 || y == 0) ? 0.75 : 0.5;

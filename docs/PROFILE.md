@@ -3417,6 +3417,21 @@ The light the city leaves a surface (D-108, step 6, `r.gi.heights`). RTX 5060 La
 
 The passes cost 0.4 to 0.6 ms; the resolve's five reads a pixel are within the runs' spread. Every half-resolution pixel marched each frame with eight directions, as first designed, cost 3.0 ms in `gi/height trace` from above (the frame 12.25 against 8.59); four directions on every pixel 1.67, two with eight steps 0.85; one pixel in four with eight directions 0.79. The heights' two levels are drawn once, with the rings' chains (`shadow/ring cull`, `shadow/ring draw`), then a tile at a time as the camera moves on. The plants' tops (#418) are one more level, drawn the same way; a march through crowns costs 0.04 to 0.10 ms more in `gi/height trace` and `gi/height filter` together (0.48 against 0.44 ms in the village's garden, 0.57 against 0.47 on a house's front, at 800 x 450). Memory: the two levels and the plants' tops, 2048 x 2048 `D32_SFLOAT` each, 48 MB; at half resolution two `RGBA16F`, two `R32F` and two `RG16F` images of history, 11.5 MB at 1600 x 900; made when the light is first on.
 
+## Thin occluders out of the occlusion (D-117, #442, 2026-12-13)
+
+The village's walk (#442's view, `--clouds 0`, an 800 × 450 window, 1000 × 563 at the laptop's
+125 %), the laptop power-capped: the `ao/*` zones over 64 frames, without the mask
+(`r.ao.thin_materials 0`) and with it.
+
+| Frame | `ao/thin mask` | `ao/depth chain` | `ao/gtao` | `ao/denoise` | Together |
+|---|---|---|---|---|---|
+| 40, without / with | — / 0.108 | 0.096 / 0.026 | 0.168 / 0.159 | 0.041 / 0.032 | 0.31 / 0.33 |
+| 60, without / with | — / 0.105 | 0.117 / 0.026 | 0.172 / 0.161 | 0.033 / 0.031 | 0.32 / 0.32 |
+| 80, without / with | — / 0.126 | 0.168 / 0.027 | 0.155 / 0.167 | 0.036 / 0.033 | 0.36 / 0.35 |
+
+The first pass to read the visibility buffer takes the wait for it: the mask now, the depth chain
+before. A scene without a thin row draws no mask.
+
 ## Not measured yet
 
 - **Streaming**: residency pools, request queue depth, drive and decompression throughput.

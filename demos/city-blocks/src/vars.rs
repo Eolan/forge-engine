@@ -49,6 +49,7 @@ pub(crate) struct RenderVars {
     gi_probe_ahead: Var<f64>,
     ao_ignore_nearer: Var<f64>,
     ao_thin: Var<f64>,
+    ao_thin_materials: Var<bool>,
     ao_contact: Var<f64>,
     exposure_brighten: Var<f64>,
     exposure_darken: Var<f64>,
@@ -335,6 +336,7 @@ impl Gallery {
             gi_probe_ahead: s.add(rs::gi_probe_ahead(f64::from(crate::PROBE_AHEAD))),
             ao_ignore_nearer: s.add(rs::ao_ignore_nearer(0.0)),
             ao_thin: s.add(rs::ao_thin(f64::from(crate::AO_THIN))),
+            ao_thin_materials: s.add(rs::ao_thin_materials(true)),
             ao_contact: s.add(rs::ao_contact(f64::from(crate::AO_CONTACT))),
             // The scene's own (its look's) as the settings' defaults, written as in decimal.
             exposure_brighten: {
@@ -874,6 +876,9 @@ impl Gallery {
         }
         if s.changed_since(v.ao_thin, seen) {
             self.ao_thin = s.get(v.ao_thin) as f32;
+        }
+        if changed(v.ao_thin_materials) {
+            self.ao_thin_materials = s.get(v.ao_thin_materials);
         }
         if s.changed_since(v.exposure_brighten, seen) {
             self.auto_exposure.speed_brighten = s.get(v.exposure_brighten) as f32;

@@ -1036,6 +1036,7 @@ impl Demo for Ballad {
                     radius: self.args.ao_radius,
                     ignore_nearer: 0.0,
                     thin_occluders: 0.0,
+                    thin_mask: None,
                 },
             )
         });

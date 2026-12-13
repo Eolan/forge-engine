@@ -185,6 +185,7 @@ static const uint MATERIAL_FLAG_DRAWN_AFTER = 8192; // left out of the visibilit
 static const uint MATERIAL_FLAG_MASK_PAIRS = 262144; // with MULTILAYER: its masks two a texture (BC5), the ninth and tenth in mask_texture_8 and _9
 static const uint MATERIAL_FLAG_RELIEF = 524288; // a height map marched in the resolve (D-107, `relief_surface`)
 static const uint MATERIAL_FLAG_INTERIOR_UV = 1048576; // with INTERIOR: align each window's room to its per-window UV cell (`RenderLayer::interior_uv`)
+static const uint MATERIAL_FLAG_THIN = 4194304; // a thin occluder: the ambient occlusion leaves its pixels out (`thin_mask_main`, D-117)
 static const uint MATERIAL_FLAG_FULLER_FAR = 2097152; // with MASKED: the cut-out's alpha grows with its mip level in the camera's raster (`fuller_alpha`, D-116)
 static const uint CUTOUT_GROUND_WINDOW = 1u << 31; // `cluster_cutouts`: windowed ground reaching into the ground window (#197)
 static const uint CUTOUT_LADDER = 1u << 30;        // `describe_cluster`: a cluster of an instance crossing its ladder (D-075), dithered (`cutout_kept`)
@@ -12672,6 +12673,42 @@ public struct SkinCluster
     public uint flags;          // skin.slang's SKIN_* flags (#169)
     public uint pad;
 };
+
+// D-117: the pixels that show a thin occluder (a railing's bars), for the ambient occlusion's
+// depth chain (`gtao.slang`): 1 where the visibility buffer names a triangle whose row is
+// MATERIAL_FLAG_THIN, else 0. Mirrors `ThinMaskPush` in meshlet.rs.
+struct ThinMaskPush
+{
+    Frame* frame;    // the frame block: the visible list, the clusters, the instances, the rows
+    uint visibility; // sampled (r32ui): the visibility buffer
+    uint mask;       // storage (r32f): the mask
+    uint width;
+    uint height;
+};
+
+[[vk::push_constant]]
+ThinMaskPush thin_mask_push;
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void thin_mask_main(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= thin_mask_push.width || id.y >= thin_mask_push.height)
+        return;
+    uint vis = g_sampled_images_u32[thin_mask_push.visibility].Load(int3(id.xy, 0));
+    float thin = 0.0;
+    if (vis != 0xFFFFFFFFu && !is_grass(vis))
+    {
+        Frame* f = thin_mask_push.frame;
+        uint2 record = f[0].visible[vis >> VISIBILITY_TRIANGLE_BITS];
+        Meshlet m = f[0].meshlets[record.y & MESHLET_INDEX_MASK];
+        Instance inst = f[0].instances[record.x & ~INSTANCE_HIDDEN_BIT];
+        uint tri = vis & ((1u << VISIBILITY_TRIANGLE_BITS) - 1u);
+        if ((f[0].materials[inst.material + triangle_section(m, tri)].flags & MATERIAL_FLAG_THIN) != 0)
+            thin = 1.0;
+    }
+    g_storage_images_r32f[thin_mask_push.mask][id.xy] = thin;
+}
 
 struct MoverMotionPush
 {

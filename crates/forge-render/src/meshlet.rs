@@ -1404,6 +1404,17 @@ struct CellBoundsPush {
     first_cell: u32,
 }
 
+/// Mirrors `ThinMaskPush` in `meshlet.slang` (D-117).
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct ThinMaskPush {
+    frame: u64,
+    visibility: u32,
+    mask: u32,
+    width: u32,
+    height: u32,
+}
+
 /// Mirrors `MoverMotion` in `meshlet.slang` (#79).
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -3506,6 +3517,9 @@ impl MeshletSceneBuilder {
         let shown =
             |f: fn(&GpuMaterial) -> bool| self.materials.iter().zip(&used).any(|(m, &u)| u && f(m));
         let (cutouts, jelly) = (shown(GpuMaterial::cut_out), shown(GpuMaterial::jelly));
+        // A thin occluder drawn (D-117), or in a dynamic scene's table: the occlusion's mask.
+        let thin_occluders = shown(GpuMaterial::thin)
+            || (self.dynamic.is_some() && self.materials.iter().any(GpuMaterial::thin));
         // A dynamic scene's instances mostly come later (#220, a streamer's cells, #338), so any
         // cut-out row of its table may be drawn: it takes the cut-outs' raster when its table has
         // one. Counted from the instances at the start alone, a streamed district had none, took
@@ -3696,6 +3710,7 @@ impl MeshletSceneBuilder {
             material_count: self.materials.len() as u32,
             cutouts,
             jelly,
+            thin_occluders,
             ladders: self.ladders,
             far_shadows: self.far_shadows,
             hollow_backs: self.hollow_backs,
@@ -3930,6 +3945,10 @@ pub struct MeshletScene {
     /// Whether a row an instance draws with is jelly: the sun's shadow rays then see through it
     /// and are tinted by it (#180).
     pub jelly: bool,
+    /// Whether a row an instance draws with is a thin occluder (D-117): the frames then mark its
+    /// pixels for the ambient occlusion ([`MeshletRenderer::thin_mask`]), which a scene without
+    /// any skips.
+    pub thin_occluders: bool,
     /// Whether a mesh has a next step on a ladder (D-075, [`MeshletSceneBuilder::set_ladder`]):
     /// the frames then write each such instance's crossing.
     ladders: bool,
@@ -5524,6 +5543,8 @@ pub struct MeshletRenderer {
     pipeline_cell_bounds: Pipeline,
     /// The movers' motion vectors, and their per-slot block (`GpuMoverMotion`).
     pipeline_mover_motion: Pipeline,
+    /// D-117: the pixels that show a thin occluder, for the ambient occlusion.
+    pipeline_thin_mask: Pipeline,
     /// The skin pass (#165).
     pipeline_skin: Pipeline,
     mover_motion_blocks: Vec<Buffer>,
@@ -6198,6 +6219,11 @@ impl MeshletRenderer {
             std::mem::size_of::<u64>(),
             "mover motion",
         )?;
+        let pipeline_thin_mask = compute_pipeline(
+            "thin_mask_main",
+            std::mem::size_of::<ThinMaskPush>(),
+            "thin mask",
+        )?;
         // The skinned meshes (#165): their vertices every frame.
         let pipeline_skin = {
             let module = device.create_shader_module(
@@ -6292,6 +6318,7 @@ impl MeshletRenderer {
             pipeline_cull_deferred,
             pipeline_cell_bounds,
             pipeline_mover_motion,
+            pipeline_thin_mask,
             pipeline_skin,
             mover_motion_blocks,
             pipeline_cell_cull,
@@ -9789,6 +9816,60 @@ impl MeshletRenderer {
             .pass(label)
             .buffer(readback, BufferAccess::HostRead)
             .run(|_, _| Ok(()));
+    }
+
+    /// Declares "ao/thin mask" (D-117): per pixel of the visibility buffer, 1 where it shows a
+    /// thin occluder's row (`RenderLayer::thin_occluder`), else 0, an r32f image of the frame's
+    /// size for [`crate::GtaoParams::thin_mask`]. `None` in a scene without any.
+    pub fn thin_mask<'f>(
+        &'f self,
+        graph: &mut FrameGraph<'f>,
+        slot: FrameSlot,
+        scene: &'f MeshletScene,
+        targets: &DrawTargets,
+    ) -> Option<ImageHandle> {
+        if !scene.thin_occluders {
+            return None;
+        }
+        let compute = vk::PipelineStageFlags2::COMPUTE_SHADER;
+        let extent = self.extent;
+        let mask = graph.transient(TransientDesc {
+            name: "ao thin mask",
+            width: extent.width,
+            height: extent.height,
+            format: vk::Format::R32_SFLOAT,
+            usage: vk::ImageUsageFlags::STORAGE | vk::ImageUsageFlags::SAMPLED,
+            aspect: vk::ImageAspectFlags::COLOR,
+            mip_levels: 1,
+        });
+        let frame = self.frame_address(slot);
+        let pipeline = &self.pipeline_thin_mask;
+        let visibility = targets.visibility;
+        graph
+            .pass("ao/thin mask")
+            .image(visibility, ImageAccess::Sampled(compute))
+            .image(mask, ImageAccess::StorageWrite(compute))
+            .buffer(targets.visible_list, BufferAccess::ShaderRead(compute))
+            .buffer_if(
+                targets.movers.map(|m| m.instances),
+                BufferAccess::ShaderRead(compute),
+            )
+            .run(move |resources, commands| {
+                commands.bind_pipeline(pipeline);
+                commands.push_constants(
+                    pipeline,
+                    &ThinMaskPush {
+                        frame,
+                        visibility: resources.sampled(visibility).0,
+                        mask: resources.storage(mask, 0).0,
+                        width: extent.width,
+                        height: extent.height,
+                    },
+                );
+                commands.dispatch(extent.width.div_ceil(8), extent.height.div_ceil(8), 1);
+                Ok(())
+            });
+        Some(mask)
     }
 
     /// Writes the movers' motion over the camera's into `motion` (#79, `mover_motion_main`):

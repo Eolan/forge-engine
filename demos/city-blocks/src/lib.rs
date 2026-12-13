@@ -1034,6 +1034,8 @@ struct Gallery {
     ao_ignore_nearer: f32,
     /// `r.ao.thin`: the occlusion's thin occluder compensation ([`AO_THIN`]).
     ao_thin: f32,
+    /// `r.ao.thin_materials`: the occlusion leaves the thin occluders' pixels out (D-117).
+    ao_thin_materials: bool,
     /// `r.ao.contact`: how far the occlusion reaches under D-088's bounce, metres.
     ao_contact: f32,
     /// Diffuse light from probes (issue #53), on while `probes_on`; `probes_live` while they
@@ -2629,6 +2631,7 @@ impl Gallery {
             ao_on,
             ao_ignore_nearer: 0.0,
             ao_thin: AO_THIN,
+            ao_thin_materials: true,
             ao_contact: AO_CONTACT,
             probes,
             region_check,
@@ -4217,6 +4220,14 @@ impl Demo for Gallery {
         // The sky's light (in space, its constant fill), occluded by what the depth shows around
         // each pixel (issue #48); under D-088's bounce only the contacts its denoiser blurs.
         let occlusion = ((self.sky_light || in_space) && self.ao_on).then(|| {
+            // The pixels of thin occluders, which it leaves out (D-117).
+            let thin_mask = self
+                .ao_thin_materials
+                .then(|| {
+                    self.renderer
+                        .thin_mask(&mut frame.graph, frame.slot, &self.scene, &targets)
+                })
+                .flatten();
             self.gtao.draw(
                 &mut frame.graph,
                 targets.depth,
@@ -4233,6 +4244,7 @@ impl Demo for Gallery {
                     // Where the occlusion reaches `r.ao.radius`; the bounce's contacts are
                     // short of what stands free before a wall, and keep their match.
                     thin_occluders: if bounce_planned { 0.0 } else { self.ao_thin },
+                    thin_mask,
                 },
             )
         });

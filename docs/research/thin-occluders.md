@@ -16,6 +16,11 @@ the path without the traced bounce, where the fault shows); the scripts and the 
 research agent the same night (web search and the sources' own pages), with searches of my own for
 §6 and a second read of the patent §7 flags. Not legal advice.
 
+**Since** (D-117, 2026-12-13): A is built, on the kit's railings. The ratio of §1 went from 0.41
+to 0.94 at 15:00 (0.94 at noon, 0.93 at the horizon; the path 0.76, 0.71, 0.83), steady over the
+walk within 0.06, the corners of the map check unchanged; H is the next step if the owner wants
+the railing's own shade back.
+
 **In short:** the railing does shade its wall (by the path, about 0.4 stop), and the occlusion as
 built takes 0.9 stop more, on the bars' outline rather than where the railing stands. No single
 thickness, the published bitmask's or any other, clears the bars and keeps a hall's corners; a
