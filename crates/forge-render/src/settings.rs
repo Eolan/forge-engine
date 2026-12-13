@@ -550,6 +550,15 @@ pub fn glass_sheers(default: bool) -> Spec<bool> {
     )
 }
 
+/// The curtains households draw for the night behind the clear panes (D-080 step 2).
+pub fn glass_curtains(default: bool) -> Spec<bool> {
+    Spec::bool(
+        "r.glass.curtains",
+        default,
+        "The curtains households draw across their windows for the night; off, none is drawn.",
+    )
+}
+
 /// D-110: stochastic ray-fade candidate testing for instances crossing a D-106 handover.
 pub fn ray_fade(default: bool) -> Spec<bool> {
     Spec::bool(

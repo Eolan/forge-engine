@@ -401,6 +401,41 @@ pub fn home_at(s: &Structure, storey: usize, p: DVec2) -> Option<usize> {
         .filter(|&k| matches!(s.units[k].use_, Use::Home(_)))
 }
 
+/// The share of homes whose household hangs lined curtains it can draw across its windows
+/// (D-080 step 2). Forge's estimate: French homes commonly hang both a sheer and drapes (*voilage*
+/// and *double rideaux*); no survey was found.
+pub const CURTAINS: f64 = 0.6;
+
+/// The colour of the curtains of home `unit` of mass `mass` (0 to 7, `glass.slang`'s
+/// `CURTAIN_COLOURS`), or `None` where its household hangs none: [`CURTAINS`] of the homes, by
+/// a draw of the home's own, the same at every hour.
+pub fn curtains(mass: u32, unit: usize) -> Option<u8> {
+    let draw = crate::mix(u64::from(mass) << 20 | (unit as u64) << 4 | 0x9);
+    (((draw % 1000) as f64) < CURTAINS * 1000.0).then_some(((draw >> 20) % 8) as u8)
+}
+
+/// The share of its windows whose curtains a household has drawn after dark (D-080 step 2), by
+/// what it is doing, whether the window's room is lit and whether the street sees in at it (a
+/// ground floor's window on the street, which has no shutters): fewer in a room in use, most
+/// when it goes to bed; an empty home has none drawn. Forge's estimates, after
+/// research/home-lighting.md §8.5 (an opaque curtain or blind at a tenth of a street's windows
+/// at night, where shutters close most of the others).
+pub fn curtains_drawn(state: Evening, lit: bool, street: bool) -> f64 {
+    let share: f64 = match (state, lit) {
+        (Evening::Empty, _) => return 0.0,
+        (Evening::Away, _) => 0.3,
+        (Evening::Up, false) => 0.3,
+        (Evening::Up, true) => 0.4,
+        (Evening::TurningIn, false) => 0.6,
+        (Evening::TurningIn, true) => 0.8,
+    };
+    if street {
+        (share + 0.3).min(1.0)
+    } else {
+        share
+    }
+}
+
 /// The share of homes whose household keeps sheers at its windows, so that the street cannot
 /// see in (D-080 step 2): the faked rooms' (`ROOM_CURTAINS` in `meshlet.slang`, the owner's).
 pub const SHEERS: f64 = 0.45;
@@ -482,6 +517,32 @@ mod tests {
             }
         }
         assert_eq!(found, upstairs, "{found} of {upstairs} upstairs windows");
+    }
+
+    /// D-080 step 2: six homes in ten hang curtains, each its colour; they draw more of them to
+    /// go to bed than in a room in use, more where the street sees in, none in an empty home.
+    #[test]
+    fn a_household_draws_its_curtains_to_go_to_bed() {
+        const HOMES: u32 = 4000;
+        let hung: Vec<u8> = (0..HOMES)
+            .filter_map(|h| curtains(h / 4, (h % 4) as usize))
+            .collect();
+        let share = hung.len() as f64 / f64::from(HOMES);
+        assert!((share - CURTAINS).abs() < 0.04, "{share}");
+        assert!(hung.iter().all(|&c| c < 8));
+        assert!((0..8).all(|c| hung.contains(&c)));
+        assert_eq!(curtains(7, 1), curtains(7, 1));
+        let drawn = curtains_drawn;
+        assert!(drawn(Evening::Up, true, false) < drawn(Evening::TurningIn, true, false));
+        assert!(drawn(Evening::Up, true, false) < drawn(Evening::Up, true, true));
+        assert_eq!(drawn(Evening::Empty, true, true), 0.0);
+        for state in [Evening::Away, Evening::Up, Evening::TurningIn] {
+            for lit in [false, true] {
+                for street in [false, true] {
+                    assert!((0.0..=1.0).contains(&drawn(state, lit, street)));
+                }
+            }
+        }
     }
 
     /// D-080 step 2: a household up after dark lights one or two rooms, by what it is doing.

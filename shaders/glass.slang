@@ -87,6 +87,25 @@ static const float SHEER_ALBEDO = 0.45;
 static const float SHEER_LAMP = 0.78;
 static const float SHEER_FOLD = 0.09;
 static const float SHEER_GATHER = 0.22;
+// A curtain drawn for the night (D-080 step 2): the lined drapes a household pulls across a
+// window after dark (`GlassPanes::curtain`: whether, and the fabric's colour, the household's
+// choice as the sheers are). It is opaque: CURTAIN_THROUGH of the light on its far side passes,
+// in the fabric's colour, so a lit room behind it glows 0.1 to 1 cd/m² from the street
+// (research/home-lighting.md §4.1: τ 0.02 to 0.1). By the sheers' note a lamp whose glow is G
+// puts some 2.6 G over pi on the cloth: CURTAIN_LAMP = 0.04 × 2.6. From the room it is the
+// cloth lit by the room, before the glass and whatever else hangs there. It hangs in deep folds
+// CURTAIN_FOLD metres apart: more cloth where it gathers, which shows more of the room's light
+// on its near face and lets less through; faded out as the sheer's.
+static const float CURTAIN_THROUGH = 0.04;
+static const float CURTAIN_LAMP = 0.1;
+static const float CURTAIN_FOLD = 0.14;
+static const float CURTAIN_GATHER = 0.35;
+// The fabrics, by `GlassPanes::curtain`'s fraction (k / 8): cream, ochre, red, olive, blue,
+// terracotta, beige and burgundy, their reflectances.
+static const float3 CURTAIN_COLOURS[8] = {
+    float3(0.62, 0.55, 0.42), float3(0.55, 0.36, 0.10), float3(0.42, 0.07, 0.05), float3(0.25, 0.28, 0.12),
+    float3(0.12, 0.20, 0.38), float3(0.48, 0.20, 0.10), float3(0.50, 0.44, 0.34), float3(0.28, 0.05, 0.08),
+};
 // Grime without textures (#339, step 2's first part): a pane's haze varies over it in soft
 // patches GRIME_PATCH metres across, between GRIME_LOW and GRIME_HIGH of its level (smudges and
 // what a cleaning missed), and dust settles along its foot, up to GRIME_FOOT more over its lowest
@@ -167,9 +186,11 @@ struct GlassFrame
     float* unlit;         // the share of each lamp's light the frame leaves unlit (glass.rs, `set_unlit`)
     float4 sun;           // xyz: towards the sun, unit (#339's glints); w: 1 where the sheers
                           // are drawn, 0 without them (`GlassLook::sheers`)
-    float4 sun_light;     // rgb: its pre-exposed illuminance through the air (0 below the horizon)
+    float4 sun_light;     // rgb: its pre-exposed illuminance through the air (0 below the horizon);
+                          // w: 1 where the curtains are drawn, 0 without them (`GlassLook::curtains`)
     float4* pane_heights; // xy: each pane's lowest and highest corner as given (#339's blinds);
-                          // z: its sheer, 0 or 1 (D-080); null without pane ids
+                          // z: its sheer, 0 or 1; w: its curtain, 0 or 1 + its colour / 8 (D-080);
+                          // null without pane ids
     ProbeField* probes;   // D-109: or null; indoors, the room's probes replace the open sky
     uint* order;          // the triangles in the order drawn, farthest first: a pane's blend goes
                           // over those behind it (glass.rs, `back_to_front`)
@@ -250,6 +271,11 @@ struct GlassLight
     float3 blind_albedo;
     float sheer;     // whether a sheer hangs behind it, 0 or 1 (D-080)
     float gather;    // how much more (or less) of the cloth its folds gather here, -1 to 1
+    float curtain;   // whether a curtain is drawn behind it, 0 or 1 (D-080)
+    float3 curtain_albedo;
+    float drape;     // how much more (or less) of the curtain its folds gather here, -1 to 1
+    bool inside;     // seen from behind its pane as given (the modules' glass faces the street):
+                     // from the room a curtain hangs before the glass
 };
 
 GlassLight glass_light(GlassFrame* f, GlassVaryings input)
@@ -270,6 +296,7 @@ GlassLight glass_light(GlassFrame* f, GlassVaryings input)
     float2 waves = sin(float2(dot(world, across), dot(world, rise)) * (2.0 * PI / PANE_WAVE_LENGTH) + w.xy * (2.0 * PI));
     float2 lean = (h.xy * 2.0 - 1.0) * PANE_TILT + waves * w.zw * (PANE_WAVE * fade);
     n = normalize(n + across * lean.x + rise * lean.y);
+    o.inside = dot(n, v) < 0.0;
     // Either side: the street's or the room's.
     if (dot(n, v) < 0.0)
         n = -n;
@@ -286,6 +313,9 @@ GlassLight glass_light(GlassFrame* f, GlassVaryings input)
     o.blind_albedo = float3(0.0);
     o.sheer = 0.0;
     o.gather = 0.0;
+    o.curtain = 0.0;
+    o.curtain_albedo = float3(0.0);
+    o.drape = 0.0;
     if (f[0].pane_heights != nullptr)
     {
         float4 pane = f[0].pane_heights[input.pane];
@@ -297,6 +327,15 @@ GlassLight glass_light(GlassFrame* f, GlassVaryings input)
             float x = dot(world, across) * (2.0 * PI / SHEER_FOLD);
             float folds = 0.5 * sin(x + w.y * (2.0 * PI)) + 0.3 * sin(x * 0.37 + w.z * (2.0 * PI)) + 0.2 * sin(x * 0.61 + w.w * (2.0 * PI));
             o.gather = folds * saturate(1.0 - footprint / (0.25 * SHEER_FOLD));
+        }
+        // Its curtain, drawn for the night: its colour, and its deep folds.
+        if (pane.w >= 1.0 && f[0].sun_light.w > 0.0)
+        {
+            o.curtain = 1.0;
+            o.curtain_albedo = CURTAIN_COLOURS[uint(frac(pane.w) * 8.0 + 0.5) & 7u];
+            float x = dot(world, across) * (2.0 * PI / CURTAIN_FOLD);
+            float folds = 0.6 * sin(x + h.x * (2.0 * PI)) + 0.4 * sin(x * 0.43 + h.y * (2.0 * PI));
+            o.drape = folds * saturate(1.0 - footprint / (0.25 * CURTAIN_FOLD));
         }
         o.haze += GRIME_FOOT * h.z * (1.0 - saturate((input.height - span.x) / GRIME_FOOT_HEIGHT));
         float4 k = pane_hash(input.key, 2u);
@@ -346,7 +385,10 @@ RequestTargets request_main(GlassVaryings input)
     GlassLight l = glass_light(f, input);
     // What the ray meets replaces the sky `draw_main` reflected, by the same weight; a shadow ray
     // takes the sun's glint away where the scene hides the sun (#339).
-    float weight = l.fresnel * l.air.a;
+    // From its room a drawn curtain hides the glass and its reflection (D-080).
+    float weight = l.curtain > 0.0 && l.inside ? 0.0 : l.fresnel * l.air.a;
+    if (l.curtain > 0.0 && l.inside)
+        l.glint = float3(0.0);
     RequestTargets o;
     o.mirror = weight >= REQUEST_MIN_WEIGHT ? float4(l.mirror, weight) : float4(0.0);
     o.sun = max(l.glint.r, max(l.glint.g, l.glint.b)) >= GLINT_MIN ? float4(l.glint, 1.0) : float4(0.0);
@@ -387,7 +429,7 @@ float4 draw_main(GlassVaryings input) : SV_Target0
         // The blind's other face from the room (#424): the daylight on the window, which its
         // cloth lets through. From the street the room's light through it is little next to the
         // daylight on its near face, so the far side is read from a room alone.
-        if ((l.blind > 0.0 || l.sheer > 0.0) && room_weight(f[0].probes, world, l.normal, v) >= 0.5)
+        if ((l.blind > 0.0 || l.sheer > 0.0 || l.curtain > 0.0) && room_weight(f[0].probes, world, l.normal, v) >= 0.5)
         {
             from_room = true;
             float3 open_far = sh_irradiance(f[0].sky_light, -l.normal);
@@ -403,7 +445,7 @@ float4 draw_main(GlassVaryings input) : SV_Target0
     // A sheer behind it (D-080): what its weave lets straight through, less where it gathers.
     float cloth_share = 1.0 + SHEER_GATHER * l.gather;
     float direct = 1.0 - l.sheer * (1.0 - SHEER_DIRECT * (2.0 - cloth_share));
-    float through = l.through * (1.0 - l.haze) * (1.0 - l.blind) * direct;
+    float through = l.through * (1.0 - l.haze) * (1.0 - l.blind) * direct * (1.0 - l.curtain);
     float alpha = 1.0 - through;
     float3 sky_diffuse = diffuse_pi * (f[0].sky_scale / PI);
     float3 veil = l.haze * l.through * sky_diffuse;
@@ -416,13 +458,26 @@ float4 draw_main(GlassVaryings input) : SV_Target0
     float3 blind = (l.blind * l.through * BLIND_LIGHT) * (l.blind_albedo * sky_diffuse + (BLIND_THROUGH * far) * cloth);
     float fade = input.glow.w > 0.5 ? 1.0 : smoothstep(f[0].look.z, f[0].look.w, l.distance);
     float3 glow = input.glow.rgb * (f[0].exposure * fade * l.room);
+    float3 lamp = input.lamp * (f[0].exposure * (input.glow.w > 0.5 ? 1.0 : fade));
+    // A curtain drawn behind it, seen from the street: its room's lamp through it in the fabric's
+    // colour, thinner where it gathers less, and the sky's light on its near face through the
+    // glass. What is in front of it (the blind, the sheer) shows over it; the room's glow is its.
+    float3 drape = float3(0.0);
+    if (l.curtain > 0.0)
+    {
+        float3 hue = l.curtain_albedo / max(dot(l.curtain_albedo, float3(0.2126, 0.7152, 0.0722)), 1e-3);
+        drape = (1.0 - CURTAIN_GATHER * l.drape) * CURTAIN_LAMP * lamp * hue
+            + (1.0 + CURTAIN_GATHER * l.drape) * BLIND_LIGHT * l.curtain_albedo * sky_diffuse;
+        glow = float3(0.0);
+    }
     // The sheer where no blind hides it: the light on its near face sent back, the daylight on
     // its far side scattered through (from a room, as the blind's) and its room's lamp, at any
-    // distance; the room's glow past it is what its weave lets through.
+    // distance; the room's glow past it is what its weave lets through. A curtain drawn behind it
+    // lights it in the lamp's place.
     float3 voile = float3(0.0);
     if (l.sheer > 0.0)
     {
-        float3 lamp = input.lamp * (f[0].exposure * (input.glow.w > 0.5 ? 1.0 : fade));
+        float3 behind = l.curtain > 0.0 ? SHEER_DIFFUSE * drape : SHEER_LAMP * lamp;
         float3 near = SHEER_ALBEDO * sky_diffuse + SHEER_LAMP * lamp;
         if (from_room)
         {
@@ -436,15 +491,33 @@ float4 draw_main(GlassVaryings input) : SV_Target0
         else
         {
             // Behind the glass, its reveal and the blind.
-            voile = (l.sheer * (1.0 - l.blind) * l.through * cloth_share) * (BLIND_LIGHT * SHEER_ALBEDO * sky_diffuse + SHEER_LAMP * lamp);
+            voile = (l.sheer * (1.0 - l.blind) * l.through * cloth_share) * (BLIND_LIGHT * SHEER_ALBEDO * sky_diffuse + behind);
         }
         glow *= direct;
     }
+    // The curtain behind the glass, the blind and the sheer's weave (from the street).
+    float3 curtain = l.curtain * (1.0 - l.blind) * l.through * direct * drape;
+    float mirror = l.fresnel;
+    float3 glint = l.glint;
+    if (l.curtain > 0.0 && l.inside)
+    {
+        // From its room it hangs before all of them, the glass's reflection too: the room's light
+        // on its near face, more where it gathers, and the daylight through the glass, the blind
+        // and itself.
+        float3 hue = l.curtain_albedo / max(dot(l.curtain_albedo, float3(0.2126, 0.7152, 0.0722)), 1e-3);
+        float passed = l.through * BLIND_LIGHT * CURTAIN_THROUGH * lerp(1.0, BLIND_THROUGH, l.blind);
+        curtain = (1.0 + CURTAIN_GATHER * l.drape) * l.curtain_albedo * sky_diffuse + (passed * far) * hue;
+        mirror = 0.0;
+        glint = float3(0.0);
+        veil = float3(0.0);
+        blind = float3(0.0);
+        voile = float3(0.0);
+    }
     // Over what is behind, by what the pane stops: its reflection, its veil and the glow, hazed,
     // and the haze in front of it that the blend would dim with the room.
-    float3 colour = (l.fresnel * sky + veil + blind + voile + glow) * l.air.a + l.air.rgb * (f[0].sky_scale * alpha);
+    float3 colour = (mirror * sky + veil + blind + voile + curtain + glow) * l.air.a + l.air.rgb * (f[0].sky_scale * alpha);
     // The sun's glint, hazed already; `glass/reflections` takes it away where the sun is hidden.
-    if (max(l.glint.r, max(l.glint.g, l.glint.b)) >= GLINT_MIN)
-        colour += l.glint;
+    if (max(glint.r, max(glint.g, glint.b)) >= GLINT_MIN)
+        colour += glint;
     return float4(min(colour, 32768.0), alpha);
 }

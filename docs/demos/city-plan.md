@@ -1114,6 +1114,13 @@ mesh to test navigations inside the houses"):
     - From the room it hangs before the blind. The daylight into the room stays the bare
       window's.
     - `r.glass.sheers 0` draws every pane bare.
+  - **Curtains drawn for the night** (D-080 step 2, 2026-12-13): six homes in ten hang lined
+    curtains in one of eight fabrics, and after dark a household draws a share of them by what it
+    does (`residents::curtains_drawn`): 89 of the 671 panes at 21:00. Opaque: 0.15 cd/m² from the
+    street on the house view's lit window, the lamp's light through the cloth in its colour, deep
+    folds 14 cm apart. From the room, the cloth lit by the room. A curtained window's glass is an
+    opaque fabric for the rays (`DRAWN_GROUP`): the room's lamps no longer light the street
+    through it. `r.glass.curtains 0` draws none. The frame's edges keep a probe's light (#444).
   - **Grime without textures** (#339, step 2's first part): each pane's haze varies in soft
     patches 0.35 m across, from 0.4 to 1.6 of its level, and dust settles along its foot (up to
     0.12 more over its lowest 12 cm). Both stay low in frequency; a still camera's frames change

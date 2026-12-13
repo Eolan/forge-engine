@@ -8932,7 +8932,7 @@ mapping of decals.
 
 *(research: impact-marks.md, decals.md; D-074, D-007)*
 
-## D-080 — A night with lamps keyed on its lamps ✅ (proposed 2026-10-24, #354; the owner, 2026-10-25: keep the moonlit key for now; the owner's go of 2026-10-31: step 1; of 2026-12-12: step 2, the lamps that are on, the street lamps, the shades and the shutters for the night; the owner, 2026-12-12: the floor at EV100 +1; the sheers the same evening)
+## D-080 — A night with lamps keyed on its lamps ✅ (proposed 2026-10-24, #354; the owner, 2026-10-25: keep the moonlit key for now; the owner's go of 2026-10-31: step 1; of 2026-12-12: step 2, the lamps that are on, the street lamps, the shades and the shutters for the night; the owner, 2026-12-12: the floor at EV100 +1; the sheers the same evening; the curtains that night)
 
 **The need:** the owner, on the village at night: the lit windows read "too strong … they are
 house lights, not spotlights". The research (`research/home-lighting.md`) finds Forge's lamps and
@@ -9163,12 +9163,49 @@ the doors.
 - **The patents** (Bosch's US 10,380,790 B2 and EP 3238179 B1): untouched. A sheer is its home's
   draw (the mass and the unit) on the window's own pane; nothing is a function along a floor in
   texture space.
-- **Left of the coverings:** an opaque curtain drawn at night (§8.5's 10 %), and shutters on the
-  ground floors.
+- **Left of the coverings then:** an opaque curtain drawn at night (built that night, below),
+  and shutters on the ground floors.
 
 Tests `nearly_half_the_homes_keep_sheers_at_every_window` (residents),
 `a_pane_carries_its_span_and_its_sheer` and `the_panes_are_drawn_farthest_first`
 (forge-render). Pictures: `reports/2026-12-12-night-lamps/sheers-house.png`, `sheers-room.png`.
+
+**Step 2, the curtains drawn for the night (2026-12-13; the owner: "you are autonomous. Follow
+recommendations"):** six homes in ten hang lined curtains, each its colour (`residents::curtains`,
+eight fabrics from cream to burgundy). After dark a household draws a share of them by what it is
+doing and whether the room is lit (`residents::curtains_drawn`: 0.4 in a room in use, 0.8 to go to
+bed, none in an empty home), 0.3 more on a ground floor's window on the street, which has no
+shutters; behind closed shutters they stay open. In full day none is drawn.
+- **In the village at 21:00:** 89 of the 671 clear panes, 38 of them lit; at midnight 84, 6 lit.
+  A lit window behind them is not among the lit ones the far facades take their share from: 109
+  of the homes' 657 windows count as lit at 21:00, 147 before.
+- **Drawn by the glass pass** (`GlassPanes::curtain`, `drawn_curtain`): opaque, 4 % of the light
+  on its far side passing in the fabric's colour (§4.1's 2 to 10 %), deep folds 14 cm apart. The
+  house view's curtained window measures 0.15 cd/m² at 21:00 (§4.1: 0.1 to 1), its sheered
+  neighbour 4.6. From the room it is the cloth lit by the room, without the glass's reflection
+  (a pane tells its side from its own facing; the mirror ray is not asked).
+- **The rays stop at it:** a curtained window's instance takes its own material group
+  (`DRAWN_GROUP`), whose glass is an opaque fabric drawn after the resolve. The room's lamps no
+  longer light the street, the reveal and the frame through it, and the room's probes see the
+  cloth. Before that the frame's edges beside the curtain stood lit as by a bare window.
+- **A fault left (#444):** the frame bars' inner faces still take a probe's light that sees the
+  lit room, a one-pixel line beside a curtain, which alternates by 3 levels every other frame on
+  a still camera (265 pixels a frame against 57 without curtains; gone with `r.probes 0`). The
+  probes' leak through a thin wall, unseen while the glass was bare.
+  `reports/2026-12-12-night-lamps/curtain-edge-leak.png`.
+- **Not modelled:** from the room the curtain hangs at the glass, inside the frame, where a real
+  one hangs before the reveal from a rail above it.
+- **Cost and the day:** `glass/draw` 0.107 ms with and without curtains (the laptop, power-capped
+  that night). By day the map check's views equal the accepted set (0 to 3 pixels).
+- **The patents** (Bosch's US 10,380,790 B2 and EP 3238179 B1): untouched. Whether a window's
+  curtain is drawn is its household's state and the window's own draw, on its own pane.
+- **The ground floors' shutters** stay unbuilt: they would change every street front by day
+  (two leaves beside each ground-floor window, over the planters), a look for the owner to
+  choose. At night the curtains now cover those windows.
+
+Test `a_household_draws_its_curtains_to_go_to_bed` (residents);
+`a_pane_carries_its_span_and_its_sheer` covers the curtain's entry. `r.glass.curtains 0` draws
+none. Pictures: `reports/2026-12-12-night-lamps/curtains-21h.png`.
 
 **For the owner, after step 2 (2026-12-12): the floor at EV100 +1?** With fewer lamps, shades
 and shutters, a lit window still reads near white from the street. That is the exposure, as the

@@ -69,6 +69,17 @@ pub struct GlassPanes {
     /// pane has one; they need the panes' ids ([`Self::pane`]). Whose windows have them is the
     /// scene's choice (a household's), not the pane's hash as the roller blinds are.
     pub sheer: Vec<f32>,
+    /// Each corner's curtain (D-080 step 2): 0 where none is drawn, else 1 + k / 8 for a lined
+    /// curtain of colour `k` (0 to 7, `CURTAIN_COLOURS` in `glass.slang`) drawn across the whole
+    /// pane, as a household draws them for the night; a pane takes the greatest of its corners'.
+    /// Opaque: from the street its room's lamp shows through it dimly, in its colour. None given,
+    /// none is drawn; they need the panes' ids ([`Self::pane`]).
+    pub curtain: Vec<f32>,
+}
+
+/// [`GlassPanes::curtain`]'s value for a curtain of colour `colour` (0 to 7) drawn.
+pub fn drawn_curtain(colour: u8) -> f32 {
+    1.0 + f32::from(colour % 8) / 8.0
 }
 
 impl GlassPanes {
@@ -115,6 +126,8 @@ pub struct GlassLook {
     /// Whether the panes' sheers are drawn ([`GlassPanes::sheer`]; `r.glass.sheers`): off, every
     /// pane is bare glass, as before D-080's step 2.
     pub sheers: bool,
+    /// Whether the curtains drawn for the night are ([`GlassPanes::curtain`]; `r.glass.curtains`).
+    pub curtains: bool,
 }
 
 impl Default for GlassLook {
@@ -124,6 +137,7 @@ impl Default for GlassLook {
             reflectance: 0.04,
             glow: [30.0, 60.0],
             sheers: true,
+            curtains: true,
         }
     }
 }
@@ -329,7 +343,8 @@ fn panes_in(panes: &GlassPanes) -> u32 {
 }
 
 /// Each of `panes`' `count` panes' lowest and highest corner as given (#339's blinds), then its
-/// sheer ([`GlassPanes::sheer`], the greatest of its corners') and a spare.
+/// sheer and its curtain ([`GlassPanes::sheer`], [`GlassPanes::curtain`], the greatest of its
+/// corners').
 fn pane_spans(panes: &GlassPanes, count: usize) -> Vec<[f32; 4]> {
     if panes.pane.is_empty() {
         return vec![NO_SPAN; count];
@@ -340,6 +355,7 @@ fn pane_spans(panes: &GlassPanes, count: usize) -> Vec<[f32; 4]> {
         span[0] = span[0].min(p.y);
         span[1] = span[1].max(p.y);
         span[2] = span[2].max(panes.sheer.get(i).copied().unwrap_or(0.0));
+        span[3] = span[3].max(panes.curtain.get(i).copied().unwrap_or(0.0));
     }
     spans
 }
@@ -842,7 +858,10 @@ impl Glass {
                 .sun
                 .extend(if self.look.sheers { 1.0 } else { 0.0 })
                 .to_array(),
-            sun_light: params.sun_light.extend(0.0).to_array(),
+            sun_light: params
+                .sun_light
+                .extend(if self.look.curtains { 1.0 } else { 0.0 })
+                .to_array(),
             pane_heights: self.heights.as_ref().map_or(0, Buffer::address),
             probes: params.probes.map_or(0, |p| p.address),
             order: order.address(),
@@ -953,8 +972,8 @@ impl Glass {
 mod tests {
     use super::*;
 
-    /// D-080 step 2: a pane's entry holds its span and its sheer, the greatest of its corners';
-    /// panes without ids have neither.
+    /// D-080 step 2: a pane's entry holds its span, its sheer and its curtain, the greatest of
+    /// its corners'; panes without ids have none.
     #[test]
     fn a_pane_carries_its_span_and_its_sheer() {
         let corner = |y: f32| Vec3::new(0.0, y, 0.0);
@@ -968,14 +987,18 @@ mod tests {
             ],
             pane: vec![0, 0, 0, 1, 1],
             sheer: vec![0.0, 1.0, 0.0],
+            curtain: vec![0.0, 0.0, 0.0, drawn_curtain(3), 0.0],
             ..GlassPanes::default()
         };
         assert_eq!(
             pane_spans(&panes, 2),
-            [[1.0, 2.2, 1.0, 0.0], [4.0, 5.0, 0.0, 0.0]]
+            [[1.0, 2.2, 1.0, 0.0], [4.0, 5.0, 0.0, 1.375]]
         );
         panes.sheer.clear();
+        panes.curtain.clear();
         assert_eq!(pane_spans(&panes, 2)[0], [1.0, 2.2, 0.0, 0.0]);
+        // A colour past the palette's wraps round it.
+        assert_eq!(drawn_curtain(9), drawn_curtain(1));
         panes.pane.clear();
         assert_eq!(pane_spans(&panes, 2), [NO_SPAN; 2]);
         assert_eq!(std::mem::size_of::<[f32; 4]>() as u64, SPAN_BYTES);

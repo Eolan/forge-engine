@@ -139,6 +139,18 @@ const KIT_OPEN_GROUPS: [&str; 8] = [
     "plan-kit-open-6",
     "plan-kit-open-7",
 ];
+/// [`KIT_OPEN_GROUPS`] for the windows whose curtains are drawn for the night ([`DRAWN_GROUP`]
+/// onwards, D-080 step 2): the same rows, their glass an opaque fabric for the rays.
+const KIT_DRAWN_GROUPS: [&str; 8] = [
+    "plan-kit-drawn-0",
+    "plan-kit-drawn-1",
+    "plan-kit-drawn-2",
+    "plan-kit-drawn-3",
+    "plan-kit-drawn-4",
+    "plan-kit-drawn-5",
+    "plan-kit-drawn-6",
+    "plan-kit-drawn-7",
+];
 /// Each lit building's light, by the group's colour: its luminance (cd/m²) and colour. People
 /// choose dim, diffuse light of different colours (the owner): a dim warm lamp, a brighter warm
 /// room, a neutral one, a television's blue. Until the residents light their own windows by
@@ -2586,6 +2598,12 @@ const LAMP_OFF_GROUP: u8 = 12;
 /// windows' glass left out of the visibility pass, drawn over the rooms after the resolve
 /// (D-065's part 4).
 const OPEN_GROUP: u8 = 13;
+/// The open groups again ([`KIT_DRAWN_GROUPS`]) for a window whose curtains are drawn (D-080 step
+/// 2): its glass, still drawn after the resolve, is a lined curtain for the rays. They stop at it:
+/// the room's lamps no longer light the street, the window's reveal and its frame through it (a
+/// frame's edge stood lit as by a bare window, a bright line beside the curtain), and the room's
+/// probes see the cloth, not the night.
+const DRAWN_GROUP: u8 = OPEN_GROUP + 8;
 /// The kit's key for a terrace's mesh (no grammar symbol is this high).
 const TERRACE: u16 = u16::MAX;
 /// How far each of a line's two tracks lies from its centreline, metres.
@@ -3182,6 +3200,9 @@ fn kit(
     let mut shutters = (0, 0);
     // The clear panes, and how many hang a sheer behind them.
     let mut sheers = (0, 0);
+    // The clear panes after dark, how many of them have their curtains drawn, and how many of
+    // those are lit.
+    let mut curtains = (0, 0, 0);
     let size = tiles.size;
     let (dressed, _stats) = facades::dress(d.grammar, structures, masses, near, d.top, d.seed);
     // The houses whose insides are drawn (`city::interior`): their doors stand open, the way in.
@@ -3315,6 +3336,34 @@ fn kit(
                 shutters.0 += 1;
                 shutters.1 += usize::from(shut);
             }
+            // Its curtains for the night (D-080 step 2): a household that has them draws a share
+            // of its windows' by what it is doing, whether the room is lit and whether the street
+            // sees in (`residents::curtains_drawn`), each window by its own draw; behind closed
+            // shutters they stay open. Only an entered house's clear panes show them.
+            let drapes = (after_dark
+                && !shut
+                && entered[piece.mass as usize]
+                && matches!(
+                    name,
+                    "window" | "window_plain" | "window_low" | "window_court" | "bay" | "balcony"
+                ))
+            .then(|| {
+                piece
+                    .storey
+                    .and_then(|k| residents::home_at(s, usize::from(k), inside))
+                    .and_then(|home| residents::curtains(piece.mass, home))
+            })
+            .flatten();
+            let drawn = drapes.filter(|_| {
+                state.is_some_and(|st| {
+                    let share = residents::curtains_drawn(
+                        st,
+                        by_residents == Some(true),
+                        name == "window_low",
+                    );
+                    (((spot >> 4) % 1000) as f64) < share * 1000.0
+                })
+            });
             let name = match (shut, name) {
                 (true, "window") => "window_closed",
                 (true, "balcony") => "balcony_closed",
@@ -3360,11 +3409,11 @@ fn kit(
                 });
                 (((spot >> 20) % 1000) as f64) < share * 1000.0
             });
-            // A lit window behind closed shutters shows no light: not among the lit ones the far
-            // facades take their share from.
+            // A lit window behind closed shutters or drawn curtains shows little light: not
+            // among the lit ones the far facades take their share from.
             if let Some(l) = by_residents {
                 homes_lit.0 += 1;
-                homes_lit.1 += usize::from(l && !shut);
+                homes_lit.1 += usize::from(l && !shut && drawn.is_none());
             }
             if office {
                 offices_lit.0 += 1;
@@ -3379,7 +3428,11 @@ fn kit(
             instances.push((
                 id,
                 transform,
-                if clear { OPEN_GROUP + group } else { group },
+                match (clear, drawn) {
+                    (true, Some(_)) => DRAWN_GROUP + group,
+                    (true, None) => OPEN_GROUP + group,
+                    (false, _) => group,
+                },
             ));
             // Its clear glass, glowing as its lit room past the frame's lamps.
             if let Some(p) = panes_of.get(&id).filter(|p| clear && !p.indices.is_empty()) {
@@ -3393,9 +3446,16 @@ fn kit(
                 let pane = glass.pane.last().map_or(0, |&n| n + 1);
                 sheers.0 += 1;
                 sheers.1 += usize::from(sheer);
+                if after_dark {
+                    curtains.0 += 1;
+                    curtains.1 += usize::from(drawn.is_some());
+                    curtains.2 += usize::from(drawn.is_some() && lit);
+                }
+                let curtain = drawn.map_or(0.0, forge_render::drawn_curtain);
                 for &i in &p.indices {
                     glass.pane.push(pane);
                     glass.sheer.push(if sheer { 1.0 } else { 0.0 });
+                    glass.curtain.push(curtain);
                     let (q, n) = (
                         Vec3::from(p.positions[i as usize]),
                         Vec3::from(p.normals[i as usize]),
@@ -3523,14 +3583,18 @@ fn kit(
             format!(
                 "the residents' lights: {} of {} households at home and awake, {lit} of \
                  {windows} homes' windows lit ({in_flat} in their flats), {} of {} shutters \
-                 closed for the night, sheers behind {} of {} clear panes, {offices_on} of \
-                 {offices} offices' windows, found in {:.0} ms",
+                 closed for the night, sheers behind {} of {} clear panes, curtains drawn at {} \
+                 of {} after dark ({} lit), {offices_on} of {offices} offices' windows, found in \
+                 {:.0} ms",
                 r.households.1,
                 r.households.0,
                 shutters.1,
                 shutters.0,
                 sheers.1,
                 sheers.0,
+                curtains.1,
+                curtains.0,
+                curtains.2,
                 r.seconds * 1e3
             )
         }),
@@ -7910,7 +7974,7 @@ impl Scenario for PlanScenario {
             // The same for the houses whose insides are drawn: their clear glass drawn over the
             // rooms after the resolve (D-065's part 4), the rays meeting the faked room as before.
             let open = KIT_OPEN_GROUPS[k];
-            let open_rows = rows
+            let open_rows: Vec<(String, RenderLayer)> = rows
                 .iter()
                 .enumerate()
                 .map(|(s, (name, layer))| {
@@ -7922,8 +7986,28 @@ impl Scenario for PlanScenario {
                     (name.replacen(group, open, 1), layer)
                 })
                 .collect();
+            // And for a window whose curtains are drawn (D-080 step 2): its glass a lined
+            // curtain the rays stop at, drawn after the resolve still (`glass.slang` draws it in
+            // the household's colour; the rays see a mid fabric).
+            let drawn = KIT_DRAWN_GROUPS[k];
+            let drawn_rows = open_rows
+                .iter()
+                .enumerate()
+                .map(|(s, (name, layer))| {
+                    let layer = if s == usize::from(modules::GLASS) {
+                        RenderLayer {
+                            drawn_after: true,
+                            ..colour([0.36, 0.26, 0.18], 6.0, 0.02)
+                        }
+                    } else {
+                        *layer
+                    };
+                    (name.replacen(open, drawn, 1), layer)
+                })
+                .collect();
             materials.add_rows(group, rows);
             materials.add_rows(open, open_rows);
+            materials.add_rows(drawn, drawn_rows);
         }
         // The market halls' group: pale glazing that catches the sky, iron painted dark green
         // (as Baltard's halls were), striped canvas over the stalls.
@@ -8070,6 +8154,9 @@ impl Scenario for PlanScenario {
         // The open groups, from OPEN_GROUP on.
         debug_assert_eq!(kit_rows.len(), usize::from(OPEN_GROUP));
         kit_rows.extend(KIT_OPEN_GROUPS.iter().map(|g| materials.of(g)));
+        // The curtained groups, from DRAWN_GROUP on.
+        debug_assert_eq!(kit_rows.len(), usize::from(DRAWN_GROUP));
+        kit_rows.extend(KIT_DRAWN_GROUPS.iter().map(|g| materials.of(g)));
         // The trams' liveries: white bodies, dark glass, the line's colour as the stripe.
         let linear = |c: u8| (f32::from(c) / 255.0).powf(2.2);
         for (k, &group) in TRAM_GROUPS.iter().enumerate() {
