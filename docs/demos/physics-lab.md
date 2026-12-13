@@ -39,6 +39,7 @@ the scene back to its start.
 | `room` | a plain room to measure sharpness by: white walls, black squares turned 5°, a floor of squares, the sun alone; `--pan` and `--dlaa` to compare (the owner's report of a blurry image) | ✅ #159 |
 | `dominoes` | an advanced test: a 300-domino run on a spiral that ends the same, replayed | ✅ #146 |
 | `bridge` | an advanced test: a timber bridge that stands empty and collapses under a convoy of cars, replayed | ✅ #147 |
+| `openings` | three rooms in a row, the first lit through an open window, the next two only through doorways, with the village's regions and room grids: what an opening lets into a house's probes, against the path | ✅ #446 |
 | `tug --net 100` | an advanced test: a tug-of-war on one sled, this player against the bot over a lossy link | ✅ #149 |
 | skinned creatures, the GPU's shallow water, splashes | the later steps of the plan | planned |
 
@@ -2701,6 +2702,42 @@ not, and the port is unstable there (two runs 0.16 to 0.27 apart, #371). As a di
 panel's plane with its light from its middle (the step before), the bedroom was a stop dark even
 in Forge's path: the disc missed the panel's top and bottom, and the recess beside its edge took
 a third of its light.
+
+## `openings`: what an opening lets into a house's probes (issue #446)
+
+```
+cargo run --release -p physics-lab -- --lab openings --time-of-day 0.75 --clouds 0 --capture-linear c.hdr
+cargo run --release -p physics-lab -- --lab openings --time-of-day 0.75 --clouds 0 --set r.gi.reference=4 --capture-linear c-path.hdr
+```
+
+Three rooms of white matte walls (0.8) in a row, each 4 m square and 2.7 m high inside, under a
+ceiling slab, on a concrete floor slab 0.15 m over the lab's ground; walls 0.3 m thick, as the
+village's (`demos/physics-lab/src/lab/openings.rs`). Room A (west) has an open window in its
+south wall, 1.2 m wide and 1.4 m high from a sill 0.9 m up, with no glass: the probes and the
+path pass clear glass alike, so an open hole tells the same. Room B is lit only through a
+doorway from A, mid-wall; room C only through a doorway from B, by the north wall, so it sees
+none of A. Each room is a region with its own grid (D-068, D-078), the window's reveals and the
+doorways laid out as the village lays out a house's. The camera starts in C's south-east corner
+looking at its doorway; B's view is `--view=7.7,1.65,-0.6,71.6,-6`, A's
+`--view=0.6,1.65,-3.4,-157.6,-5`.
+
+**Measured** (2026-12-13, the laptop, 15:00 without clouds, linear at frame 200 of 240,
+800 × 450, the whole frame's mean, cd/m²):
+
+| Room | the probes | the path (`r.gi.reference 4`) | ratio |
+|---|---|---|---|
+| A, facing its window | 1042 | 1083 | 0.96 |
+| B, one doorway from A | 61.4 | 53.5 | 1.15 |
+| C, two doorways from A | 2.86 | 1.72 | 1.67 |
+
+The probes' excess grows with each room further from the opening, as on the village's landing
+(#446: twice the path's light). **What it is not, measured in C:**
+- **Not too few probes:** probes 0.5 m apart read 3.24, 0.25 m apart 3.38. The excess grows with
+  them.
+- **Not the grids' inset:** their outer probes 0.1 m from the walls rather than 0.35 m read 2.80.
+- **Not the cascades:** with the room probes' hits taking the grids' light alone, C reads 2.30
+  (1.34 times the path). That trial also took the window's outdoor light from A's probes, so
+  part of that drop is A's.
 
 ## `FORGE_DYNAMIC_SCENE`: the scene edited as it runs (issues #220, #338)
 

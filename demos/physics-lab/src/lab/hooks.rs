@@ -258,7 +258,10 @@ impl Scenario for LabScenario {
             // the camera sees, 2 m matched the path as well (an awning 1.08 either way) and
             // nearer in Exterior_2 (0.185 against 0.219), for 0.56 ms less. Chosen at load, so
             // the probes alone (`r.gi.trace 0`, no NRD) are 2 m apart too.
-            probes: if kind == LabScene::Models && models::room_shown() {
+            // The openings' rooms (#446) as the village's houses: 128 rays, the finest 1 m apart.
+            probes: if kind == LabScene::Openings {
+                Some((128, 1.0, 6))
+            } else if kind == LabScene::Models && models::room_shown() {
                 Some((
                     256,
                     ROOM_PROBE_SPACING,
@@ -274,7 +277,9 @@ impl Scenario for LabScenario {
             probe_far_room_sky: None,
             probe_far_room_daylight: None,
             probe_far_room_lamps: None,
-            probe_room_grids: None,
+            // The openings' rooms with grids of their own, as the village's (D-078).
+            probe_room_grids: (kind == LabScene::Openings)
+                .then(forge_render::RoomGridParams::default),
             // The rooms authored as one, and the models lab's room: SHaRC everywhere under
             // `r.gi.cache auto` (D-090).
             indoors: kind
@@ -427,6 +432,16 @@ impl Scenario for LabScenario {
                 yaw,
                 pitch,
                 speed: 4.0,
+                ..FlyCamera::default()
+            }
+        } else if self.kind == LabScene::Openings {
+            // In room B, looking across it at the doorway to A.
+            let (position, yaw, pitch) = super::openings::camera();
+            FlyCamera {
+                position,
+                yaw,
+                pitch,
+                speed: 2.0,
                 ..FlyCamera::default()
             }
         } else if matches!(self.kind, LabScene::Room | LabScene::Lamps) {
@@ -1292,6 +1307,15 @@ impl Running for LabRunning {
         // The smoke yard's chimneys, fire and footsteps (D-064).
         if self.kind == LabScene::Smoke {
             super::smoke::particles(time, particles, emitters, bursts);
+        }
+    }
+
+    fn probe_regions(&self) -> Vec<forge_render::RegionVolume> {
+        // The openings' two rooms (#446); every other scene's probes light every surface.
+        if self.kind == LabScene::Openings {
+            super::openings::regions()
+        } else {
+            Vec::new()
         }
     }
 

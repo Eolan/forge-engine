@@ -54,6 +54,7 @@ mod hooks;
 pub(crate) mod materials;
 pub(crate) use materials::ROWS as MATERIAL_ROWS;
 pub(crate) mod models;
+mod openings;
 mod rocket;
 pub(crate) mod room;
 mod sea;
@@ -160,6 +161,10 @@ pub(crate) enum LabScene {
     /// `assets/external/kitchen/` by `tools/pbrt-to-gltf.py` (D-083): lit by its four area lights
     /// alone, run at night.
     Kitchen,
+    /// Two rooms of matte white walls, the first lit through one open window, the second only
+    /// through the doorway between them, with the village's regions and room grids: what an
+    /// opening lets into a house's probes, against the path (#446).
+    Openings,
 }
 
 impl LabScene {
@@ -267,8 +272,11 @@ const COURSE: usize = ROOM + 6;
 const PRINT: usize = COURSE + 3;
 /// The materials' patches, a prop per row (#203), after the print.
 const MATERIALS: usize = PRINT + 1;
-/// The models scene's plinth, then its models' meshes, after the patches (only in that scene).
-const MODELS: usize = MATERIALS + materials::ROWS.len();
+/// The openings' two rooms (#446), after the patches.
+const OPENINGS: usize = MATERIALS + materials::ROWS.len();
+/// The models scene's plinth, then its models' meshes, after the openings' rooms (only in that
+/// scene).
+const MODELS: usize = OPENINGS + openings::PROPS;
 /// What the sea scene sets afloat: crates, barrels, logs, balls, and rocks that sink.
 const SEA_CRATES: u32 = 30;
 const SEA_BARRELS: u32 = 30;
@@ -321,6 +329,7 @@ pub(crate) fn props(scene: LabScene) -> Vec<PropSpec> {
     props.extend(room::props());
     props.extend(creatures::course_props());
     props.extend(materials::props());
+    props.extend(openings::props());
     // Only their scene reads and cooks the external models.
     if scene == LabScene::Models {
         props.extend(models::props());
@@ -738,6 +747,7 @@ impl LabWorld {
             | LabScene::Cornell
             | LabScene::Bedroom
             | LabScene::Kitchen
+            | LabScene::Openings
             | LabScene::Models => 0.0,
         };
         // The flight's is a field of grass, wide enough to fly over for a while.
@@ -1277,6 +1287,7 @@ impl LabWorld {
             LabScene::Cornell => statics.extend(bistro::build(bistro::Authored::Cornell, MODELS)),
             LabScene::Bedroom => statics.extend(bistro::build(bistro::Authored::Bedroom, MODELS)),
             LabScene::Kitchen => statics.extend(bistro::build(bistro::Authored::Kitchen, MODELS)),
+            LabScene::Openings => statics.extend(openings::build(OPENINGS)),
         }
         // The balls to throw, asleep out of sight until thrown, after the scene's.
         let mut thrown = Vec::new();
