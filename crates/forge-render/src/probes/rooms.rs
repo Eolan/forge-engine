@@ -13,7 +13,10 @@
 //!   the nearest first; one past the radius and [`HYSTERESIS`] more fades out and gives its slots
 //!   back. A full pool lets its farthest grid go for a room [`EVICT_MARGIN`] nearer: in a street
 //!   of houses the pool, not the radius, sets how far the grids reach. A new grid takes its first [`YOUNG_FRAMES`] updates, then
-//!   fades in over [`FADE_FRAMES`]: until then, the cascades light the room as before.
+//!   fades in over [`FADE_FRAMES`]: until then, the cascades light the room as before. Its share
+//!   rises with the camera's approach too, from none at the radius to all of the room's light
+//!   [`BLEND`] metres within it (#334): walked into, a room's light changes over metres, not in
+//!   the half second its grid took to fade in.
 //! - **Halls.** A region's grids take at most [`RoomGridParams::region_probes`]: a hall's probes
 //!   stand farther apart, by the least step of 10 % that brings them within it ([`MOST_SCALE`]
 //!   times the spacing at most). A shipped game's bar, 700 m² on each of two floors, asked 4,625
@@ -47,6 +50,11 @@ pub(super) const EVICT_MARGIN: f32 = 5.0;
 pub(super) const YOUNG_FRAMES: u32 = 8;
 /// Frames a grid takes to fade in and out: about half a second.
 pub(super) const FADE_FRAMES: u32 = 30;
+/// Metres within the radius over which a grid's share of its room's light rises with the
+/// camera's approach, from none at the radius to all of it (#334; at most half the radius).
+/// Faded in by time alone, a lit room's windows and doorways stepped by up to 0.9 EV at 20 m
+/// (the cascades' light against its grid's) in the half second a walker covers 0.75 m in.
+pub(super) const BLEND: f32 = 6.0;
 /// Grids at once, at most.
 pub(super) const MAX_GRIDS: usize = 256;
 /// The farthest apart a hall's probes stand ([`RoomGridParams::region_probes`]), times the
@@ -261,6 +269,8 @@ struct Grid {
     /// Its share of its room's light: 0 while young, rising by 1 / [`FADE_FRAMES`] a frame, falling
     /// so again as it leaves, from wherever it stands.
     fade: f32,
+    /// The share its room's distance allows ([`BLEND`]): what its fade rises to.
+    near: f32,
 }
 
 impl Grid {
@@ -269,7 +279,7 @@ impl Grid {
         let target = if self.leaving || self.age < YOUNG_FRAMES {
             0.0
         } else {
-            1.0
+            self.near
         };
         let step = 1.0 / FADE_FRAMES as f32;
         self.fade = (self.fade + (target - self.fade).clamp(-step, step)).clamp(0.0, 1.0);
@@ -382,6 +392,8 @@ impl RoomBook {
         // The rooms near enough, nearest first; every room's distance; the rooms of the sets not
         // seen before, for their halls' spacing.
         let radius = self.params.radius;
+        let blend = BLEND.min(radius * 0.5).max(1e-3);
+        let share = |d: f32| ((radius - d) / blend).clamp(0.0, 1.0);
         let mut near: Vec<(f32, (u64, u32), &RoomOutline)> = Vec::new();
         let mut present = HashMap::new();
         let mut sets = HashSet::new();
@@ -410,6 +422,7 @@ impl RoomBook {
             let gone = match present.get(&g.key) {
                 None => true,
                 Some(&d) => {
+                    g.near = share(d);
                     if d > radius + HYSTERESIS {
                         g.leaving = true;
                     } else if d <= radius && !g.evicted {
@@ -483,6 +496,7 @@ impl RoomBook {
                 leaving: false,
                 evicted: false,
                 fade: 0.0,
+                near: share(wanting),
             });
         }
     }
@@ -825,6 +839,26 @@ mod tests {
         assert_eq!(*fades.last().unwrap(), 1.0);
     }
 
+    /// #334: a grid's share follows the camera's approach over [`BLEND`] metres within the
+    /// radius: none at the radius, half halfway in, all of it past.
+    #[test]
+    fn a_grids_share_rises_with_the_approach() {
+        let rooms = [street_room(0.0, 1)];
+        let mut book = RoomBook::new(params(256));
+        let settled = |book: &mut RoomBook, x: f32| {
+            for _ in 0..(YOUNG_FRAMES + FADE_FRAMES + 2) {
+                step(book, Vec3::new(x, 1.0, 2.0), &rooms);
+            }
+            book.grids[0].fade
+        };
+        // The room spans x 0 to 4: the camera 20, 17 and 10 m past its edge.
+        assert_eq!(settled(&mut book, 24.0), 0.0);
+        assert!((settled(&mut book, 21.0) - 0.5).abs() < 1e-3);
+        assert_eq!(settled(&mut book, 14.0), 1.0);
+        // Going away it falls the same way, before the hysteresis lets it go.
+        assert!((settled(&mut book, 21.0) - 0.5).abs() < 1e-3);
+    }
+
     #[test]
     fn a_room_left_behind_fades_out_and_gives_its_slots_back() {
         let rooms = [street_room(0.0, 1)];
@@ -832,19 +866,17 @@ mod tests {
         for _ in 0..50 {
             step(&mut book, Vec3::ZERO, &rooms);
         }
-        // Past the radius but within the hysteresis: kept.
+        // Past the radius but within the hysteresis: kept, its share none so far off (#334).
         let band = Vec3::new(4.0 + 25.0, 0.0, 2.0);
         for _ in 0..50 {
             step(&mut book, band, &rooms);
         }
-        assert_eq!(book.grids[0].fade, 1.0);
-        // Past both: it fades out, then goes; its slots come back once no frame reads them.
+        assert!(!book.grids[0].leaving);
+        assert_eq!(book.grids[0].fade, 0.0);
+        // Past both: it goes at once, its share faded already; its slots come back once no frame
+        // reads them.
         let far = Vec3::new(4.0 + 31.0, 0.0, 2.0);
         step(&mut book, far, &rooms);
-        assert!(book.grids[0].leaving && book.grids[0].fade < 1.0);
-        for _ in 0..FADE_FRAMES {
-            step(&mut book, far, &rooms);
-        }
         assert!(book.grids.is_empty());
         assert!(book.slots.iter().all(|&s| s == ROOM_NONE));
         assert!(book.pool.take(75).is_none());

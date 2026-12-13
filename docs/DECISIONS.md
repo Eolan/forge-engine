@@ -8874,6 +8874,19 @@ above it. The same strip stood by the front door's jamb (the hall's and the way 
 map check: the door's view 3,170 pixels, the way in's 1,981, the hall's 916, the others the
 noise's; accepted. The landing's light spots (#354) are not this (its view: 1 pixel).
 
+**Amended 2026-12-13 (#334, #363's windows at night): a grid's share follows the approach.** A grid
+faded in over half a second once its room was within reach, whatever the camera's speed: walked
+into at 1.5 m/s, a lit room's doorway and windows changed within 0.75 m, the cascades' light
+against its grid's (at 21:00 on the house front, up to 0.9 EV darker on a bare window and 0.2 to
+0.4 EV brighter in the doorways with the grid, on a still view with and without it). Its share now
+rises with the camera's approach as well, from none at the radius to all of it `BLEND` metres
+within (6 m, at most half the radius: `probes/rooms.rs`), still no faster than the half second; a
+room left behind fades the same way before the hysteresis lets its grid go. Walking in at 21:00
+the doorway's change spreads over about 150 frames, 4 m, where it took two captures 15 frames
+apart (`reports/2026-12-12-night-lamps/room-grid-blend-approach.png`, the build before above). By
+day the map check changes in 0.085 % of the garden's pixels, 0.04 % of the walk's, the others 0 to
+42 pixels. Test `a_grids_share_rises_with_the_approach`.
+
 *(research: probe-levels-indoors.md; D-068; issue #353)*
 
 ## D-079 — Marks where bodies strike: a pool of run-time decals on static surfaces ✅ (proposed 2026-10-24, accepted the same day, Phase 7)
