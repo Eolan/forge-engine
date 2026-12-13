@@ -760,6 +760,17 @@ per-level supercompression for textures. Proof: a 64 km² world flown at 300 m/s
 residency and bandwidth graphs and no frame over 20 ms, degrading to blur when the drive is
 throttled. *(research: memory-streaming.md)* Accepted by the owner 2026-09-24.
 
+**Amended 2026-12-13 (#439): a scripted run waits for its reads.** "Never a wait in the frame" holds
+for a live run. A run at a fixed step (`--fixed-step`, the captures and the checks) waits at each
+frame's start for the page reads the frames before it sent (`StreamingConfig::wait_for_reads`), so
+it streams its pages in the same frames each time. Without it a page landed in the first frame
+after its read finished, which the disk decided, and the temporal anti-aliasing kept the frames it
+was late: the map check's walked path differed by 81 to 95 pixels between runs under load, its
+garden by 12 to 14 every run. The village's walk, four runs: identical, and identical to the same
+walk with every page resident (`--stream-pool 0`). Two map checks in a row: 10 views of 13
+identical; the walk once 63 pixels off (the image of the run before the change), the main street
+and the way in 7: another source, still open on #439.
+
 ## D-019 — Weather as one shared state ✅ (2026-09-24)
 
 Cloud coverage, precipitation, temperature, wind vector, humidity in one struct written by

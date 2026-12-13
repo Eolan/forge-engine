@@ -8871,10 +8871,11 @@ fn build_island(
             }),
     };
     let residency = if streamed {
-        Residency::Streamed(StreamingConfig::from_mib(
-            args.stream_pool,
-            args.stream_upload,
-        ))
+        // A scripted run streams its pages in the same frames each time (#439).
+        Residency::Streamed(
+            StreamingConfig::from_mib(args.stream_pool, args.stream_upload)
+                .waiting_for_reads(args.fixed_step),
+        )
     } else {
         Residency::All
     };
@@ -9004,10 +9005,11 @@ fn build_city(
     };
     let first = builder.reserve_instances(&placement::mesh_counts(&layout, &city));
     let residency = if streamed {
-        Residency::Streamed(StreamingConfig::from_mib(
-            args.stream_pool,
-            args.stream_upload,
-        ))
+        // A scripted run streams its pages in the same frames each time (#439).
+        Residency::Streamed(
+            StreamingConfig::from_mib(args.stream_pool, args.stream_upload)
+                .waiting_for_reads(args.fixed_step),
+        )
     } else {
         Residency::All
     };

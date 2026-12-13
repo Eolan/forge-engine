@@ -63,6 +63,12 @@ pub struct StreamingConfig {
     pub upload_pages: u32,
     /// Page reads queued on the I/O thread at most.
     pub reads_in_flight: u32,
+    /// Each frame waits for the reads the frames before it sent before it plans its uploads
+    /// (#439): a scripted run at a fixed step then streams its pages in the same frames each
+    /// time. Without it a page lands in the first frame after its read finishes, which the
+    /// disk decides: a run's captures differed by some 50 scattered pixels in the trees, the
+    /// temporal anti-aliasing keeping the frames a page was late. Off for a live run.
+    pub wait_for_reads: bool,
 }
 
 impl StreamingConfig {
@@ -73,6 +79,16 @@ impl StreamingConfig {
             pool_pages: pages(pool_mib),
             upload_pages: pages(upload_mib),
             reads_in_flight: pages(upload_mib) * 4,
+            wait_for_reads: false,
+        }
+    }
+
+    /// The same, each frame waiting for its reads in flight ([`Self::wait_for_reads`]) when
+    /// `wait` is set: a scripted run at a fixed step.
+    pub fn waiting_for_reads(self, wait: bool) -> Self {
+        Self {
+            wait_for_reads: wait,
+            ..self
         }
     }
 }
@@ -1035,7 +1051,16 @@ impl PageStreamer {
             frame_number,
             self.need_bits.iter().map(|&b| f32::from_bits(b)),
         );
-        while let Ok((page, generation, result)) = self.loaded.try_recv() {
+        // A scripted run's frame takes every read in flight (#439); a live one what has landed.
+        loop {
+            let next = if self.config.wait_for_reads && self.in_flight > 0 {
+                self.loaded.recv().ok()
+            } else {
+                self.loaded.try_recv().ok()
+            };
+            let Some((page, generation, result)) = next else {
+                break;
+            };
             self.in_flight -= 1;
             // Released since it was asked for (#220): another mesh's page now, or none.
             if generation != self.residency.generation(page) {
@@ -1134,6 +1159,8 @@ mod tests {
         assert_eq!(config.pool_pages, 2048);
         assert_eq!(config.upload_pages, 32);
         assert_eq!(StreamingConfig::from_mib(0, 0).pool_pages, 1);
+        assert!(!config.wait_for_reads);
+        assert!(config.waiting_for_reads(true).wait_for_reads);
     }
 
     #[test]

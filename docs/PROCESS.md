@@ -117,6 +117,9 @@ junction, the longest garden wall along a lane, the first storeyed house's hall,
 and compares each with `captures/map/accepted` by LDR-ꟻLIP; `--accept` makes the run the
 accepted set. About two minutes: the check per commit for the map, where the tiers run at
 milestones on the owner's word. The runs stay in `captures/map/<time>/` with a contact sheet.
+Since 2026-12-13 a fixed-step run waits for its page reads each frame (D-018's amendment, #439),
+so a view repeats to the pixel run after run; the walk can still come out one of two images 63
+pixels apart (#439).
 
 **The light check** (2026-10-25, the audit's step 2): `tools/light-check.sh` shoots the
 village's named views (the house's street, the green, the hall, the door, the room, the
