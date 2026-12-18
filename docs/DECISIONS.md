@@ -15651,7 +15651,7 @@ agree within about 3 %). Scripts, patch and numbers: `reports/2026-12-13-depth-l
 **For the owner to choose, after the measurement:** K and L (the recommendation's fallback); B
 anyway, at up to 0.6 ms on the laptop's near views; or C. Nothing is built until then.
 
-## D-120 — Far trees' impostors drawn as bands fitted to the tree, not one square 🟡 (proposed 2026-12-19, waiting for the owner; D-075, D-115)
+## D-120 — Far trees' impostors drawn as bands fitted to the tree, not one square 🟡 (proposed 2026-12-19, #449; the owner the same day: tried first in Apsis, then in the village demo; D-075, D-115)
 
 **The idea.** A wireframe screenshot of a palm far off in Grand Theft Auto VI, posted on X in November 2026, shows its
 impostor as eight thin horizontal rectangles stacked up the tree, each as wide as the tree at that height, where most
@@ -15715,5 +15715,10 @@ Simplygon's [tight-fitting impostors](https://simplygon.com/posts/5bc0307a-b796-
 clouds (Décoret et al., SIGGRAPH 2003); [PowerVR's guide](https://docs.imgtec.com/performance-guides/graphics-recommendations/html/topics/efficient-sprite-rendering.html)
 for the numbers. A web search found no patent on it; a claims search in the patent databases ("impostor", "silhouette",
 "bounding geometry", "overdraw") is to be done before step 2, as the rule asks.
+
+**The owner's path (2026-12-19):** "ask the apsis session to test this technique on earth forests for example, and if the results are good write that in the plan to test in the village demo for example and if it's good we will adopt this technique".
+1. **A trial in Apsis** (the sibling project on Unreal, its Earth's forests): asked the same day. Its results come here.
+2. **If they are good, a trial in the village demo**: the steps above, step 1's measurement first.
+3. **If it is good there too, adopted:** this entry turns ✅ and the bands go on by default.
 
 **Not in this decision:** the impostors' layout, frames and lighting (D-075, D-115), and the crossings.
