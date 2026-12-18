@@ -15717,7 +15717,15 @@ for the numbers. A web search found no patent on it; a claims search in the pate
 "bounding geometry", "overdraw") is to be done before step 2, as the rule asks.
 
 **The owner's path (2026-12-19):** "ask the apsis session to test this technique on earth forests for example, and if the results are good write that in the plan to test in the village demo for example and if it's good we will adopt this technique".
-1. **A trial in Apsis** (the sibling project on Unreal, its Earth's forests): asked the same day. Its results come here.
+1. **A trial in Apsis** (the sibling project on Unreal, its Earth's forests): asked the same day. Its first answer: Apsis's far
+   trees are not impostors. Near trees (to about 170 m) are Nanite plant assemblies, then each tree a voxelised Nanite mesh to
+   1.5 km, then clumps of twelve to 3 km. Nanite's visibility buffer shades each visible pixel once and runs no pixel shader on
+   a card's empty area, so there is no square to trim and a timing there would say nothing about Forge's pass. Its judgement,
+   from the mechanics: a gain where far trees are alpha-tested cards and the forest is fill-bound, most for tall thin trees
+   and palms, little for round crowns; nothing for trees under about 16 to 32 px tall (the GPU shades in 2 × 2 quads, so a
+   band under about 4 px wastes lanes along both its edges); none in a visibility-buffer path. Asked of it instead: the
+   empty share of each of its 12 species' squares, and what 8 and 4 rows would draw (per view and per tree, widened for the
+   blend and a coarser mip). A synthetic timing on Unreal's card path (half a day) was not asked: the owner's to want.
 2. **If they are good, a trial in the village demo**: the steps above, step 1's measurement first.
 3. **If it is good there too, adopted:** this entry turns ✅ and the bands go on by default.
 
