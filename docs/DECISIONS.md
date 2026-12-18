@@ -15650,3 +15650,70 @@ agree within about 3 %). Scripts, patch and numbers: `reports/2026-12-13-depth-l
 
 **For the owner to choose, after the measurement:** K and L (the recommendation's fallback); B
 anyway, at up to 0.6 ms on the laptop's near views; or C. Nothing is built until then.
+
+## D-120 — Far trees' impostors drawn as bands fitted to the tree, not one square 🟡 (proposed 2026-12-19, waiting for the owner; D-075, D-115)
+
+**The idea.** A wireframe screenshot of a palm far off in Grand Theft Auto VI, posted on X in November 2026, shows its
+impostor as eight thin horizontal rectangles stacked up the tree, each as wide as the tree at that height, where most
+engines draw one square ([the post](https://x.com/IlFglososin/status/2126007654388535744); [an analysis of it, Vault 80,
+2026-11-27](https://vault80.com/blog/impostors-eight-quads/)). A square's pixels outside the leaves and the trunk still run
+the pixel shader up to its discard; bands fitted to the silhouette never draw them. Only the shape is seen: how Rockstar
+textures, lights and blends the bands is not known, and another post's claim that the trees are octahedral impostors gives
+no evidence. Nothing here depends on either.
+
+**Where Forge stands.** Our impostor (D-075 step 4, `crates/forge-render/src/impostor.rs`, `shaders/impostor_draw.slang`)
+is one square facing the camera, the size of its tree's sphere, at the sphere's front; 8 × 8 frames of the upper hemisphere,
+the three around the view blended.
+- **What an empty pixel costs:** the crossing's noise, the point on the plane and the three frames' places (`views_of`),
+  three BC7 reads of the base colour, then the coverage test that discards it. The lit part (normals, depth, the sun's ray
+  through the crowns' volumes since D-115) runs only for the pixels kept.
+- **What the pass costs:** `impostors/draw` 1.61 → 3.75 ms from the air in the village with D-115's step 2 (1.87 with the
+  stand-ins' rays), 0.85 → 1.89 ms on the main street (`docs/PROFILE.md`). How much of it is empty pixels is not measured:
+  step 1 measures it.
+- **What a square wastes:** a round crown fills π/4 of it, so 21 % of its pixels are empty; PowerVR's guide gives 22 % for a
+  round sprite in its best quad and about 3 % for a 12-sided polygon. A palm (a crown on a long bare trunk) leaves most of
+  its square empty, as do the tall, thin species.
+
+**Options.**
+
+| | The shape | The draw | Risk |
+|---|---|---|---|
+| A. Bands per frame (the shape in the screenshot) | for each frame of the layout, 8 rows between the silhouette's foot and top, each from its row's leftmost covered texel to its rightmost | 8 rectangles, 48 vertices a tree in place of 6, made from the vertex index; an empty row collapsed | the bands must cover every pixel the square keeps: the three blended frames, and the coarser levels a far tree reads |
+| B. One convex polygon per frame (Persson's particle trimming, 2009; Unreal's particle cutouts) | 8 vertices fitted round the frame's silhouette | 6 triangles | keeps what lies inside the hull: a palm's gap between its crown and its trunk |
+| C. Keep the square | | | |
+
+**Recommended: A, measured before it is built.**
+1. **Measure, the drawing unchanged.** At the bake, from the coverage atlases read back: the share of the square that a
+   frame covers, and the shares A's bands and B's polygon would draw, per kind. Then the pass's cost on the air view, the
+   main street and the meadow, with a debug count of the fragments discarded for no coverage. Go on only if the bands
+   would draw under about 70 % of the square on the village's kinds; else C.
+2. **The bake writes the bands.** Per frame, 8 rows from the full-resolution coverage, each widened to the union with the
+   frames around it (the blend reads up to three) and by the texel margin of the coarsest level a tree reads at its size on
+   screen, as Unreal builds a flipbook's cutout from the two frames it blends. 64 frames × 8 rows × 2 edges: 1 KiB a kind.
+3. **The draw.** The vertex shader takes the rows of the frame nearest the view and places them on the square's plane. The
+   work done once a tree today at each of its six vertices (the crossing, the probes' light) moves to one pass a tree, or is
+   kept per vertex if it measures cheap at 48: done at every vertex it would cost eight times as much.
+4. **The rows follow the size on screen.** Below about 32 px across, 4 rows; below about 12 px, the square. Rows a pixel or
+   two tall would cost more in their 2 × 2 pixel quads than they save.
+5. **The check: no pixel lost.** A test sweeps the view over the hemisphere and the sizes, draws each kind as a square and
+   as bands into an off-screen target, and counts the pixels the square drew and the bands did not: it must find none.
+   Then the three views A/B at one exposure: the same picture, `impostors/draw` lower.
+6. **On by default** if all three views are cheaper and the check passes; `r.impostor.bands 0` keeps the square.
+
+**Costs and risks.**
+- **Vertices:** eight times as many per tree. Thousands of far trees, small; the size rule above keeps tiny ones on six.
+- **Overdraw between trees** (a forest seen from the side) is not touched by this: only the depth test helps there, and it
+  already does (the square stands at the sphere's front and writes no nearer depth, so hidden trees' pixels are rejected
+  before their shading).
+- **The shadows and the rays:** the impostor is not in the rays' world; the crossing with the shells and the cards stays
+  per pixel. Neither changes.
+
+**Prior art and patents.** Fitting a sprite's or an impostor's geometry to its alpha is old and published: Emil Persson's
+particle trimming (2009; [Graphics Gems for Games](https://www.humus.name/Articles/Persson_GraphicsGemsForGames.pdf)),
+Unreal Engine 4's particle cutouts (4 or 8 vertices from the alpha, [`ESubUVBoundingVertexCount`](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Engine/ESubUVBoundingVertexCount)),
+Simplygon's [tight-fitting impostors](https://simplygon.com/posts/5bc0307a-b796-4947-a845-965d0c46a3c8), and billboard
+clouds (Décoret et al., SIGGRAPH 2003); [PowerVR's guide](https://docs.imgtec.com/performance-guides/graphics-recommendations/html/topics/efficient-sprite-rendering.html)
+for the numbers. A web search found no patent on it; a claims search in the patent databases ("impostor", "silhouette",
+"bounding geometry", "overdraw") is to be done before step 2, as the rule asks.
+
+**Not in this decision:** the impostors' layout, frames and lighting (D-075, D-115), and the crossings.
