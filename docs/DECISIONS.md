@@ -15651,7 +15651,7 @@ agree within about 3 %). Scripts, patch and numbers: `reports/2026-12-13-depth-l
 **For the owner to choose, after the measurement:** K and L (the recommendation's fallback); B
 anyway, at up to 0.6 ms on the laptop's near views; or C. Nothing is built until then.
 
-## D-120 — Far trees' impostors drawn as bands fitted to the tree, not one square 🟡 (proposed 2026-12-19, #449; the owner the same day: tried first in Apsis, then in the village demo; D-075, D-115)
+## D-120 — Far trees' impostors drawn as bands fitted to the tree, not one square 🟡 (proposed 2026-12-19, #449; the owner the same day: tried first in Apsis (its shares good, the same day), then in the village demo (next); D-075, D-115)
 
 **The idea.** A wireframe screenshot of a palm far off in Grand Theft Auto VI, posted on X in November 2026, shows its
 impostor as eight thin horizontal rectangles stacked up the tree, each as wide as the tree at that height, where most
@@ -15724,9 +15724,38 @@ for the numbers. A web search found no patent on it; a claims search in the pate
    from the mechanics: a gain where far trees are alpha-tested cards and the forest is fill-bound, most for tall thin trees
    and palms, little for round crowns; nothing for trees under about 16 to 32 px tall (the GPU shades in 2 × 2 quads, so a
    band under about 4 px wastes lanes along both its edges); none in a visibility-buffer path. Asked of it instead: the
-   empty share of each of its 12 species' squares, and what 8 and 4 rows would draw (per view and per tree, widened for the
-   blend and a coarser mip). A synthetic timing on Unreal's card path (half a day) was not asked: the owner's to want.
-2. **If they are good, a trial in the village demo**: the steps above, step 1's measurement first.
+   empty share of its far trees' squares, and what 8 and 4 rows would draw (per view and per tree, widened for the blend and
+   a coarser mip). A synthetic timing on Unreal's card path (half a day) was not asked: the owner's to want.
+
+   **Its numbers, the same day** (Apsis's `Saved/Survey/bands/`): 5 species with far forms, 4 variants each. Each far form
+   was rendered alone, off-screen, orthographic, from the same 8 × 8 hemi-octahedral views as ours. The 128 px renders were
+   reduced to 64-texel frames (a texel counts as covered if any of its pixels is), and mips 1 and 2 at 32 and 16 texels.
+   The shares are of the square framed by the tree's bounding sphere, as Forge's bake frames its views ("its sphere filling
+   the picture", `impostor.rs`), and are means over views and variants:
+
+   | species | covered | 8 rows per view | 8 rows, one set per tree | 8 widened | 8 widened, mip 2 | 4 rows per view | 4 widened |
+   |---|---|---|---|---|---|---|---|
+   | Aleppo pine | 0.11 | 0.17 | 0.30 | 0.20 | 0.23 | 0.24 | 0.27 |
+   | Baltic pine | 0.08 | 0.13 | 0.21 | 0.15 | 0.20 | 0.17 | 0.19 |
+   | Norway spruce | 0.11 | 0.17 | 0.25 | 0.19 | 0.23 | 0.22 | 0.24 |
+   | silver birch | 0.12 | 0.17 | 0.25 | 0.19 | 0.24 | 0.21 | 0.23 |
+   | Utah juniper | 0.14 | 0.23 | 0.39 | 0.26 | 0.29 | 0.28 | 0.31 |
+
+   "Widened" joins a frame with its right and lower neighbours: the triangle that one diagonal split blends, not the other.
+   - **What the numbers show.** 8 rows, widened for the blend and read at mip 2, draw under 0.30 of the square on every
+     species, so 70 to 80 % of the square's fragments would never run. 4 rows keep about two thirds of that saving. One set
+     of rows per tree gives up a good part of it on the wide crowns (Aleppo pine, juniper), so the rows stay per frame, as
+     step 2 has them.
+   - **What they do not settle.**
+     - These crowns are voxel far forms, thin and gappy: they cover only 41 to 52 % of each view's tight box. A dense crown
+       baked from a full mesh fills its rows' gaps. The gaps inside the rows run in both draws, so the saving against the
+       square comes from the outline. Forge's kinds' outlines decide it, and step 1 measures them.
+     - Two margins are not measured: the other diagonal split's neighbours, and the parallax a depth-offset blend adds
+       (Apsis estimates one more texel of margin covers it).
+   - **The verdict: good.** Under step 1's bar of about 70 % by a wide margin, so the village trial is opened.
+2. **Next: a trial in the village demo** (opened 2026-12-19 by these numbers). It follows the steps above, step 1's
+   measurement on the village's kinds first. The bands are widened over all of a frame's neighbours (both splits) and by
+   one more texel.
 3. **If it is good there too, adopted:** this entry turns ✅ and the bands go on by default.
 
 **Not in this decision:** the impostors' layout, frames and lighting (D-075, D-115), and the crossings.
