@@ -99,6 +99,15 @@ out beside the cards), and now. The shells stay smoother than the cards: each lu
 20-triangle shell. Impostors taking over sooner (--impostors 64 and 96 for 40) were tried on that
 view: softer than the shells, not leafier; not proposed.
 
+A trial for #452, not kept (bump-trial.patch, bump-trial.png): the shells bumped by the far woods'
+canopy normals (textures::canopy, projected, hex-tiled), in the same view, the wood's crop
+1090,340 to 1220,440 enlarged. At a strength of 3 with bumps of 0.7 m and of 1.7 m the shells
+gain a faint mottling and their mean moves by under 1.5 levels. What the cards have and the
+shells lack at this size is contrast from pixel to pixel (sunlit leaves beside deep gaps), not
+relief. With the map set at strength 0, 29,867 pixels of the frame already differ from the
+committed picture (why was not looked into: the hex tiling, or the textured row's path), so a
+bumped row is not a free switch.
+
 air-noon.png: the air at noon as leaf cards all the way, the default before, the default now.
 tone2.sh sets a tone, builds and captures; cap2.sh and cap3.sh are the capture runs (with and
 without rays); crownhdr.py, solve.py and table.py measure.

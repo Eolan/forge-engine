@@ -1,0 +1,34 @@
+diff --git a/demos/city-plan/src/lib.rs b/demos/city-plan/src/lib.rs
+index 4e79eb2e..efd373d7 100644
+--- a/demos/city-plan/src/lib.rs
++++ b/demos/city-plan/src/lib.rs
+@@ -8558,11 +8558,24 @@ impl Scenario for PlanScenario {
+                         // shade the cards cast on each other.
+                         (
+                             format!("{} crown shells", s.id),
+-                            tones(
+-                                std::array::from_fn(|c| leaves.0[c] * CROWN_SHELL_TONE[c]),
+-                                std::array::from_fn(|c| leaves.1[c] * CROWN_SHELL_TONE[c]),
+-                                6.0,
+-                            ),
++                            // TRIAL-bump (#452): the shells bumped by the canopy's normals.
++                            RenderLayer {
++                                normal_texture: Some(canopy.1),
++                                texture_scale: std::env::var("FORGE_TRIAL_BUMP_SCALE")
++                                    .ok()
++                                    .and_then(|v| v.parse().ok())
++                                    .unwrap_or(16.0),
++                                normal_strength: std::env::var("FORGE_TRIAL_BUMP")
++                                    .ok()
++                                    .and_then(|v| v.parse().ok())
++                                    .unwrap_or(0.0),
++                                hex_tiling: true,
++                                ..tones(
++                                    std::array::from_fn(|c| leaves.0[c] * CROWN_SHELL_TONE[c]),
++                                    std::array::from_fn(|c| leaves.1[c] * CROWN_SHELL_TONE[c]),
++                                    6.0,
++                                )
++                            },
+                         ),
+                     ])
+                     .expect("a species' rows")
