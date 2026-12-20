@@ -55,6 +55,25 @@ The middle band: 1.07-1.62 before, 0.88-1.11 now. The far wood past the band: be
 (0.93-1.19 -> 0.73-0.78): one tone does not fit every distance, and the default frame draws that
 wood as impostors.
 
+At a larger target, 1600 x 900, the shells' band reaches further (the far wood's nearer trees are
+shells there). The same boxes scaled by 1.25 (mid_right=1300,412,1587,575 mid_left=0,444,150,575
+far_left=212,281,687,356), the shells' run over the cards', with rays:
+
+                     box        before (R G B)     now (R G B)
+noon                 mid_right  1.19 1.11 1.31     0.98 0.99 0.98
+noon                 mid_left   1.21 1.12 1.27     1.03 1.02 1.00
+noon                 far_left   1.31 1.25 1.45     0.97 1.04 0.96
+15                   mid_right  1.22 1.14 1.35     0.99 1.00 0.98
+15                   mid_left   1.17 1.09 1.21     1.03 1.00 1.00
+15                   far_left   1.31 1.24 1.42     0.98 1.03 0.96
+
+The impostors (the default frame) over the cards, the far wood's crowns at 1280 x 720, scene light:
+far_left=170,225,550,285: 0.99-1.03, 1.02-1.07, 1.09-1.14 from 9:00 to 18:00; 1.20, 1.23, 1.23 at the horizon.
+far_top=600,205,900,235:  0.95-0.97, 0.95-0.97, 0.99-1.01 from 9:00 to 18:00; 1.07, 1.05, 1.04 at the horizon.
+
+tools/pop-check.sh's walk in (noon, 8 m/s, 128 m): 0 pops of 5 levels or more before and now, 2 of 3
+levels or more both times. The handovers are dithered; what changes is the band's steady colour.
+
 The default frame (cards, shells, impostors) less the cards all the way, the boxes' mean levels (R, G, B):
 
             before, mid_right   mid_left           now, mid_right     mid_left
