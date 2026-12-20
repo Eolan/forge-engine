@@ -108,6 +108,14 @@ relief. With the map set at strength 0, 29,867 pixels of the frame already diffe
 committed picture (why was not looked into: the hex tiling, or the textured row's path), so a
 bumped row is not a free switch.
 
+A second trial for #452, not kept (larger-bake-trial.png): the impostors baked at 128 texels a
+frame for 64 (impostor.rs's FRAME_TEXELS, nothing else changed) and taking over from 96 and from
+140 px, the same crop. No leafier than the 64-texel ones from 96 px, and in that wood the
+impostors stand 5.6, 5.5 levels under the cards' red and green and 3.1 over their blue at any
+frame size (the shells now: 3.0, 1.9 under, 0.0), where the far wood's impostors match within
+5 %: an impostor's match moves with the view. The larger atlases take 243 MiB more (allocated
+1005 -> 1248 MiB on the laptop).
+
 air-noon.png: the air at noon as leaf cards all the way, the default before, the default now.
 tone2.sh sets a tone, builds and captures; cap2.sh and cap3.sh are the capture runs (with and
 without rays); crownhdr.py, solve.py and table.py measure.
