@@ -8431,6 +8431,8 @@ that agree with each other (the cards, and the impostors baked from them).
   0.022; 15:00: 9.4 %, 0.025) and any view with trees in the shells' band. The street views
   hold almost no shells. Measured on the laptop, whose captures are another size than the
   accepted sets: to be accepted on the main machine.
+- **Kept** (the owner, 2026-12-20, on the pictures of the band before and now: "Keep it").
+  The shells' smooth surface is #452.
 
 `reports/2026-12-20-shell-tone/`.
 
