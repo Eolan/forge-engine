@@ -1,0 +1,31 @@
+diff --git a/shaders/impostor_draw.slang b/shaders/impostor_draw.slang
+index 02c17e9d..969c0207 100644
+--- a/shaders/impostor_draw.slang
++++ b/shaders/impostor_draw.slang
+@@ -491,9 +491,16 @@ Shaded shade<let RAYS : int>(Varyings v)
+     float3 sun = normalize(f[0].sun_dir);
+     float3 view = -normalize(relative);
+     float ndl = dot(n, sun) * agree;
++    // The light through the leaves (`leaf_transmission`): its lobe round the sun seen through them.
++    float3 l = normalize(sun + n * LEAF_DISTORTION);
++    float lobe = pow(saturate(dot(view, -l)), LEAF_POWER);
+     // How much of the sun reaches the point, its own crown's proxy and the world's in the way.
++    // Asked only where the sun's light can show: on leaves that face it, or through leaves seen
++    // against it. Elsewhere every term the answer multiplies is zero (the diffuse light and the
++    // highlight by `ndl`, the light through by its lobe), and the ray and the clouds' read were
++    // made for nothing: half the pass's time from the air is its rays (#451).
+     float shadow = 0.0;
+-    if (sun.y > 0.0)
++    if (sun.y > 0.0 && (ndl > 0.0 || (lobe > 0.0 && any(kind.through > 0.0))))
+     {
+         // The ray's start wanders over a ball a third of the crown's radius across, by the
+         // frame's noise: DLAA's history averages the frames into a soft shadow, as SIGMA blurs
+@@ -535,8 +542,6 @@ Shaded shade<let RAYS : int>(Varyings v)
+     float3 fresnel = environment_specular(f0, roughness, nv, true);
+     float3 reflected = fresnel;
+     float3 highlight = ndl > 0.0 ? ggx_light(n, view, sun, 2.0 / (kind.power + 2.0), f0) * highlight_share(kind.specular) : float3(0.0);
+-    float3 l = normalize(sun + n * LEAF_DISTORTION);
+-    float lobe = pow(saturate(dot(view, -l)), LEAF_POWER);
+     float3 sun_light = f[0].sun_color * shadow;
+     float3 color = base * (max(ndl, 0.0) * sun_light + sky) * (1.0 - fresnel)
+         + highlight * sun_light + reflected * sky + base * kind.through * sun_light * lobe;

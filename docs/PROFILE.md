@@ -3487,6 +3487,20 @@ and writes its two lights; the draw's vertices read them.
 - **Checked:** the validation layer with its synchronisation checks, the async frame and the
   serial one, and the tier without rays (no probes: no pass, the open sky's light as before).
 
+**The sun's rays are half of what is left** (#451, the same day; a trial with the sun whole and
+no ray): `impostors/draw` 0.94 → 0.48 ms from the air, 0.39 → 0.23 on the main street, and
+2.06 → 0.49 from the air with `--twig-leaves`, whose rays cross the crowns' volumes.
+- **Skipping the rays no term uses saves nothing here** (tried, not kept;
+  `reports/2026-12-20-impostor-bands/ray-skip.patch`): where the leaves face away from the sun
+  and the view is not towards it, the diffuse light, the highlight and the light through the
+  leaves are all zero. The same picture, and 0.94 → 0.93 from the air, 0.39 → 0.42 on the
+  street, 0.25 → 0.27 on the green (noise); with the shoots 1.90–2.06 → 1.81–1.87, part of it
+  measured under the laptop's power cap. Few pixels qualify from these views, and a pixel that
+  skips its ray waits for those of its batch that trace theirs.
+- **What would cut them** is fewer rays, not fewer wasted ones: a ray a block of pixels or a
+  few a tree, kept over frames. That changes how a far crown's shadow looks, so it is a
+  decision (#451).
+
 ## Not measured yet
 
 - **Streaming**: residency pools, request queue depth, drive and decompression throughput.
