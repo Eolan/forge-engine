@@ -91,6 +91,14 @@ Not compared: the accepted capture sets (the laptop's captures are another size)
 any view with trees in the shells' band are meant to change and are to be accepted on the main
 machine.
 
+The owner's view of "trees lose their leaves at one distance ... the trees in the middle of the
+screen; nearer or farther they look right" (#363, --view=4.58,78.43,172.24,-3.9,-17.9, noon): the
+woods either side of the village are in the shells' band there (--show-ladder). middle-band.png is
+the right-hand wood (the crop 1000,300 to 1280,510): as leaf cards, before (grey-blue and washed
+out beside the cards), and now. The shells stay smoother than the cards: each lump is a closed
+20-triangle shell. Impostors taking over sooner (--impostors 64 and 96 for 40) were tried on that
+view: softer than the shells, not leafier; not proposed.
+
 air-noon.png: the air at noon as leaf cards all the way, the default before, the default now.
 tone2.sh sets a tone, builds and captures; cap2.sh and cap3.sh are the capture runs (with and
 without rays); crownhdr.py, solve.py and table.py measure.
