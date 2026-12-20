@@ -69,18 +69,6 @@ float3 hash_color(uint n)
 // How far the sun's shadow ray's start wanders round the leaves' point, a share of the crown's
 // radius (each way).
 static const float SHADOW_WANDER = 0.3;
-// How far along its sun ray, in radii of its sphere, a leaf's point leaves its own crown's opaque
-// stand-in behind: what the ray meets nearer is not counted. The bake's point is on the crown as
-// the camera sees it, just inside the stand-in, and the wander moves the start further in: from
-// there the stand-in's own far wall stopped about half the rays of leaves in full sun, and a far
-// wood stood 7 to 12 levels darker than its meshes, its crowns flat (the owner, 2026-10-29: the
-// impostors "replaced by meshes of another colour"; 2026-12-20: "they look flat"). The meshes'
-// rays start on their surface, outside it. At 0.2 the far wood's red and green are within 3
-// levels of the meshes' at 09:00, noon and 15:00 (0.35 and the sphere left whole: 3 to 4 over,
-// the gaps between crowns too light); leaves deeper in, and the crown's far side, keep its shade.
-// Without rays the sun's rings hold the stand-ins too, and the far wood stood 5 to 8 levels
-// darker than its meshes: the rings are read that far towards the sun (within 2 levels).
-static const float SHADOW_SKIP = 0.2;
 
 // The light through a leaf (`leaf_transmission` in meshlet.slang).
 static const float LEAF_DISTORTION = 0.3;
@@ -389,17 +377,20 @@ uint64_t crowns_of(Frame* f, Kind kind)
 
 // The share of the sun `relative` sees: the far shadows' world and the movers' where the entry
 // traces (`RAYS`) and the scene has a structure, else the sun's shadow rings (D-108 step 5).
-// `crowns`: `crowns_of`. `skip`: metres of the ray's start in which the plants' stand-ins are not
-// met (`SHADOW_SKIP`).
-float sun_seen<let RAYS : int>(Frame* f, float3 relative, float3 sun, float turn, uint64_t crowns, float skip)
+// `crowns`: `crowns_of`.
+float sun_seen<let RAYS : int>(Frame* f, float3 relative, float3 sun, float turn, uint64_t crowns)
 {
-    // The rings hold the stand-ins too: read `skip` towards the sun, past the leaf's own.
     if (RAYS == 0 || f[0].tlas == 0)
-        return ring_sun(f[0].rings, relative + sun * skip, turn);
-    return sun_blocked(f, relative, sun, turn, crowns, skip) ? 0.0 : 1.0;
+        return ring_sun(f[0].rings, relative, turn);
+    return sun_blocked(f, relative, sun, turn, crowns) ? 0.0 : 1.0;
 }
 
-bool sun_blocked(Frame* f, float3 relative, float3 sun, float noise, uint64_t crowns, float skip)
+// The ray starts at the leaf's point as baked, inside its crown's opaque stand-in, whose far wall
+// stops about half the rays of leaves in full sun: that stands for the shade the leaf cards cast
+// on each other. A start past the stand-in (a fifth of the tree's radius, tried on 2026-12-20,
+// #363) left the far wood 4 to 14 levels brighter than its leaf cards drawn that far
+// (`--tree-ladder 0`, the reference: `--impostors 0` draws the crowns' shells, not the cards).
+bool sun_blocked(Frame* f, float3 relative, float3 sun, float noise, uint64_t crowns)
 {
     RayDesc ray;
     ray.Origin = f[0].camera_in_scene + relative + sun * 0.02;
@@ -414,11 +405,7 @@ bool sun_blocked(Frame* f, float3 relative, float3 sun, float noise, uint64_t cr
     // traced.
     if (crowns != 0)
         return crowns_block(f, crowns, ray, noise) || blocked_in(f[0].tlas, ray, RAY_SHADOW_FAR_CROWNS) || blocked_in(f[0].tlas_movers, ray, RAY_SHADOW_FAR);
-    // The movers from the start; the scene past the leaf's own stand-in (`SHADOW_SKIP`).
-    if (blocked_in(f[0].tlas_movers, ray, RAY_SHADOW_FAR))
-        return true;
-    ray.TMin = skip;
-    return blocked_in(f[0].tlas, ray, RAY_SHADOW_FAR);
+    return blocked_in(f[0].tlas, ray, RAY_SHADOW_FAR) || blocked_in(f[0].tlas_movers, ray, RAY_SHADOW_FAR);
 }
 
 // The sun's share through the clouds (#145) at `world` (the rays' frame), as the resolve takes it
@@ -520,7 +507,7 @@ Shaded shade<let RAYS : int>(Varyings v)
             interleaved_gradient_noise(pixel, f[0].noise_frame, float2(23.0, 11.0)),
             interleaved_gradient_noise(pixel, f[0].noise_frame, float2(5.0, 37.0)),
             interleaved_gradient_noise(pixel, f[0].noise_frame, float2(41.0, 3.0))) - 0.5;
-        shadow = sun_seen<RAYS>(f, relative + wander * (SHADOW_WANDER * kind.radius * imp.scale), sun, wander.x + 0.5, crowns_of(f, kind), SHADOW_SKIP * kind.radius * imp.scale);
+        shadow = sun_seen<RAYS>(f, relative + wander * (SHADOW_WANDER * kind.radius * imp.scale), sun, wander.x + 0.5, crowns_of(f, kind));
         shadow *= cloud_light(f, f[0].camera_in_scene + relative, sun);
     }
     // The sky's light on leaves that agree that much: from their normal's, towards the mean of its
