@@ -78,6 +78,8 @@ static const float SHADOW_WANDER = 0.3;
 // rays start on their surface, outside it. At 0.2 the far wood's red and green are within 3
 // levels of the meshes' at 09:00, noon and 15:00 (0.35 and the sphere left whole: 3 to 4 over,
 // the gaps between crowns too light); leaves deeper in, and the crown's far side, keep its shade.
+// Without rays the sun's rings hold the stand-ins too, and the far wood stood 5 to 8 levels
+// darker than its meshes: the rings are read that far towards the sun (within 2 levels).
 static const float SHADOW_SKIP = 0.2;
 
 // The light through a leaf (`leaf_transmission` in meshlet.slang).
@@ -391,8 +393,9 @@ uint64_t crowns_of(Frame* f, Kind kind)
 // met (`SHADOW_SKIP`).
 float sun_seen<let RAYS : int>(Frame* f, float3 relative, float3 sun, float turn, uint64_t crowns, float skip)
 {
+    // The rings hold the stand-ins too: read `skip` towards the sun, past the leaf's own.
     if (RAYS == 0 || f[0].tlas == 0)
-        return ring_sun(f[0].rings, relative, turn);
+        return ring_sun(f[0].rings, relative + sun * skip, turn);
     return sun_blocked(f, relative, sun, turn, crowns, skip) ? 0.0 : 1.0;
 }
 

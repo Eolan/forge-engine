@@ -25,3 +25,11 @@ What changes in the pictures (before against now, pixels over 2 levels, the LDR-
 
 Left: the impostors' blue is 4 to 7 levels under the meshes' at every hour, the horizon too
 (their sky light, not their sun).
+
+Without rays (FORGE_NO_RAY_QUERY=1: the sun from the shadow rings), the same boxes:
+
+hour     before, left        before, right       now, left           now, right
+noon     -6.2, -5.2, -7.1    -5.6, -5.2, -5.0    -0.3, +1.9, -5.8    -0.5, +0.9, -4.1
+15:00    -5.8, -4.5, -5.9    -8.4, -8.1, -6.2    -0.3, +2.0, -5.0    -2.2, -0.7, -5.3
+
+("now": the rings read a fifth of the tree's radius towards the sun.)

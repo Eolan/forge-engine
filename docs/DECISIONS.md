@@ -8405,6 +8405,9 @@ deeper in and the crown's far side keep its shade. Left for the owner's eye: the
 blue, 4 to 7 levels under the meshes' at every hour, the horizon too (their sky light). Not
 changed: the shoots' impostors, whose sun goes through the crowns' volumes (D-115).
 `reports/2026-12-20-impostor-sun/`.
+- **Without rays too** (the same day): the sun's rings (D-108) hold the stand-ins, and the far
+  wood as impostors stood 5 to 8 levels darker than as meshes at noon and 15:00. The rings are
+  read the same fifth of a radius towards the sun: red and green within 2 levels.
 
 *(research: forests-and-grass.md, vegetation-materials.md, flora.md; D-013, D-016, D-029, D-036,
 D-053, D-063; issues #297, #300, #301, #302, #303)*

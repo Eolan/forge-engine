@@ -586,7 +586,8 @@ tree's radius: a leaf's point lies just inside its own crown's opaque stand-in, 
 stopped about half the rays of leaves in full sun, and the far wood stood 7 to 12 levels darker
 than its meshes at noon and 15:00, its crowns flat. Now its red and green are within 3 levels
 of the meshes' at 09:00, noon and 15:00; its blue stays 4 to 7 under at every hour
-(`reports/2026-12-20-impostor-sun/`).
+(`reports/2026-12-20-impostor-sun/`). Without rays the sun's rings are read that far towards
+the sun, for the same reason (5 to 8 levels darker before, within 2 now).
 `--impostor-bake DIR` writes each kind's atlases as
 `<species>-<age>-albedo.png`, `-normal.png`, `-depth.png` and `-occlusion.png`, and a line a
 kind in `bands.csv`: the share of its square that its pixels need and what rows or a polygon
