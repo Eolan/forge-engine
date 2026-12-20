@@ -8411,6 +8411,29 @@ An impostor's ray starts inside its crown's opaque stand-in, and what that stops
 shade the leaf cards cast on each other. A far tree's reference is `--tree-ladder 0`.
 `reports/2026-12-20-impostor-sun/`.
 
+**The shells' tone refitted against the cards (2026-12-20, #363).** The 2026-10-29 fit had gone
+stale: the cards' cores were darkened for #346 after it, and the shells stood between two steps
+that agree with each other (the cards, and the impostors baked from them).
+- **The measure:** the scene's light (`--capture-linear`) over the crowns' own pixels, the shells
+  (`--impostors 0`) over the leaf cards drawn all the way (`--tree-ladder 0`), in the band where
+  the shells are drawn from the air. Not the picture's levels: a third to three quarters of a
+  crown's light does not turn with its tone (reflections, the air between), and a first guess
+  fitted on levels left the green 14 % over.
+- **Before:** 1.08 to 1.62 times the cards' light with rays from 9:00 to the horizon (blue the
+  most), 1.07 to 1.42 without rays, 1.13 to 1.40 with the twigs' leaves.
+- **`CROWN_SHELL_TONE` 0.62, 0.58, 0.82 → 0.39, 0.45, 0.34:** 0.95 to 1.11 with rays, 0.88 to
+  0.96 without, 0.93 to 1.01 with the twigs' leaves. In the default frame the band's mean
+  levels stand within 3 of the cards' at noon and 15:00 (blue was 8 to 11 over).
+- **Its limit:** one tone for every distance. The far wood past the band, which the default
+  frame draws as impostors, is nearer the cards by day (1.30–1.75 → 0.97–1.41) and further at
+  the horizon (0.98–1.17 → 0.79–0.87) and with the twigs' leaves (0.93–1.19 → 0.73–0.78).
+- **Images meant to change:** the air views (noon: 9.6 % of the pixels over 2 levels, ꟻLIP
+  0.022; 15:00: 9.4 %, 0.025) and any view with trees in the shells' band. The street views
+  hold almost no shells. Measured on the laptop, whose captures are another size than the
+  accepted sets: to be accepted on the main machine.
+
+`reports/2026-12-20-shell-tone/`.
+
 *(research: forests-and-grass.md, vegetation-materials.md, flora.md; D-013, D-016, D-029, D-036,
 D-053, D-063; issues #297, #300, #301, #302, #303)*
 

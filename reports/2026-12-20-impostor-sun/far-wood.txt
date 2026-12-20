@@ -65,3 +65,5 @@ What was tried on the sun ray at noon, against the shells (left, right):
 
 far-wood-noon.png: the far wood at noon as leaf cards, as impostors (kept), as shells, and as
 impostors with the skipped start.
+
+The shells' tone was refitted against the cards the same day: reports/2026-12-20-shell-tone/.

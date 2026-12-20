@@ -583,9 +583,13 @@ sunlit crowns still read brighter than their shells (D-075, "The crowns' contras
 `reports/2026-10-22/village-impostors.png` (from the air: the cards, the shells, the impostors).
 Measured on 2026-12-20 (#363) against the leaf cards drawn all the way (`--tree-ladder 0`), a
 far wood as impostors stands within 1 to 6 levels of the cards' red and green at noon and 15:00
-and 3 to 8 over their blue; the crowns' shells between them stand 4 to 10 over, 10 to 15 in
+and 3 to 8 over their blue; the crowns' shells between them stood 4 to 10 over, 10 to 15 in
 blue. A sun ray that skipped the leaf's own stand-in was tried that day and taken out: it left
 the impostors as bright as the shells, not as the cards (`reports/2026-12-20-impostor-sun/`).
+The shells' tone was refitted instead, in scene light over the crowns' own pixels: at 0.39,
+0.45, 0.34 of the leaves' colour (from 0.62, 0.58, 0.82) the shells give 0.95 to 1.11 of the
+cards' light in their band from 9:00 to the horizon, where they gave 1.08 to 1.62
+(`reports/2026-12-20-shell-tone/`).
 `--impostor-bake DIR` writes each kind's atlases as
 `<species>-<age>-albedo.png`, `-normal.png`, `-depth.png` and `-occlusion.png`, and a line a
 kind in `bands.csv`: the share of its square that its pixels need and what rows or a polygon

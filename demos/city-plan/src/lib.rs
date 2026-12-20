@@ -7340,7 +7340,14 @@ const FAR_SHADOWS: f32 = 60.0;
 /// the cards in linear light (the green-only means left out the cards' dark gaps); now within
 /// 0–12 % at 9:00 and 3–6 % at 15:00, 11–18 % at noon, where the cards' crowns hold more inner
 /// shade.
-const CROWN_SHELL_TONE: [f32; 3] = [0.62, 0.58, 0.82];
+/// Refitted on 2026-12-20 (#363) from 0.62, 0.58, 0.82, against the leaf cards drawn all the way
+/// (`--tree-ladder 0`) in scene light (`--capture-linear`), over the crowns' own pixels of the
+/// band the shells are drawn in: the cards' cores had darkened since (#346), and the shells gave
+/// 1.08 to 1.62 times the cards' light from 9:00 to the horizon, their blue the most. Now 0.95
+/// to 1.11 (0.88 to 0.96 without rays, 0.93 to 1.01 with the twigs' leaves). A third to three
+/// quarters of a crown's light does not turn with the tone (its reflections, the air between),
+/// so a fit on the picture's levels misleads (`reports/2026-12-20-shell-tone/`).
+const CROWN_SHELL_TONE: [f32; 3] = [0.39, 0.45, 0.34];
 
 /// How strongly the leaf cards' own normals (`textures::leaf_normals`, #346) turn the crown's
 /// bent ones: enough for each leaf to catch the light its own way, the crown still lit as a
