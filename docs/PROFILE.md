@@ -3454,6 +3454,22 @@ noise, the point on the plane, the three frames' places and reads).
 - **The floor is most of the pass at street level:** 0.45 ms with nothing shaded, where the air
   has 0.19 with many more impostors on screen (#450).
 
+**The floor is the probes' lookups in the vertex shader** (#450, the same day): each of a tree's
+six vertices looked the probes up twice, for every tree whose impostor had begun, on screen or
+behind the camera. With the lookups out the street's floor is 0.08 ms (0.06 with nothing drawn).
+Looked up at each triangle's first vertex alone (a flat varying takes it for the triangle) and
+only for a tree whose quad can be on screen, the same pixels on the three views:
+
+| View | `impostors/draw` before | After |
+|---|---|---|
+| The main street | 0.65 ms | 0.55–0.57 |
+| The air | 1.04 | 0.99–1.00 |
+| The green | 0.56 | 0.34 |
+
+A vertex that skips the lookup still waits for those of its batch that do not: the street keeps
+about 0.16 ms of lookups, which one lookup a tree in a compute pass before the draw would take
+(not built).
+
 ## Not measured yet
 
 - **Streaming**: residency pools, request queue depth, drive and decompression throughput.

@@ -1,0 +1,51 @@
+diff --git a/shaders/impostor_draw.slang b/shaders/impostor_draw.slang
+index dd06e5da..769150ff 100644
+--- a/shaders/impostor_draw.slang
++++ b/shaders/impostor_draw.slang
+@@ -149,6 +149,7 @@ float crossed(float px, float size, float band)
+     return saturate((1.0 + band - px / size) / (2.0 * band));
+ }
+ 
++static const uint TRIAL_FLOOR = 0u; // TRIAL-450
+ static const uint2 CORNERS[6] = { uint2(0, 0), uint2(1, 0), uint2(0, 1), uint2(0, 1), uint2(1, 0), uint2(1, 1) };
+ 
+ [shader("vertex")]
+@@ -180,7 +181,7 @@ Varyings impostor_vertex_main(uint vertex : SV_VertexID, uint instance : SV_Inst
+     float4 back = float4(-imp.rotation.xyz, imp.rotation.w);
+     Varyings o;
+     // Not crossed at all, or the camera too near its sphere: off screen, nothing drawn.
+-    bool drawn = t > 0.0 && length(rel) > 2.0 * radius;
++    bool drawn = t > 0.0 && length(rel) > 2.0 * radius && TRIAL_FLOOR != 2u; // TRIAL-450
+     o.position = drawn ? mul(f[0].view_proj, float4(corner_at, 1.0)) : float4(2.0, 2.0, 2.0, 1.0);
+     o.ray = corner_at;
+     o.eye = normalize(rotate(back, eye) / imp.stretch);
+@@ -195,7 +196,7 @@ Varyings impostor_vertex_main(uint vertex : SV_VertexID, uint instance : SV_Inst
+     // pass 0.17 ms more, here 0.04.
+     o.shade_up = float3(1.0);
+     o.shade_down = float3(1.0);
+-    if (drawn && f[0].sky != nullptr && f[0].probes != nullptr)
++    if (drawn && f[0].sky != nullptr && f[0].probes != nullptr && TRIAL_FLOOR != 1u) // TRIAL-450
+     {
+         float3 at = f[0].camera_in_scene + rel + eye * radius;
+         float3 up_n = float3(0.0, 1.0, 0.0);
+@@ -375,8 +376,11 @@ struct Shaded
+ // point, moved along the view by the frame's noise so that DLAA averages the leaves' depths as
+ // SIGMA does the far cards' shadows; the camera's motion at that depth (`motion_at` in
+ // taa.slang).
++static const uint TRIAL_BANDS = 0u; // TRIAL-449
+ Shaded shade<let RAYS : int>(Varyings v)
+ {
++    if (TRIAL_BANDS == 1u) // TRIAL-449: every fragment gone before any work
++        discard;
+     Frame* f = push.frame;
+     Impostor imp = f[0].instances[v.instance];
+     Kind kind = f[0].kinds[imp.kind];
+@@ -399,6 +403,8 @@ Shaded shade<let RAYS : int>(Varyings v)
+         discard;
+     float coverages[3];
+     float4 albedo = blended_albedo(kind, w, coverages);
++    if (TRIAL_BANDS == 2u) // TRIAL-449: every fragment an empty one's work, then gone
++        discard;
+     // Its cover as drawn: as baked, each texel its true share of leaves, or taken `kind.cover`
+     // times over. The frame draws a far crown of thin leaf cards fuller than its true cover (their
+     // far mips round it up), and its impostor, true to the leaves, stood thin beside it (D-115).

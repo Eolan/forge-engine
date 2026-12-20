@@ -149,6 +149,20 @@ float crossed(float px, float size, float band)
     return saturate((1.0 + band - px / size) / (2.0 * band));
 }
 
+// Whether a sphere at `c` (from the camera) of radius `r` can be on screen: outside none of the
+// view's four sides (the planes of `view_proj`'s rows: x and y within ±w).
+bool sphere_on_screen(float4x4 view_proj, float3 c, float r)
+{
+    float4 at = float4(c, 1.0);
+    bool on = true;
+    for (uint k = 0; k < 4; k++)
+    {
+        float4 plane = view_proj[3] + (k < 2 ? view_proj[0] : view_proj[1]) * ((k & 1u) == 0u ? 1.0 : -1.0);
+        on = on && dot(plane, at) >= -r * length(plane.xyz);
+    }
+    return on;
+}
+
 static const uint2 CORNERS[6] = { uint2(0, 0), uint2(1, 0), uint2(0, 1), uint2(0, 1), uint2(1, 0), uint2(1, 1) };
 
 [shader("vertex")]
@@ -190,12 +204,20 @@ Varyings impostor_vertex_main(uint vertex : SV_VertexID, uint instance : SV_Inst
     o.overlapping = overlapping ? 1u : 0u;
     // The probes' sky light, as the resolve lights the cards and shells, for the whole tree: their
     // irradiance over the open sky's for a normal up and one down, at its sphere's front (an
-    // outside point, `probe_irradiance_hit`), the same at each of its six vertices. A far crown is
-    // smaller than the probes' spacing there (16 to 32 m): looked up for each pixel, they cost the
-    // pass 0.17 ms more, here 0.04.
+    // outside point, `probe_irradiance_hit`). A far crown is smaller than the probes' spacing
+    // there (16 to 32 m): looked up for each pixel, they cost the pass 0.17 ms more.
+    // Looked up at each triangle's first vertex alone, whose value a flat varying takes for the
+    // whole triangle (Vulkan's provoking vertex), and only for a tree whose quad can be on
+    // screen (its sphere of twice the radius holds the quad). At each of the six vertices of
+    // every tree crossed, on screen or behind the camera, the lookups were 0.37 ms of the pass's
+    // 0.65 on the village's main street and 0.10 of 1.04 from the air (#450); so, 0.56 and 0.99,
+    // and 0.56 to 0.34 on the green, the same pixels. A vertex that skips the lookup still waits
+    // for those of its batch that do not, so what is left (0.16 ms on the street) wants one
+    // lookup a tree in a pass of its own.
     o.shade_up = float3(1.0);
     o.shade_down = float3(1.0);
-    if (drawn && f[0].sky != nullptr && f[0].probes != nullptr)
+    bool first = vertex % 3 == 0;
+    if (drawn && first && f[0].sky != nullptr && f[0].probes != nullptr && sphere_on_screen(f[0].view_proj, rel, 2.0 * radius))
     {
         float3 at = f[0].camera_in_scene + rel + eye * radius;
         float3 up_n = float3(0.0, 1.0, 0.0);

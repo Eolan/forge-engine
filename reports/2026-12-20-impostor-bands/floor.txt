@@ -1,0 +1,17 @@
+#450, 2026-12-20, the laptop (RTX 5060 Laptop), the same runs as timings.txt (a 1280 x 720
+target, 400 frames, the probes alone). `impostors/draw`, ms.
+
+The floor split (floor.patch: TRIAL_BANDS 1 discards every fragment at once; TRIAL_FLOOR 1
+leaves the probes' lookups out of the vertex shader, 2 draws no tree at all):
+
+view              every fragment gone   and no lookups   and nothing drawn   as built, no lookups
+the main street   0.449                 0.084            0.062               0.400
+the air           0.186                 0.091            -                   -
+
+The fix (the lookups at each triangle's first vertex alone, for trees whose quad can be on
+screen), the captures at frame 300 against the shader as it was:
+
+view              before   after (two runs)   pixels that differ
+the main street   0.647    0.549, 0.573       0 of 921,600
+the air           1.043    0.996, 0.988       0
+the green         0.557    0.341, 0.342       0
