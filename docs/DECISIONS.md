@@ -15651,7 +15651,7 @@ agree within about 3 %). Scripts, patch and numbers: `reports/2026-12-13-depth-l
 **For the owner to choose, after the measurement:** K and L (the recommendation's fallback); B
 anyway, at up to 0.6 ms on the laptop's near views; or C. Nothing is built until then.
 
-## D-120 — Far trees' impostors drawn as bands fitted to the tree, not one square 🟡 (proposed 2026-12-19, #449; the owner the same day: tried first in Apsis (its shares good, the same day), then in the village demo (step 1 measured 2026-12-20: not good there, C recommended, the owner's word awaited); D-075, D-115)
+## D-120 — Far trees' impostors drawn as bands fitted to the tree, not one square ✅ (proposed 2026-12-19, #449; the owner the same day: tried first in Apsis (its shares good), then in the village demo (step 1 measured 2026-12-20: not good there); closed on C, the square kept, the owner, 2026-12-20: "Yes, close on C"; D-075, D-115)
 
 **The idea.** A wireframe screenshot of a palm far off in Grand Theft Auto VI, posted on X in November 2026, shows its
 impostor as eight thin horizontal rectangles stacked up the tree, each as wide as the tree at that height, where most
@@ -15808,7 +15808,15 @@ for the numbers. A web search found no patent on it; a claims search in the pate
    - **Recommended: C, keep the square.** The saving is under a twentieth of the pass at best. What would shorten the
      pass is its lighting and its floor, which this decision does not touch. No claims search was made: it was due
      before step 2.
-3. **If it is good there too, adopted:** this entry turns ✅ and the bands go on by default. **It is not good in the
-   village: for the owner to say** whether D-120 closes on C.
+3. **If it is good there too, adopted:** this entry turns ✅ and the bands go on by default. It is not good in the
+   village.
+
+**Decided: C, the square kept** (the owner, 2026-12-20, on step 1's figures: "Yes, close on C"). The bands are not
+built, and steps 2 to 6 are dropped with them. What stays:
+- **The measure** (`forge_render::impostor::bands`, `--impostor-bake`'s `bands.csv`), for a later kind of tree that
+  might change the answer: a palm, a tall thin species. The bar stands: a table per triangle under about 0.70 of the
+  square, and the empty pixels' work more than a small part of the pass.
+- **The pass's split** (`docs/PROFILE.md`): its lighting and its floor are what would shorten it. The floor at street
+  level is #450.
 
 **Not in this decision:** the impostors' layout, frames and lighting (D-075, D-115), and the crossings.
