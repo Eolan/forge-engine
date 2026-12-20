@@ -581,6 +581,12 @@ the frame is 0.11 ms shorter (4.03 → 3.92 ms; on the main street the same, `do
 Against the cards at full detail they are as contrasty; from the air the young street trees'
 sunlit crowns still read brighter than their shells (D-075, "The crowns' contrast"). Capture:
 `reports/2026-10-22/village-impostors.png` (from the air: the cards, the shells, the impostors).
+Since 2026-12-20 (#363) the sun's ray does not count what it meets in its first fifth of the
+tree's radius: a leaf's point lies just inside its own crown's opaque stand-in, whose far wall
+stopped about half the rays of leaves in full sun, and the far wood stood 7 to 12 levels darker
+than its meshes at noon and 15:00, its crowns flat. Now its red and green are within 3 levels
+of the meshes' at 09:00, noon and 15:00; its blue stays 4 to 7 under at every hour
+(`reports/2026-12-20-impostor-sun/`).
 `--impostor-bake DIR` writes each kind's atlases as
 `<species>-<age>-albedo.png`, `-normal.png`, `-depth.png` and `-occlusion.png`, and a line a
 kind in `bands.csv`: the share of its square that its pixels need and what rows or a polygon

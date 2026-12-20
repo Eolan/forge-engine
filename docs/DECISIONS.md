@@ -8391,6 +8391,21 @@ of 3 sRGB levels or more on the walk in: 24 → 5, of 5 or more: 5 → 0. Cost (
 air, +0.07 ms on the main street. Moving each fade below the end of its crossing instead (the
 shells drawn farther) lengthened the meshlet pass from the air by 0.24 ms.
 
+**Amended 2026-12-20: an impostor's sun ray leaves its own stand-in behind (#363).** The owner,
+2026-10-29, walking in at noon: impostors "replaced by meshes of another colour"; 2026-12-20,
+watching the village from the air: the far trees "look flat ... instead of looking like proper
+tree". Measured that day from the air, the far wood drawn as impostors stood 7 to 12 levels
+darker than the same wood drawn as meshes at noon and 15:00, and matched it with its sun
+unshadowed: its own shadow ray took the difference. A leaf's point as baked lies just inside
+its crown's opaque stand-in, and the ray's wandering start further in, so the stand-in's far
+wall stopped about half the rays of leaves in full sun, where a mesh's ray starts on its
+surface. The ray now counts nothing in its first fifth of the tree's radius (`SHADOW_SKIP`):
+the far wood's red and green within 3 levels of the meshes' at 09:00, noon and 15:00; leaves
+deeper in and the crown's far side keep its shade. Left for the owner's eye: the impostors'
+blue, 4 to 7 levels under the meshes' at every hour, the horizon too (their sky light). Not
+changed: the shoots' impostors, whose sun goes through the crowns' volumes (D-115).
+`reports/2026-12-20-impostor-sun/`.
+
 *(research: forests-and-grass.md, vegetation-materials.md, flora.md; D-013, D-016, D-029, D-036,
 D-053, D-063; issues #297, #300, #301, #302, #303)*
 
