@@ -18,6 +18,8 @@
 //!   impostor takes the pixels they leave, its depth where the bake saw the leaves, lit as the
 //!   resolve lights a rough row (`shaders/impostor_draw.slang`).
 
+pub mod bands;
+
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 

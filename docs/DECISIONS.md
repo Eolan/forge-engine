@@ -15651,7 +15651,7 @@ agree within about 3 %). Scripts, patch and numbers: `reports/2026-12-13-depth-l
 **For the owner to choose, after the measurement:** K and L (the recommendation's fallback); B
 anyway, at up to 0.6 ms on the laptop's near views; or C. Nothing is built until then.
 
-## D-120 — Far trees' impostors drawn as bands fitted to the tree, not one square 🟡 (proposed 2026-12-19, #449; the owner the same day: tried first in Apsis (its shares good, the same day), then in the village demo (next); D-075, D-115)
+## D-120 — Far trees' impostors drawn as bands fitted to the tree, not one square 🟡 (proposed 2026-12-19, #449; the owner the same day: tried first in Apsis (its shares good, the same day), then in the village demo (step 1 measured 2026-12-20: not good there, C recommended, the owner's word awaited); D-075, D-115)
 
 **The idea.** A wireframe screenshot of a palm far off in Grand Theft Auto VI, posted on X in November 2026, shows its
 impostor as eight thin horizontal rectangles stacked up the tree, each as wide as the tree at that height, where most
@@ -15753,9 +15753,62 @@ for the numbers. A web search found no patent on it; a claims search in the pate
      - Two margins are not measured: the other diagonal split's neighbours, and the parallax a depth-offset blend adds
        (Apsis estimates one more texel of margin covers it).
    - **The verdict: good.** Under step 1's bar of about 70 % by a wide margin, so the village trial is opened.
-2. **Next: a trial in the village demo** (opened 2026-12-19 by these numbers). It follows the steps above, step 1's
+2. **A trial in the village demo** (opened 2026-12-19 by these numbers). It follows the steps above, step 1's
    measurement on the village's kinds first. The bands are widened over all of a frame's neighbours (both splits) and by
    one more texel.
-3. **If it is good there too, adopted:** this entry turns ✅ and the bands go on by default.
+
+   **Step 1, measured (2026-12-20, the laptop; `reports/2026-12-20-impostor-bands/`): not good here.**
+   - **The measure** (`forge_render::impostor::bands`; `city-plan --village 600 --impostor-bake DIR` writes a line a kind
+     in `bands.csv`). From a kind's baked coverage: the texels of the square where a pixel can be kept, at the atlas level
+     a tree's size reads, and what its box, 8 rows, 4 rows and convex hull would draw, one texel out. Three ways: a frame
+     alone; the three frames of a triangle of the layout, from its middle (a table per triangle); a frame with its eight
+     neighbours, as this path asked (a table per frame). Each frame is read where the draw reads it, the view's point
+     taken onto that frame's own axes.
+   - **The village's 81 kinds** (9 species, 9 individuals each), shares of the square, the means by species:
+
+     | species | covered | 8 rows, a frame alone | 8 rows, a triangle | 8 rows, a frame and its neighbours | 4 rows under 32 px, a triangle |
+     |---|---|---|---|---|---|
+     | Aleppo pine | 0.23 | 0.40 | 0.49 | 0.60 | 0.82 |
+     | umbrella pine | 0.23 | 0.41 | 0.53 | 0.64 | 0.84 |
+     | cistus | 0.31 | 0.49 | 0.59 | 0.69 | 0.95 |
+     | common lime | 0.33 | 0.52 | 0.62 | 0.72 | 0.93 |
+     | London plane | 0.33 | 0.54 | 0.65 | 0.75 | 0.92 |
+     | kermes oak | 0.36 | 0.56 | 0.66 | 0.76 | 0.97 |
+     | rosemary | 0.38 | 0.57 | 0.67 | 0.77 | 0.97 |
+     | olive | 0.37 | 0.56 | 0.68 | 0.79 | 0.97 |
+     | holm oak | 0.48 | 0.70 | 0.79 | 0.87 | 0.99 |
+     | all | 0.34 | 0.53 | 0.63 | 0.73 | 0.93 |
+
+     (8 rows at level 1, which trees of 32 to 50 px read; 4 rows at level 3, for 12 to 32 px. The hull draws as much as
+     the 8 rows: 0.62 a triangle, 0.72 a frame and its neighbours.)
+   - **What the shares show.**
+     - The village's crowns cover three times what Apsis's far forms do (0.34 against 0.11).
+     - A frame read from the view beside it is stretched: two frames' directions are 11° to 30° apart. So the three
+       frames a view blends need half as much again as one alone (0.51 of the square against 0.34 covered).
+     - A table per frame, as this path asked, draws 0.73 of the square: over step 1's bar of about 0.70. A table per
+       triangle draws 0.63, under it on every species but the holm oak.
+     - Under 32 px, rows draw 0.93 to 0.97: nothing to gain there.
+   - **Where the pass spends its time** (`impostors/draw`, ms, 400 frames; two trial switches in the shader, reverted,
+     in place of the count of discarded fragments: `timing.patch`, `timings.txt`):
+
+     | view | as built | every fragment an empty pixel's work | every fragment gone at once |
+     |---|---|---|---|
+     | the air | 1.04 | 0.31 | 0.19 |
+     | the main street | 0.65 | 0.49 | 0.45 |
+     | the green | 0.56 | 0.47 | 0.45 |
+     | the air, `--twig-leaves` | 2.15 | 0.32 | 0.19 |
+
+     From the air, 0.73 ms of the pass's 1.04 is lighting the pixels kept (1.83 of 2.15 with the shoots, whose sun goes
+     through the crowns' volumes). An empty pixel's work for every fragment of every square is 0.12 ms (0.04 on the main
+     street, 0.02 on the green). The rest is a floor that stands with nothing shaded (0.19 from the air, 0.45 on the
+     street: #450).
+   - **What bands could save.** At best the third of the fragments a table per triangle leaves out, on trees over 32 px:
+     0.04 ms of 1.04 from the air, 0.01 on the main street, before their own cost (eight times the vertices on a pass
+     whose floor is already 0.45 ms on the street, and the pixels shaded twice along sixteen more edges).
+   - **Recommended: C, keep the square.** The saving is under a twentieth of the pass at best. What would shorten the
+     pass is its lighting and its floor, which this decision does not touch. No claims search was made: it was due
+     before step 2.
+3. **If it is good there too, adopted:** this entry turns ✅ and the bands go on by default. **It is not good in the
+   village: for the owner to say** whether D-120 closes on C.
 
 **Not in this decision:** the impostors' layout, frames and lighting (D-075, D-115), and the crossings.

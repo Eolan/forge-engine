@@ -582,7 +582,11 @@ Against the cards at full detail they are as contrasty; from the air the young s
 sunlit crowns still read brighter than their shells (D-075, "The crowns' contrast"). Capture:
 `reports/2026-10-22/village-impostors.png` (from the air: the cards, the shells, the impostors).
 `--impostor-bake DIR` writes each kind's atlases as
-`<species>-<age>-albedo.png`, `-normal.png`, `-depth.png` and `-occlusion.png`.
+`<species>-<age>-albedo.png`, `-normal.png`, `-depth.png` and `-occlusion.png`, and a line a
+kind in `bands.csv`: the share of its square that its pixels need and what rows or a polygon
+fitted to them would draw (D-120's step 1, `forge_render::impostor::bands`; the village's
+figures in `reports/2026-12-20-impostor-bands/`: 8 rows would draw 0.63 to 0.73 of the square,
+and the empty pixels are a tenth of the pass at most, so the square stays).
 
 **The stairs' shimmer** (the owner, the same evening). In a hall lit only through its door, the
 light on the flight rose and fell: a still camera's frames 10 apart differed on 3–7 % of their

@@ -1,0 +1,25 @@
+diff --git a/shaders/impostor_draw.slang b/shaders/impostor_draw.slang
+index dd06e5da..7a80e4e4 100644
+--- a/shaders/impostor_draw.slang
++++ b/shaders/impostor_draw.slang
+@@ -375,8 +375,11 @@ struct Shaded
+ // point, moved along the view by the frame's noise so that DLAA averages the leaves' depths as
+ // SIGMA does the far cards' shadows; the camera's motion at that depth (`motion_at` in
+ // taa.slang).
++static const uint TRIAL_BANDS = 0u; // TRIAL-449
+ Shaded shade<let RAYS : int>(Varyings v)
+ {
++    if (TRIAL_BANDS == 1u) // TRIAL-449: every fragment gone before any work
++        discard;
+     Frame* f = push.frame;
+     Impostor imp = f[0].instances[v.instance];
+     Kind kind = f[0].kinds[imp.kind];
+@@ -399,6 +402,8 @@ Shaded shade<let RAYS : int>(Varyings v)
+         discard;
+     float coverages[3];
+     float4 albedo = blended_albedo(kind, w, coverages);
++    if (TRIAL_BANDS == 2u) // TRIAL-449: every fragment an empty one's work, then gone
++        discard;
+     // Its cover as drawn: as baked, each texel its true share of leaves, or taken `kind.cover`
+     // times over. The frame draws a far crown of thin leaf cards fuller than its true cover (their
+     // far mips round it up), and its impostor, true to the leaves, stood thin beside it (D-115).

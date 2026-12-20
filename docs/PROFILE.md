@@ -3432,6 +3432,28 @@ The village's walk (#442's view, `--clouds 0`, an 800 × 450 window, 1000 × 563
 The first pass to read the visibility buffer takes the wait for it: the mask now, the depth chain
 before. A scene without a thin row draws no mask.
 
+## Where the impostors' pass spends its time (D-120 step 1, #449, 2026-12-20)
+
+The laptop (RTX 5060 Laptop), the village at 15:00 without clouds, a 1280 × 720 target, the
+probes alone, 400 frames at a fixed step; `reports/2026-12-20-impostor-bands/`. Two trial
+switches in `impostor_draw.slang` (reverted) split `impostors/draw`: every fragment discarded
+before any work, and every fragment discarded after an empty pixel's work (the crossing's
+noise, the point on the plane, the three frames' places and reads).
+
+| View | The pass | The floor (nothing shaded) | An empty pixel's work, every fragment | The kept pixels' lighting |
+|---|---|---|---|---|
+| The air | 1.04 ms | 0.19 | 0.12 | 0.73 |
+| The main street | 0.65 | 0.45 | 0.04 | 0.16 |
+| The green | 0.56 | 0.45 | 0.02 | 0.09 |
+| The air, `--twig-leaves` | 2.15 | 0.19 | 0.13 | 1.83 |
+
+- **The lighting is the pass from the air:** seven tenths of it, and more with the shoots, whose
+  sun goes through the crowns' volumes (D-115).
+- **The empty pixels are a tenth of it at most,** so shapes fitted to the trees (D-120) would
+  save under a twentieth: they leave out about a third of the fragments, on trees over 32 px.
+- **The floor is most of the pass at street level:** 0.45 ms with nothing shaded, where the air
+  has 0.19 with many more impostors on screen (#450).
+
 ## Not measured yet
 
 - **Streaming**: residency pools, request queue depth, drive and decompression throughput.

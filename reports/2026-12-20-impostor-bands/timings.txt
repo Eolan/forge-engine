@@ -1,0 +1,22 @@
+D-120's step 1 (#449), 2026-12-20, the laptop (RTX 5060 Laptop, no power cap during the runs),
+city-plan --village 600 --time-of-day 0.75 --no-fauna --fixed-step --frames 400 --clouds 0
+--width 1280 --height 720 (a 1280 x 720 target: one monitor that day, at 100 %), the probes alone
+(FORGE_CFG=none, no NRD). `impostors/draw`, ms, the mean over 400 frames; timing.sh, timing.patch.
+
+view                                     as built   empty work for all   gone at once
+the air (two rounds)                     1.039      0.308                0.184
+                                         1.039      0.305                0.187
+the main street (-79.8,1.7,-272.0,       0.649      0.485                0.447
+  -98.3,0)
+the green (12.9,1.7,-226.0,176.1,-5)     0.559      0.465                0.450
+the air, --twig-leaves                   2.148      0.321                0.194
+
+"empty work for all": every fragment does an empty pixel's work, then is discarded.
+"gone at once": every fragment discarded before any work (the vertices and the raster stay).
+
+The parts of the pass:
+view              the floor   an empty pixel's work, all fragments   the kept pixels' lighting
+the air           0.19        0.12                                   0.73
+the main street   0.45        0.04                                   0.16
+the green         0.45        0.02                                   0.09
+the air, twigs    0.19        0.13                                   1.83

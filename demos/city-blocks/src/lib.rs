@@ -3366,6 +3366,19 @@ impl Demo for Gallery {
                 if let (Some(dir), Some(atlases)) = (&self.args.impostor_bake, bake.take()) {
                     forge_render::impostor::ImpostorBake::write_png(&atlases, dir, &name)?;
                     tracing::info!(name, dir = %dir.display(), "an impostor's atlases written");
+                    // D-120's step 1 (#449): what share of its square the kind's pixels need
+                    // and what rows or a polygon fitted to them would draw, a line a kind in
+                    // `bands.csv` beside the atlases.
+                    let shares = forge_render::impostor::bands::band_shares(&atlases);
+                    write_band_shares(dir, &name, &shares)?;
+                    tracing::info!(
+                        name,
+                        covered = shares.covered,
+                        rows8_frame = shares.own[1].rows8,
+                        rows8_triangle = shares.triangle[1].rows8,
+                        rows8_around = shares.around[1].rows8,
+                        "an impostor's square: what 8 rows would draw of it at level 1"
+                    );
                 }
                 let set = self.impostor_set.as_ref().expect("the bakes' set");
                 self.impostor_kinds
@@ -9236,6 +9249,51 @@ pub fn run_making(
 
 /// The acceleration structures' size, build time and how far their cuts may stand off the
 /// drawn surfaces (issue #45).
+/// Adds kind `name`'s line to `dir/bands.csv` (D-120's step 1, #449), the header first where the
+/// file is new: its covered share, then for a frame alone, a triangle of the layout and a frame
+/// with its neighbours, at each atlas level, the shares of the square that the pixels need and
+/// that their box, 8 rows, 4 rows and convex hull would draw, and the worst view's 8 rows
+/// (`forge_render::impostor::bands`).
+fn write_band_shares(
+    dir: &std::path::Path,
+    name: &str,
+    shares: &forge_render::impostor::bands::BandShares,
+) -> std::io::Result<()> {
+    use std::io::Write;
+    let path = dir.join("bands.csv");
+    let sets = [
+        ("frame", &shares.own),
+        ("triangle", &shares.triangle),
+        ("around", &shares.around),
+    ];
+    let mut line = String::new();
+    if !path.exists() {
+        line.push_str("kind,covered");
+        for (set, levels) in sets {
+            for level in 0..levels.len() {
+                for shape in ["kept", "box", "rows8", "rows4", "hull", "rows8_worst"] {
+                    line.push_str(&format!(",{set}{level}_{shape}"));
+                }
+            }
+        }
+        line.push('\n');
+    }
+    line.push_str(&format!("{name},{:.4}", shares.covered));
+    for (_, levels) in sets {
+        for l in levels {
+            for share in [l.kept, l.tight_box, l.rows8, l.rows4, l.hull, l.rows8_worst] {
+                line.push_str(&format!(",{share:.4}"));
+            }
+        }
+    }
+    line.push('\n');
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?
+        .write_all(line.as_bytes())
+}
+
 fn log_rays(scene: &MeshletScene) {
     if let Some(rays) = scene.rays() {
         tracing::info!(
