@@ -102,6 +102,10 @@ struct Frame
     float* crowns;                   // the crowns' volumes' spheres (D-114, crowns.slang), with
     uint64_t crowns_tlas;            // their structure: the sun's rays meet them; 0: the stand-ins.
                                      // Read only where a kind's `cover` is set (`crowns_of`).
+    float4* lights;                  // each tree's probes' light (`impostor_light_main`): two a tree,
+                                     // for a normal up and one down; null: no probes, the open sky's
+    uint count;                      // the trees
+    uint pad_end;
 };
 
 struct Push
@@ -165,66 +169,99 @@ bool sphere_on_screen(float4x4 view_proj, float3 c, float r)
 
 static const uint2 CORNERS[6] = { uint2(0, 0), uint2(1, 0), uint2(0, 1), uint2(0, 1), uint2(1, 0), uint2(1, 1) };
 
+// A tree this frame: where its sphere's middle is from the camera, the direction towards the eye,
+// its radius, how far its meshes' crossing is done, whether the crossing before still runs, and
+// whether its impostor is drawn at all.
+struct Placed
+{
+    float3 rel;
+    float3 eye;
+    float radius;
+    float crossing;
+    bool overlapping;
+    bool drawn;
+};
+
+Placed place(Frame* f, Impostor imp, Kind kind)
+{
+    Placed p;
+    float3 measured = float3(imp.cell - f[0].camera_cell) * CELL_SIZE + (imp.local - f[0].camera_local);
+    float dist = max(length(measured), f[0].znear);
+    p.rel = measured + imp.middle;
+    p.eye = -p.rel / max(length(p.rel), 1e-6);
+    // Its meshes' fade as the culls measure it (`ladder_crossing`): the impostor shows where they
+    // no longer do. While the crossing before it (the cards to the shells) still runs, the fade
+    // runs on its own band beside it and the pixels part by a noise of their own
+    // (`ladder_fade_after` in meshlet.slang): the bands overlap without a jump (#363).
+    float px = 2.0 * imp.cull_radius * f[0].lod_k / dist * (0.85 + 0.3 * hash_unit(imp.id));
+    p.crossing = crossed(px, imp.fade_px, kind.fade_band);
+    p.overlapping = imp.ladder_px > 0.0 && crossed(px, imp.ladder_px, imp.ladder_band) < 1.0;
+    p.radius = kind.radius * imp.scale;
+    // Not crossed at all, or the camera too near its sphere: off screen, nothing drawn.
+    p.drawn = p.crossing > 0.0 && length(p.rel) > 2.0 * p.radius;
+    return p;
+}
+
+// The probes' sky light for each tree, once a tree, before the draw (#450): as the resolve lights
+// the cards and shells, the probes' irradiance over the open sky's for a normal up and one down,
+// at its sphere's front (an outside point, `probe_irradiance_hit`). A far crown is smaller than
+// the probes' spacing there (16 to 32 m): looked up for each pixel, they cost the pass 0.17 ms
+// more. Only for a tree whose impostor is drawn and whose quad can be on screen (its sphere of
+// twice the radius holds the quad); the others' are left as they were and never read.
+// Looked up in the vertex shader, at each of the six vertices of every tree crossed, on screen or
+// behind the camera, the lookups were 0.37 ms of the pass's 0.65 on the village's main street
+// and 0.10 of 1.04 from the air. At each triangle's first vertex alone, for trees on screen,
+// 0.56 and 0.99: a vertex that skips a lookup still waits for those of its batch that do not.
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void impostor_light_main(uint3 id : SV_DispatchThreadID)
+{
+    Frame* f = push.frame;
+    if (id.x >= f[0].count)
+        return;
+    Impostor imp = f[0].instances[id.x];
+    Placed p = place(f, imp, f[0].kinds[imp.kind]);
+    if (!p.drawn || !sphere_on_screen(f[0].view_proj, p.rel, 2.0 * p.radius))
+        return;
+    float3 at = f[0].camera_in_scene + p.rel + p.eye * p.radius;
+    float3 up_n = float3(0.0, 1.0, 0.0);
+    float3 open_up = sh_irradiance(f[0].sky, up_n);
+    float3 open_down = sh_irradiance(f[0].sky, -up_n);
+    f[0].lights[id.x * 2] = float4(probe_irradiance_hit(f[0].probes, at, up_n, p.eye, open_up, true) / max(open_up, 1e-4), 0.0);
+    f[0].lights[id.x * 2 + 1] = float4(probe_irradiance_hit(f[0].probes, at, -up_n, p.eye, open_down, true) / max(open_down, 1e-4), 0.0);
+}
+
 [shader("vertex")]
 Varyings impostor_vertex_main(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
 {
     Frame* f = push.frame;
     Impostor imp = f[0].instances[instance];
     Kind kind = f[0].kinds[imp.kind];
-    float3 measured = float3(imp.cell - f[0].camera_cell) * CELL_SIZE + (imp.local - f[0].camera_local);
-    float dist = max(length(measured), f[0].znear);
-    float3 rel = measured + imp.middle;
-    float3 eye = -rel / max(length(rel), 1e-6);
-    // Its meshes' fade as the culls measure it (`ladder_crossing`): the impostor shows where they
-    // no longer do. While the crossing before it (the cards to the shells) still runs, the fade
-    // runs on its own band beside it and the pixels part by a noise of their own
-    // (`ladder_fade_after` in meshlet.slang): the bands overlap without a jump (#363).
-    float px = 2.0 * imp.cull_radius * f[0].lod_k / dist * (0.85 + 0.3 * hash_unit(imp.id));
-    float t = crossed(px, imp.fade_px, kind.fade_band);
-    bool overlapping = imp.ladder_px > 0.0 && crossed(px, imp.ladder_px, imp.ladder_band) < 1.0;
+    Placed p = place(f, imp, kind);
     float3 right;
     float3 up;
-    frame_axes(eye, right, up);
+    frame_axes(p.eye, right, up);
     float2 corner = float2(CORNERS[vertex % 6]) * 2.0 - 1.0;
     // The quad at the front of the sphere, facing the camera: every point of the sphere lies
     // behind it, so the depth the pixels write is never nearer than the quad's and the depth test
     // can reject hidden pixels before their shading (`SV_DepthLessEqual`, reversed-Z).
-    float radius = kind.radius * imp.scale;
-    float3 corner_at = rel + eye * radius + (right * corner.x + up * corner.y) * radius;
+    float3 corner_at = p.rel + p.eye * p.radius + (right * corner.x + up * corner.y) * p.radius;
     float4 back = float4(-imp.rotation.xyz, imp.rotation.w);
     Varyings o;
-    // Not crossed at all, or the camera too near its sphere: off screen, nothing drawn.
-    bool drawn = t > 0.0 && length(rel) > 2.0 * radius;
-    o.position = drawn ? mul(f[0].view_proj, float4(corner_at, 1.0)) : float4(2.0, 2.0, 2.0, 1.0);
+    o.position = p.drawn ? mul(f[0].view_proj, float4(corner_at, 1.0)) : float4(2.0, 2.0, 2.0, 1.0);
     o.ray = corner_at;
-    o.eye = normalize(rotate(back, eye) / imp.stretch);
-    o.centre = rel;
+    o.eye = normalize(rotate(back, p.eye) / imp.stretch);
+    o.centre = p.rel;
     o.instance = instance;
-    o.crossing = t;
-    o.overlapping = overlapping ? 1u : 0u;
-    // The probes' sky light, as the resolve lights the cards and shells, for the whole tree: their
-    // irradiance over the open sky's for a normal up and one down, at its sphere's front (an
-    // outside point, `probe_irradiance_hit`). A far crown is smaller than the probes' spacing
-    // there (16 to 32 m): looked up for each pixel, they cost the pass 0.17 ms more.
-    // Looked up at each triangle's first vertex alone, whose value a flat varying takes for the
-    // whole triangle (Vulkan's provoking vertex), and only for a tree whose quad can be on
-    // screen (its sphere of twice the radius holds the quad). At each of the six vertices of
-    // every tree crossed, on screen or behind the camera, the lookups were 0.37 ms of the pass's
-    // 0.65 on the village's main street and 0.10 of 1.04 from the air (#450); so, 0.56 and 0.99,
-    // and 0.56 to 0.34 on the green, the same pixels. A vertex that skips the lookup still waits
-    // for those of its batch that do not, so what is left (0.16 ms on the street) wants one
-    // lookup a tree in a pass of its own.
+    o.crossing = p.crossing;
+    o.overlapping = p.overlapping ? 1u : 0u;
+    // The tree's probes' sky light (`impostor_light_main`); without probes, the open sky's.
     o.shade_up = float3(1.0);
     o.shade_down = float3(1.0);
-    bool first = vertex % 3 == 0;
-    if (drawn && first && f[0].sky != nullptr && f[0].probes != nullptr && sphere_on_screen(f[0].view_proj, rel, 2.0 * radius))
+    if (p.drawn && f[0].lights != nullptr)
     {
-        float3 at = f[0].camera_in_scene + rel + eye * radius;
-        float3 up_n = float3(0.0, 1.0, 0.0);
-        float3 open_up = sh_irradiance(f[0].sky, up_n);
-        float3 open_down = sh_irradiance(f[0].sky, -up_n);
-        o.shade_up = probe_irradiance_hit(f[0].probes, at, up_n, eye, open_up, true) / max(open_up, 1e-4);
-        o.shade_down = probe_irradiance_hit(f[0].probes, at, -up_n, eye, open_down, true) / max(open_down, 1e-4);
+        o.shade_up = f[0].lights[instance * 2].rgb;
+        o.shade_down = f[0].lights[instance * 2 + 1].rgb;
     }
     return o;
 }

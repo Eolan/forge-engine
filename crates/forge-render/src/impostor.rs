@@ -1265,6 +1265,11 @@ struct GpuImpostorFrame {
     /// the stand-ins' stead; 0: the stand-ins.
     crowns: u64,
     crowns_tlas: u64,
+    /// Each tree's probes' light (`impostor_light_main`), two `float4` a tree; 0: no probes.
+    lights: u64,
+    /// The trees.
+    count: u32,
+    pad_end: u32,
 }
 
 const _: () = assert!(std::mem::size_of::<GpuImpostor>() == 96);
@@ -1275,19 +1280,27 @@ const _: () = assert!(std::mem::offset_of!(GpuImpostorFrame, cloud_frame) == 256
 const _: () = assert!(std::mem::offset_of!(GpuImpostorFrame, tlas_movers) == 272);
 const _: () = assert!(std::mem::offset_of!(GpuImpostorFrame, probes) == 280);
 const _: () = assert!(std::mem::offset_of!(GpuImpostorFrame, crowns) == 296);
+const _: () = assert!(std::mem::offset_of!(GpuImpostorFrame, lights) == 312);
+const _: () = assert!(std::mem::size_of::<GpuImpostorFrame>() == 328);
 
 /// The impostors drawn (D-075 step 4): far plants as quads facing the camera, each showing its
 /// kind's atlases blended from the three frames around the view, drawn after the resolve and
 /// before the sky's compose over the scene's depth (`shaders/impostor_draw.slang`). Where an
 /// instance's meshes fade, its impostor takes the pixels they leave: the same crossing, the
 /// complement of their noise. Every instance is drawn each frame; those not crossing are moved
-/// off screen by the vertex shader.
+/// off screen by the vertex shader. Under probes, a pass before it ("impostors/light") looks
+/// their sky light up once for each tree drawn that can be on screen (#450).
 pub struct Impostors {
     kinds: Vec<ImpostorKind>,
     kind_table: Buffer,
     instances: Buffer,
     count: u32,
     frames: Vec<Buffer>,
+    /// Each tree's probes' light, written by the light's pass and read by the draw's vertices:
+    /// two `float4` a tree.
+    lights: GraphBuffer,
+    /// The light's pass (`impostor_light_main`).
+    light: Pipeline,
     /// Their sun rays meet the crowns as volumes of leaves ([`ImpostorSet::sun_through_crowns`]).
     sun_through_crowns: bool,
     /// Writes the pixels' motion too, when the motion vectors were made before.
@@ -1374,11 +1387,28 @@ impl Impostors {
                 })
             })
             .collect::<Result<Vec<_>>>()?;
+        let lights = GraphBuffer::new(device.create_buffer(BufferDesc {
+            size: (instances.len().max(1) * 2 * std::mem::size_of::<[f32; 4]>()) as u64,
+            usage: vk::BufferUsageFlags::STORAGE_BUFFER,
+            location: MemoryLocation::GpuOnly,
+            category: MemoryCategory::Work,
+            name: "impostor lights",
+        })?);
         let module = |entry: &str, stage| -> Result<vk::ShaderModule> {
             device.create_shader_module(
                 &shaders.compile("impostor_draw.slang", entry, stage)?,
                 entry,
             )
+        };
+        let light = {
+            let module = module("impostor_light_main", ShaderStage::Compute)?;
+            let pipeline = device.create_compute_pipeline(&ComputePipelineDesc {
+                shader: (module, "impostor_light_main"),
+                push_constant_bytes: std::mem::size_of::<u64>() as u32,
+                name: "impostors' light",
+            });
+            device.destroy_shader_module(module);
+            pipeline?
         };
         let vertex = module("impostor_vertex_main", ShaderStage::Vertex)?;
         let pipeline = |fragment: &str, color_formats: &[vk::Format], name: &str| {
@@ -1426,6 +1456,8 @@ impl Impostors {
             instances: instance_table,
             count: instances.len() as u32,
             frames,
+            lights,
+            light,
             sun_through_crowns,
             with_motion: with_motion?,
             color_only: color_only?,
@@ -1440,7 +1472,8 @@ impl Impostors {
     /// Declares the pass "impostors/draw" into `graph`: the impostors over `color` and `depth`
     /// (the resolve's colour, before the sky's compose, and the scene's depth), and their motion
     /// into `motion` when the motion vectors were made before this pass (else that pass takes
-    /// it from their depth after).
+    /// it from their depth after). Under probes, "impostors/light" before it: each tree's
+    /// probes' sky light, looked up once a tree (#450).
     #[allow(clippy::too_many_arguments)]
     pub fn draw<'f>(
         &'f self,
@@ -1490,8 +1523,33 @@ impl Impostors {
             rings: crate::SunRings::address(view.sun_rings),
             crowns: crowns.map_or(0, |c| c.1),
             crowns_tlas: crowns.map_or(0, |c| c.0),
+            lights: probes.map_or(0, |_| self.lights.address()),
+            count: self.count,
+            pad_end: 0,
         };
         let address = frame_buffer.address();
+        // The trees' probes' light, once a tree. It reads this frame's block, which the draw's
+        // pass writes as it is recorded, before either runs on the GPU.
+        let lights = graph.import_buffer(&self.lights);
+        if let (Some(p), Some(sky)) = (probes, view.sky) {
+            let compute = vk::PipelineStageFlags2::COMPUTE_SHADER;
+            let (light, groups) = (&self.light, self.count.div_ceil(64));
+            graph
+                .pass("impostors/light")
+                .buffer(lights, BufferAccess::ShaderWrite(compute))
+                .buffer(sky.buffer, BufferAccess::ShaderRead(compute))
+                .buffer(p.data, BufferAccess::ShaderRead(compute))
+                .buffer(p.region, BufferAccess::ShaderRead(compute))
+                .with(|b| p.declare_tables(b, compute))
+                .image(p.irradiance, ImageAccess::Sampled(compute))
+                .image(p.distance, ImageAccess::Sampled(compute))
+                .run(move |_, commands| {
+                    commands.bind_pipeline(light);
+                    commands.push_constants(light, &address);
+                    commands.dispatch(groups, 1, 1);
+                    Ok(())
+                });
+        }
         let atlases: Vec<ImageHandle> = self
             .kinds
             .iter()
@@ -1512,20 +1570,15 @@ impl Impostors {
         }
         let vertex = vk::PipelineStageFlags2::VERTEX_SHADER;
         if let Some(sky) = view.sky {
-            // The vertex shader reads it too, with the probes (written on the compute queue: a
-            // stage the graph is not told of is neither waited for nor barriered, #71).
-            pass = pass.buffer(sky.buffer, BufferAccess::ShaderRead(vertex | fragment));
+            pass = pass.buffer(sky.buffer, BufferAccess::ShaderRead(fragment));
         }
         if let Some(c) = clouds {
             pass = pass.image(c.image, ImageAccess::Sampled(fragment));
         }
-        if let Some(p) = probes {
-            pass = pass
-                .buffer(p.data, BufferAccess::ShaderRead(vertex))
-                .buffer(p.region, BufferAccess::ShaderRead(vertex))
-                .with(|b| p.declare_tables(b, vertex))
-                .image(p.irradiance, ImageAccess::Sampled(vertex))
-                .image(p.distance, ImageAccess::Sampled(vertex));
+        if probes.is_some() {
+            // The trees' light, in the probes' stead (a stage the graph is not told of is neither
+            // waited for nor barriered, #71).
+            pass = pass.buffer(lights, BufferAccess::ShaderRead(vertex));
         }
         if let Some(storage) = view.static_tlas.filter(|_| view.tlas != 0) {
             pass = pass.buffer(storage, BufferAccess::AccelerationStructureRead(fragment));

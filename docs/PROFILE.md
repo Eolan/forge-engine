@@ -3466,9 +3466,26 @@ only for a tree whose quad can be on screen, the same pixels on the three views:
 | The air | 1.04 | 0.99–1.00 |
 | The green | 0.56 | 0.34 |
 
-A vertex that skips the lookup still waits for those of its batch that do not: the street keeps
-about 0.16 ms of lookups, which one lookup a tree in a compute pass before the draw would take
-(not built).
+A vertex that skips the lookup still waits for those of its batch that do not: the street kept
+about 0.16 ms of lookups.
+
+**One lookup a tree, in a pass of its own** (`impostors/light`, #450, the same day): a compute
+pass before the draw looks the probes up once for each tree drawn whose quad can be on screen
+and writes its two lights; the draw's vertices read them.
+
+| View | `impostors/draw` at first | The lookups once a triangle | `impostors/light` + `impostors/draw` now |
+|---|---|---|---|
+| The main street | 0.65 ms | 0.55–0.57 | 0.05 + 0.39 = 0.45 |
+| The air | 1.04 | 0.99–1.00 | 0.02 + 0.94 = 0.96 |
+| The green | 0.56 | 0.34 | 0.03 + 0.25 = 0.28 |
+
+- **The picture:** each tree's light is within a thousandth of the vertex shader's (a trial that
+  painted any other tree red painted none). The frame differs from the one before at the noise
+  floor: 1 to 26 pixels of 921,600 over two levels, about 1 % by one level, spread evenly over
+  the whole frame (the sky too) and as many brighter as darker, the means the same to four
+  decimals; the last bits of a few trees' light move the meter's.
+- **Checked:** the validation layer with its synchronisation checks, the async frame and the
+  serial one, and the tier without rays (no probes: no pass, the open sky's light as before).
 
 ## Not measured yet
 
