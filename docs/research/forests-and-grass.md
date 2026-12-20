@@ -744,8 +744,50 @@ For each species and age class (D-063 point 3), into D-053's cache [inferred]:
 - **The DLSS programming guide's word on dithered transparency:** the guide is a PDF and was not
   read; DLAA's behaviour on the crossing dither is to be measured.
 
+## 11. The middle step as built, looked at again (2026-12-20, #452)
+
+- **What is built of §8.1's L1** [local]:
+  - Each lump is a closed 20-triangle shell, its normals bent out from the crown's middle, in one
+    colour per tree (`CROWN_SHELL_TONE` of its leaves').
+  - The bump and the canopy texture §8.1 names were not built. D-075's step 2 left "the look of
+    the shells for the owner (smooth lumps, one colour per tree)".
+  - The owner, 2026-10-29 (#363): "trees lose their leaves at one distance ... the trees in the
+    middle of the screen. Nearer or farther they look right." That distance is the shells' band
+    (`--show-ladder`).
+- **Their light, measured** [local] (`reports/2026-12-20-shell-tone/`):
+  - The reference for a far tree is its leaf cards drawn all the way (`--tree-ladder 0`), read
+    in scene light (`--capture-linear`) over the crowns' own pixels. `--impostors 0` draws the
+    shells, and the picture's levels mix the channels through the tone curve.
+  - The shells gave 1.08 to 1.62 times the cards' light in their band; refitted, 0.95 to 1.11.
+    The impostors give 0.95 to 1.14 by day.
+  - A third to three quarters of a crown's light does not turn with its tone (its reflections,
+    the air between), and one tone does not fit every distance.
+- **Other engines, looked up again that day:**
+  - **GTA 6** [search]: no technical source from Rockstar was found. The one claim met is a
+    social-media post, relayed by an aggregator on 2026-12-09 [43], that its distant trees are
+    octahedral impostors; nothing confirms it. If so, it is §2's far step, which Forge has.
+  - **SpeedTree's runtime** (SDK 10) [44] [read]: no shell step. The 3D tree keeps its leaves
+    down to the billboard, "fewer and bigger leaf instances" as the camera moves away, then a
+    cross-fade to billboards lit dynamically. That thinning is what Pixar's US 7,973,789 B2
+    claims (§7); D-075 keeps clear of it until about 2028-11-10.
+  - **Nanite Foliage** [1] [read]: the page, now under the 5.9 documentation, still marks it
+    Experimental. Voxels take over where their error is the lower, each pixel taking one normal
+    at random from its voxel's distribution, as §2 has it.
+  - **Horizon Zero Dawn's vegetation talk** (GDC 2018): only a machine transcript was found;
+    nothing reliable on its far steps.
+- **Ways to give the band its leaves without thinning them** [inferred]:
+  1. §8.1's L1 as written: bump the shells and give them a canopy texture, as the outside
+     scene's stand-ins have (§1). A texture on a closed mesh; the tone is refitted after.
+  2. The impostor sooner. Tried at its 64-texel frames (`--impostors 64` and `96` for 40):
+     softer than the shells, not leafier. A larger bake would cost atlas memory.
+  3. The cards kept farther. At a crossing of 6 px for 9 a far wood went see-through (D-075).
+- **Patents:** none new met. Way 1 is a texture and a normal map on a closed mesh.
+
 ## Verification notes
 
+- **Read on 2026-12-20** (§11): Epic's Nanite Foliage page again, SpeedTree's runtime SDK 10
+  level-of-detail page (Unity's host), the aggregator's page on GTA 6. Brucks' impostor post
+  returned no text that day; the notes found on Guerrilla's talk are a garbled transcript.
 - **Read on 2026-10-19:**
   - Epic's Nanite Foliage (5.8), Nanite, Lumen technical details, hardware RT tips, the ray
     tracing proxy settings API and the landscape grass quick start; the Epic forum thread of July
@@ -888,6 +930,12 @@ For each species and age class (D-063 point 3), into D-053's cache [inferred]:
     "Open World Tools Tips" (cull distances) —
     <https://dev.epicgames.com/documentation/unreal-engine/open-world-tools-tips-in-unreal-engine> [search];
     Unreal answers on dithered LOD transitions (2015–2017) — <https://answers.unrealengine.com/questions/707820/view.html> [search]
+
+43. AGI Hunt, "GTA 6's distant trees are octahedral impostors…" (2026-12-09, relaying a
+    social-media post; no source from Rockstar) —
+    <https://agihunt.info/en/p/1a256d2454a8fb6b00c69b7fa11> [read]
+44. Unity, "SpeedTree Runtime SDK 10: Level of detail" —
+    <https://docs.unity.com/en-us/speedtree-runtime-sdk/10/level-of-detail> [read]
 
 **Patents** (Google Patents pages, read on 2026-10-19):
 
