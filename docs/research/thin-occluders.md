@@ -468,7 +468,8 @@ without the mask are the same indoors, where nothing is thin):
 matches A on the bars, but it darkens corners well past the path, changes every image, adds grain
 and costs 0.4 ms more. A stays. One thing the test shows beyond the bars: the path barely darkens a
 room's corners at all, and A (GTAO) still darkens some of them by up to 0.7 stop. That is the
-occlusion's level against the path in general, a question of its own, not this one.
+occlusion's level against the path in general, a question of its own, not this one (measured on
+2026-12-22 over nine patches indoors and out, and left as it is: D-121).
 Pictures: `reports/2026-12-13-thin-occluders/blender-bars.png`, `blender-hall.png`.
 
 ## 12. H built: the railing's shade as a decal (2026-12-22)

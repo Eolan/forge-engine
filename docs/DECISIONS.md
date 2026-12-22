@@ -15915,3 +15915,79 @@ built, and steps 2 to 6 are dropped with them. What stays:
   level is #450.
 
 **Not in this decision:** the impostors' layout, frames and lighting (D-075, D-115), and the crossings.
+
+## D-121 — The occlusion at a room's corners, darker than the path where the bounce is not traced: left as it is ✅ (proposed 2026-12-22, #447; the owner the same day: "I follow recommendation", A; D-030, D-117, D-118; research/thin-occluders.md §11)
+
+**The question** (#447, found while testing Blender's horizon scan for #442). On the path without
+the traced bounce (the laptop without NRD, the tiers without rays) the occlusion reaches 1.5 m and
+darkens a room's corners more than Forge's path does. Should the corners be brought nearer the
+path, or is today's the look? Changing it moves every image of that path. The main machine's
+default path, where the bounce is traced and the occlusion reaches 0.6 m, is not concerned.
+
+**Measured** (the laptop, the village's hall, room and house front at 15:00 without clouds,
+frame 200, linear light; `reports/2026-12-22-occlusion-corners/`). The issue's own patches were
+not kept; these are new and give the same picture.
+
+*A corner against its own surface:* a corner's stretch over the middle of the same surface, over
+the same with `r.ao 0`, and how far that stands from the path's, in stops.
+
+| Patch | The occlusion takes | The path | Apart |
+|---|---|---|---|
+| The hall: the floor by the stair's wall | 0.76 | 1.00 | −0.40 |
+| The hall: the right wall over the floor | 0.91 | 1.08 | −0.25 |
+| The room: the back wall over the floor | 0.99 | 1.06 | −0.11 |
+| The room: the back wall under the ceiling | 0.93 | 1.05 | −0.18 |
+| The room: the floor before the back wall | 0.99 | 1.04 | −0.06 |
+| The house front: the wall at its foot | 0.95 | 0.86 | +0.13 |
+| The house front: the paving at the wall's foot | 0.94 | 0.98 | −0.05 |
+| The house front: the wall under the string course | 0.99 | 1.15 | −0.22 |
+| The house front: the paving before the planter | 0.88 | 0.93 | −0.08 |
+
+- **Where the excess is:** the narrow hall, where both walls stand within the reach of every
+  point of the floor: its floor by the stair's wall 0.40 stop darker than the path's, its wall's
+  foot 0.25.
+- **The room:** the occlusion takes 1 to 7 % there. Of its −0.06 to −0.18, −0.06 to −0.08 remain
+  with no occlusion at all: the probes' own gradient.
+- **Outdoors:** within 0.13 stop of the path either way, but for the wall under the string
+  course, where the occlusion takes 1 % and the path lights the wall otherwise.
+
+*In absolute light the picture turns round.* The path stands at 0.57 to 0.79 of the probes alone
+in the hall and the room: the probes over-light a room far from its openings (D-118). As it is,
+every indoor patch but one is brighter than the path (the room 0.47 to 0.80 stop over; the hall's
+floor 0.22 under at the wall and 0.18 over in its middle). The occlusion's darkening works
+against that excess, and any softer occlusion leaves every patch brighter.
+
+**The options**, each tried (`r.ao.radius`; the final power by one line of `gtao.slang`, put
+back):
+
+| | The hall's floor by the wall | The nine corners, mean | Indoors, absolute, mean |
+|---|---|---|---|
+| **A. As it is** (reach 1.5 m, final power 2.2) | −0.40 | 0.16 | 0.48 |
+| B. A reach of 1.0 m | −0.29 | 0.14 | 0.50 |
+| C. A reach of 0.6 m, as under the bounce | −0.16 | 0.13 | 0.54 |
+| D. XeGTAO's final power at 1.5 | −0.23 | 0.13 | 0.49 |
+| D. The same at 1.0 | −0.14 | 0.11 | 0.52 |
+
+- **B, C:** the hall's floor nearer the path; the house's wall at its foot further from it (+0.13
+  to +0.17 and +0.20). C was set aside once already (research/thin-occluders.md §8, I: a path's
+  every corner loses its 1.5 m shading).
+- **D:** one constant, which the main machine's contacts read too unless it is kept to this path.
+- **E. The level first:** the rooms' excess is D-118's, and SHaRC is its answer on a card with
+  NRD. Once a room's level is the path's, its corners can be judged again.
+
+**Recommended: A, with E as the order of work.**
+- The largest error indoors is the level (0.5 to 0.8 stop in the room), not the corners'
+  contrast (0.06 to 0.40), and a softer occlusion makes the level worse.
+- Every softer variant gains at most 0.05 stop over the nine corners and trades the hall's floor
+  for the house's wall.
+- Every image of this path would move for it, on tiers the owner does not judge the look on.
+- The excess is one narrow hall's.
+
+**Decided** (the owner, 2026-12-22, told the recommendation: "I follow recommendation"): A. The
+occlusion stays as it is; no image changes. #447 is closed on this record.
+
+**Not in this decision:** the thin occluders (D-117), the probes' level indoors (D-118), and the
+occlusion under the traced bounce, which was not measured (no NRD on the laptop).
+
+Picture: `reports/2026-12-22-occlusion-corners/hall-room.png` (the hall and the room as they are,
+without occlusion, with the reach at 0.6 m, and by the path).
