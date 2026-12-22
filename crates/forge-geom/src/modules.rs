@@ -80,6 +80,54 @@ pub fn module(name: &str, w: f32, h: f32) -> Option<TriMesh> {
     module_deep(name, w, h, reveal)
 }
 
+/// The boxes a module's `section` is built of: its triangles grouped where they share a corner
+/// (a cuboid's faces do; two cuboids' do not, unless a corner of one is a corner of the other),
+/// each group's bounds, in the order of their first triangle. For what the kit lays as cuboids
+/// standing free before a wall: a railing's rails and bars ([`METAL`]), a balcony's slab and its
+/// consoles ([`STONE`]). Taken from the mesh as built, so what reads them (the shade a railing
+/// lays on its wall, `forge_render::textures::railing_shade`, D-117) follows the kit.
+pub fn section_boxes(mesh: &TriMesh, section: u8) -> Vec<[Vec3; 2]> {
+    let triangles: Vec<usize> = (0..mesh.triangle_count())
+        .filter(|&t| mesh.section(t) == section)
+        .collect();
+    // Corners a tenth of a millimetre apart are one corner.
+    let key = |i: u32| mesh.positions[i as usize].map(|c| (c * 1e4).round() as i64);
+    let mut group: Vec<usize> = (0..triangles.len()).collect();
+    fn root(group: &mut [usize], mut k: usize) -> usize {
+        while group[k] != k {
+            group[k] = group[group[k]];
+            k = group[k];
+        }
+        k
+    }
+    let mut first: std::collections::HashMap<[i64; 3], usize> = std::collections::HashMap::new();
+    for (k, &t) in triangles.iter().enumerate() {
+        for &i in &mesh.indices[t * 3..t * 3 + 3] {
+            let other = *first.entry(key(i)).or_insert(k);
+            let (a, b) = (root(&mut group, k), root(&mut group, other));
+            // The lower index stays the root: a group is named by its first triangle.
+            group[a.max(b)] = a.min(b);
+        }
+    }
+    let mut boxes: Vec<(usize, [Vec3; 2])> = Vec::new();
+    for (k, &t) in triangles.iter().enumerate() {
+        let r = root(&mut group, k);
+        let at = match boxes.iter().position(|&(g, _)| g == r) {
+            Some(at) => at,
+            None => {
+                boxes.push((r, [Vec3::MAX, Vec3::MIN]));
+                boxes.len() - 1
+            }
+        };
+        for &i in &mesh.indices[t * 3..t * 3 + 3] {
+            let q = Vec3::from(mesh.positions[i as usize]);
+            boxes[at].1 = [boxes[at].1[0].min(q), boxes[at].1[1].max(q)];
+        }
+    }
+    boxes.sort_by_key(|&(g, _)| g);
+    boxes.into_iter().map(|(_, b)| b).collect()
+}
+
 /// The cornice's three steps out, the top one furthest: each its foot and its top as shares of
 /// its height and how far it stands out of the wall, metres. A building's corners join them
 /// (`city-plan`'s mitred corners).
@@ -1075,6 +1123,56 @@ mod tests {
     }
 
     #[test]
+    fn a_balcony_s_railing_reads_back_as_its_boxes() {
+        // An opening of 1.2 m: the slab from -0.7 to 1.9 m and 0.8 m deep, railed 3 cm inside
+        // its edges on three sides, 1 m tall.
+        let m = module_with("balcony", 1.2, 2.5, 0.22, false).unwrap();
+        let all = section_boxes(&m, METAL);
+        // The shutters' hinges are metal too, flat on their leaves within 10 cm of the wall: a
+        // strap and a pintle each, two a leaf.
+        let (metal, hinges): (Vec<[Vec3; 2]>, Vec<[Vec3; 2]>) =
+            all.iter().partition(|q| q[1].z > 0.1);
+        assert_eq!(hinges.len(), 8);
+        // Two rails a side; 20 bars along the front's 2.54 m (21 spacings), 5 along each side's
+        // 0.74 m (6 spacings).
+        assert_eq!(metal.len(), 3 * 2 + 20 + 2 * 5, "{}", metal.len());
+        let (lo, hi) = metal.iter().fold((Vec3::MAX, Vec3::MIN), |(a, b), q| {
+            (a.min(q[0]), b.max(q[1]))
+        });
+        let close = |a: Vec3, b: Vec3| (a - b).abs().max_element() < 1e-4;
+        assert!(close(lo, Vec3::new(-0.69, 0.08, 0.02)), "{lo}");
+        assert!(close(hi, Vec3::new(1.89, 1.0, 0.78)), "{hi}");
+        // Each bar 3 cm square between the rails, each rail 4 cm across.
+        let bars = metal
+            .iter()
+            .filter(|q| ((q[1] - q[0]).y - 0.85).abs() < 1e-4)
+            .inspect(|q| {
+                let d = q[1] - q[0];
+                assert!(
+                    (d.x - 0.03).abs() < 1e-4 && (d.z - 0.03).abs() < 1e-4,
+                    "{d}"
+                );
+            })
+            .count();
+        assert_eq!(bars, 30);
+        assert!(
+            metal
+                .iter()
+                .filter(|q| ((q[1] - q[0]).y - 0.85).abs() >= 1e-4)
+                .all(|q| (q[1] - q[0]).min_element() <= 0.04 + 1e-4)
+        );
+        // The slab is one of the stone's boxes, whole.
+        let stone = section_boxes(&m, STONE);
+        assert!(
+            stone
+                .iter()
+                .any(|q| close(q[0], Vec3::new(-0.7, -0.14, 0.0))
+                    && close(q[1], Vec3::new(1.9, 0.0, 0.8))),
+            "{stone:?}"
+        );
+    }
+
+    #[test]
     fn railings_bars_are_one_card_that_counts_them() {
         // A balcony railed on three sides: three cards, upright between the rails, each one's
         // u running from half a bar past its first end to half a bar short of the other, its
@@ -1084,6 +1182,13 @@ mod tests {
             .filter(|&t| m.sections[t] == GRILLE)
             .collect();
         assert_eq!(cards.len(), 6);
+        // With cards the railing's metal is its rails alone, two a side (and the shutters'
+        // eight hinges, within 10 cm of the wall).
+        let rails = section_boxes(&m, METAL)
+            .iter()
+            .filter(|q| q[1].z > 0.1)
+            .count();
+        assert_eq!(rails, 6);
         for pair in cards.chunks(2) {
             let corners: Vec<usize> = pair
                 .iter()

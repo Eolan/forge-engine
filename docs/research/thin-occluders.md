@@ -368,7 +368,7 @@ against no occlusion: today 0.41, the path 0.76.
 - **H. A static shade from the occluder** (§6: an occlusion decal behind each balcony, baked per
   size). The path's shade (0.76), still as the camera moves. A decal kind that scales only the
   ambient light, a bake per module size. A second step after A, if the wall behind the railings
-  reads too light against the path.
+  reads too light against the path. Built on 2026-12-22 (§12).
 - **I. A shorter reach on the path without the bounce** (`r.ao.radius` 0.6, as under the bounce):
   the bars fall out of reach (the issue: 83), but every corner loses its 1.5 m shading on that path,
   which the map check guards. Rejected.
@@ -470,3 +470,24 @@ and costs 0.4 ms more. A stays. One thing the test shows beyond the bars: the pa
 room's corners at all, and A (GTAO) still darkens some of them by up to 0.7 stop. That is the
 occlusion's level against the path in general, a question of its own, not this one.
 Pictures: `reports/2026-12-13-thin-occluders/blender-bars.png`, `blender-hall.png`.
+
+## 12. H built: the railing's shade as a decal (2026-12-22)
+
+D-117 has the record; `reports/2026-12-22-railing-shade/` the figures. What the building taught
+about judging it:
+- **§9's ratio cannot judge H.** It divides the wall between the bars by the wall beside the
+  balcony's end, and the side railing stands by that second region: the path darkens it too
+  (0.84 to 0.89 of its unoccluded level), and so does the baked shade (0.82 to 0.84). The ratio
+  stayed at 0.92 to 0.95 while both regions moved towards the path. Each region over the wall
+  above the railing, over the same with `r.ao 0`, is the measure that holds (`over442.py`).
+- **The regions are a frame's.** They were read on a 1000 × 563 frame (an 800 × 450 window at the
+  laptop's 125 % then). At 800 × 450 the bars blur into the gaps and the path's own ratio reads
+  1.02: run the walk at 1000 × 563 (`rs.sh`).
+- **An occluder's shade goes after the occlusion's multi-bounce fit** (Jimenez et al. 2016).
+  The fit gives back the light a crevice's own surfaces return, by the receiver's albedo. Laid
+  on the occlusion's value before it, a railing's 30 % shade on a light wall came out as 8 %.
+- **A slot can hold two things.** The tier without rays passes the screen's near light where
+  the traced bounce's image goes; "the bounce is traced" is that image with rays in the frame.
+- **Where it still differs:** through the bars the wall stays 0.10 to 0.31 stop lighter than the
+  path. The bake weighs every direction by its cosine alone; where the wall's light comes from
+  was not looked into.

@@ -15411,8 +15411,8 @@ or leave it, since the main machine's default path does not show it.
   6. The main machine's traced path: not measured. There the occlusion reaches 0.6 m, so only
      what stands within 0.6 m of a thin thing changes (the French windows' guard rails before
      their frames).
-- **Next, for the owner:** H, the railing's own shade baked behind it, would bring the 0.94 back
-  towards the path's 0.76. Not started.
+- **Next:** H, the railing's own shade baked behind it, to bring the 0.94 back towards the
+  path's 0.76. Built on 2026-12-22 (below).
 
 Picture: `reports/2026-12-13-thin-occluders/balcony-bars-after.png`.
 
@@ -15429,6 +15429,56 @@ laptop and taken out again (research/thin-occluders.md §11; the code in
 - **The cost:** the `ao/*` zones 0.32 to 0.33 ms with A, 0.70 to 0.75 with Blender.
 
 **The owner (2026-12-13), told GTAO with A came out better:** "ok then keep gtao with the fix A".
+
+**H built (2026-12-22, #442):** the research's second step, A's ratio having come out over 0.90;
+the owner had kept the issue open for it (2026-12-13), and on 2026-12-22: "you are autonomous,
+follow recommendations".
+- **The bake** (`forge_render::textures::railing_shade`): the kit's balcony read back from its own
+  mesh as boxes (`forge_geom::modules::section_boxes`: its rails and bars, its slab). At each
+  point of the wall, the cosine-weighted share of the directions the slab and the railing leave
+  open, over the share the slab alone leaves: the railing's own part, since the screen's
+  occlusion keeps the slab's. No falloff with distance. Once a size of balcony, 128 texels a
+  side, kept in the texture cache. Between the rails the wall keeps 0.68 to 0.79 of its ambient
+  light, by the side railings 0.56 to 0.65, and 30 cm past their ends 0.94 or more.
+- **The decal** (`DecalAlpha::Shade`): its texture is the share of the sky's and the probes' light
+  the surface keeps; it leaves the sun's and the lamps' light and the surface's colour alone. It
+  is laid after the occlusion's multi-bounce fit. Laid on the occlusion's value itself, that
+  fit, which stands for light coming back off a crevice's own walls, turned a 30 % shade on a
+  light wall into 8 %; iron bars send none back.
+- **Where it counts:** where the frame works out an occlusion and no ray brings the near light
+  (the laptop without NRD, the tier without rays). A traced bounce's and a reference's rays meet
+  the bars themselves, so the main machine's default path takes none.
+- **In the village:** one behind each balcony of the kit, `--railing-shade S` (1, the shade as
+  baked, by default; 0 none).
+- **Measured** on the laptop (§9's walk at frame 60, 1000 × 563, linear light on the wall's
+  pixels): each region over the wall above the railing, over the same with `r.ao 0`.
+
+  | | Between the bars: A, with H, the path | Beside the balcony's end: A, with H, the path |
+  |---|---|---|
+  | 15:00 | 0.93, **0.76**, 0.63 | 0.99, **0.82**, 0.84 |
+  | Noon | 0.93, **0.77**, 0.62 | 0.99, **0.84**, 0.88 |
+  | The horizon | 0.92, **0.78**, 0.73 | 0.98, **0.82**, 0.89 |
+
+  Between the bars the wall was 0.33 to 0.58 stop lighter than the path and is 0.10 to 0.31;
+  beside the balcony's end it was 0.14 to 0.24 lighter and is 0.03 to 0.12 darker.
+- **The research's ratio does not see this step** (between the bars over beside them): 0.94 at
+  the three hours with A alone, 0.92, 0.92 and 0.95 with H, the path 0.75, 0.70 and 0.83. The
+  side railing stands by the "beside" region, which the path darkens too; both regions darken
+  together. The wall above the railing is the reference that holds.
+- **What may not change, and does not** (0 pixels over 0 levels each): the shade off against the
+  shader as committed before; the path with the shade against without; `r.ao 0` the same.
+- **Images meant to change** (the shade against none, 1280 × 720, 15:00, pixels over 2 levels,
+  ꟻLIP mean): the house 1.6 % (0.015), the walk 1.6 % (0.014), the junction 0.24 % (0.004), the
+  green 692 pixels, the garden 230, the air 95, the main street 9, the hall and the room 0; the
+  house without rays 1.6 % (0.015). Not compared with the accepted sets (the laptop's captures
+  are another size). The main machine's default path takes no shade, so its sets are not
+  expected to change; not run there.
+- **The cost:** `shading/standard` +0.03 ms on the house view (4.25 → 4.28 ms on the laptop,
+  1280 × 720; `docs/PROFILE.md`).
+- **Left:** through the bars the wall is still 0.10 to 0.31 stop lighter than the path. Fences
+  and lamp posts take no shade. The traced path was not run (no NRD on the laptop).
+
+Pictures and scripts: `reports/2026-12-22-railing-shade/`.
 
 ## D-118 — The probes alone over-light a room far from its openings: where it shows, and what to do there ✅ (proposed 2026-12-13, #446; the owner the same day: "A, as recommended"; D-078, D-088, D-090; `physics-lab --lab openings`)
 

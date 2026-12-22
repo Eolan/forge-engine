@@ -3432,6 +3432,13 @@ The village's walk (#442's view, `--clouds 0`, an 800 × 450 window, 1000 × 563
 The first pass to read the visibility buffer takes the wait for it: the mask now, the depth chain
 before. A scene without a thin row draws no mask.
 
+**The railings' shade** (D-117's second step, 2026-12-22): an occlusion decal behind each balcony,
+one more texture read in the decals' walk for a pixel inside one. The village's house view
+(balconies close by), 1280 × 720, 500 frames, the laptop, two runs each: `shading/standard` 4.253
+and 4.246 ms without (`--railing-shade 0`), 4.284 and 4.281 ms with, +0.03 ms; the frame 19.0 to
+19.2 ms either way. The bake, once a size of balcony, comes from the texture cache after the
+first start.
+
 ## Where the impostors' pass spends its time (D-120 step 1, #449, 2026-12-20)
 
 The laptop (RTX 5060 Laptop), the village at 15:00 without clouds, a 1280 × 720 target, the

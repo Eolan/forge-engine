@@ -451,8 +451,9 @@ public struct Decal
 // A row decal's `DecalKind::row` for a colour decal.
 static const uint DECAL_NO_ROW = 0xFFFFFFFFu;
 
-// A kind of decal: its texture (read as `alpha` says: colour premultiplied by alpha, apart, or a red
-// mask over the tint), its sampler (a stamp's clamps, a strip's repeats along u), how it fades by
+// A kind of decal: its texture (read as `alpha` says: colour premultiplied by alpha, apart, a red
+// mask over the tint, or a red share of the ambient light kept), its sampler (a stamp's clamps, a
+// strip's repeats along u), how it fades by
 // depth and by the surface's facing, its tint, and the part of the texture it shows.
 public struct DecalKind
 {
@@ -462,7 +463,7 @@ public struct DecalKind
     public uint row;         // a row decal's material row, its texture's coverage the mask (~0: a colour decal)
     public float4 tint;      // rgb times its colour, a its strength
     public float4 facing;    // x: the cosine to the box's y under which it is gone, y: over which whole
-    public uint alpha;       // DECAL_PREMULTIPLIED, DECAL_STRAIGHT or DECAL_MASK
+    public uint alpha;       // DECAL_PREMULTIPLIED, DECAL_STRAIGHT, DECAL_MASK or DECAL_SHADE
     public uint strip;       // 1: a strip, its u wrapped within its cell (`uv_rect`)
     public uint normal;      // a colour decal's tangent-space normal map, TEXTURE_NONE without
     public float normal_strength; // its slopes times this
@@ -478,6 +479,15 @@ public struct DecalKind
 static const uint DECAL_PREMULTIPLIED = 0u;
 static const uint DECAL_STRAIGHT = 1u;
 static const uint DECAL_MASK = 2u;
+// An occlusion decal (`DecalAlpha::Shade`, D-117): its red the share of the ambient light the
+// surface keeps under a thin thing the screen's occlusion leaves out. No colour, normal or
+// roughness of its own.
+static const uint DECAL_SHADE = 3u;
+// Whether this pixel takes the occlusion decals' shade (the resolve sets it: an occlusion is
+// worked out, and the near light is not traced), and the share of its ambient light they leave
+// it (`apply_decals`; `sun_light` lays it on the sky's and the probes' light).
+static bool g_shade_decals = false;
+static float g_decal_shade = 1.0;
 // A decal normal map's least z (`apply_decals`): its slopes, each over z, held under 8.
 static const float DECAL_LEAST_Z = 0.125;
 
@@ -5254,7 +5264,11 @@ float3 sun_light(Frame* f, float3 albedo, float3 n, float3 geometric, float spec
             if (!g_near_contacts)
                 ao = -1.0;
         }
-        float3 ambient = (ao >= 0.0 ? irradiance * occlusion_bounce(ao, albedo) : irradiance) + g_screen_near;
+        // The occlusion decals' shade (`g_decal_shade`, D-117: a railing's on its wall) after the
+        // occlusion's bounce: that stands for light coming back off the surfaces round a
+        // crevice, and iron bars send none back. One, and the light as it was to the bit, where
+        // none lies.
+        float3 ambient = (ao >= 0.0 ? irradiance * occlusion_bounce(ao, albedo) : irradiance) * g_decal_shade + g_screen_near;
         if (!reflects)
             return albedo * (diffuse * sun + ambient + g_lamp_diffuse) + specular * sun + g_lamp_specular;
         float3 fresnel;
@@ -5590,6 +5604,7 @@ uint2 column_run(uint4* slots, uint slot_mask, float cell, float3 world)
 // (y), from (0, 1): the surface's roughness r becomes r * y + x, as their colour covers its colour.
 void apply_decals(Frame* f, Surface s, inout float3 albedo, inout float3 n, inout float3 bend, inout float2 rough, bool rows)
 {
+    g_decal_shade = 1.0;
     DecalGrid* g = f[0].decals;
     if (g == nullptr)
         return;
@@ -5603,6 +5618,8 @@ void apply_decals(Frame* f, Surface s, inout float3 albedo, inout float3 n, inou
             continue;
         DecalKind k = g[0].kinds[d.kind];
         if (k.texture == TEXTURE_NONE || (k.row != DECAL_NO_ROW && !rows))
+            continue;
+        if (k.alpha == DECAL_SHADE && !g_shade_decals)
             continue;
         float facing = smoothstep(k.facing.x, k.facing.y, dot(s.n, quat_turn(d.rotation, float3(0.0, 1.0, 0.0), false)));
         float depth = saturate((d.half.y - abs(local.y)) / max(d.half.y * k.depth_fade, 1e-4));
@@ -5622,6 +5639,12 @@ void apply_decals(Frame* f, Surface s, inout float3 albedo, inout float3 n, inou
         float2 gx = quat_turn(d.rotation, mul(s.frame, s.dpdx), true).xz * scale;
         float2 gy = quat_turn(d.rotation, mul(s.frame, s.dpdy), true).xz * scale;
         float4 t = sample_image_grad(k.texture, k.sampler, uv, gx, gy);
+        if (k.alpha == DECAL_SHADE)
+        {
+            // An occlusion decal: the share of the ambient light it leaves, and nothing else.
+            g_decal_shade *= 1.0 - (1.0 - t.r) * strength;
+            continue;
+        }
         if (k.alpha == DECAL_STRAIGHT)
             t.rgb *= t.a;
         else if (k.alpha == DECAL_MASK)
@@ -5673,6 +5696,14 @@ void apply_decals(Frame* f, Surface s, inout float3 albedo, inout float3 n, inou
         n = normalize(lerp(n, row_n, mask));
         bend *= 1.0 - mask;
     }
+}
+
+// The occlusion `ao` (below 0: none computed) under the occlusion decals' shade over the pixel
+// (`apply_decals`, `DECAL_SHADE`), for the occlusion's debug view: the light takes the two apart
+// (`sun_light`). As it is, to the bit, where none lies.
+float decal_shaded(float ao)
+{
+    return g_decal_shade < 1.0 && ao >= 0.0 ? ao * g_decal_shade : ao;
 }
 
 // `n` bent by the decals' slopes (`apply_decals`'s `bend`); left as it is, to the bit, without.
@@ -9559,6 +9590,12 @@ uint shade_pixel<let SHADOWS : int>(uint class_index, uint2 pixel, uint vis)
     s.ao = resolve_push.ao_image != 0xFFFFFFFFu
         ? g_sampled_images_r[NonUniformResourceIndex(resolve_push.ao_image)].Load(int3(pixel, 0))
         : -1.0;
+    // The occlusion decals (D-117: a railing's shade on its wall) count where the frame works
+    // out an occlusion and no ray brings the near light: a traced bounce's and a reference's
+    // rays meet the railing themselves. Without rays the bounce's image is the screen's near
+    // light (`OPTION_SCREEN_GI`), which does not.
+    bool near_rays = f[0].tlas != 0 && (resolve_push.diffuse_bounce != 0xFFFFFFFFu || f[0].gi_reference != 0u);
+    g_shade_decals = s.ao >= 0.0 && !near_rays;
     // A leaf card's occlusion over its 3 x 3 pixels (#414): GTAO's noise from frame to frame on
     // the leaf cards was a third of the forests' flicker under FSR, which DLAA hides. It softens
     // the gaps between the leaf clumps a little (the owner's choice, 2026-12-09).
@@ -9708,7 +9745,7 @@ uint shade_pixel<let SHADOWS : int>(uint class_index, uint2 pixel, uint vis)
     }
     if ((f[0].flags & FLAG_SHOW_AO) != 0 && s.ao >= 0.0)
     {
-        color = float3(s.ao * 0.25); // the occlusion, as a light grey surface in the sun
+        color = float3(decal_shaded(s.ao) * 0.25); // the occlusion, as a light grey surface in the sun
         debug_view = true;
     }
     // A standard row's shading input (D-086), its value out of the exposure below.

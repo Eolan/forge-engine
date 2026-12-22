@@ -18,6 +18,10 @@
 //! the kind's tint (`DecalAlpha::Mask`), and a kind may show one cell of an atlas
 //! (`DecalKind::uv_rect`). A colour decal may carry a normal map (`DecalKind::normal`), whose
 //! slopes bend the surface's normal where it covers it.
+//!
+//! An occlusion decal (`DecalAlpha::Shade`, D-117) lays no colour: its texture is the share of
+//! the ambient light the surface keeps under a thing the screen's occlusion leaves out (a
+//! railing's bars before their wall, [`crate::textures::railing_shade`]).
 
 use crate::columns::{ColumnTables, place};
 use bytemuck::{Pod, Zeroable};
@@ -43,6 +47,14 @@ pub enum DecalAlpha {
     /// colour; a one-channel texture's). The texture is uploaded linear: decoded as sRGB, a half
     /// coverage would read as about a fifth.
     Mask,
+    /// Its red channel alone: the share of the ambient light (the sky's and the probes') the
+    /// surface keeps under it. An occlusion decal (D-117: the shade a thin thing lays on what
+    /// stands behind it, baked once round it, as [`crate::textures::railing_shade`]): it leaves
+    /// the surface's colour, normal and roughness alone, and the sun's and the lamps' light. Its
+    /// strength (`tint`'s alpha) is how much of that shade it lays; several multiply. It counts
+    /// only where the frame works out an occlusion and its near light is not traced (a traced
+    /// bounce's and a reference's rays meet the thing itself). The texture is uploaded linear.
+    Shade,
 }
 
 /// A kind of decal: how its texture marks a surface.
@@ -283,6 +295,7 @@ impl DecalSet {
                     DecalAlpha::Premultiplied => 0,
                     DecalAlpha::Straight => 1,
                     DecalAlpha::Mask => 2,
+                    DecalAlpha::Shade => 3,
                 },
                 strip: u32::from(k.strip),
                 normal: k.normal.map_or(crate::material::TEXTURE_NONE, &sampled),
@@ -418,13 +431,20 @@ mod tests {
             alpha: DecalAlpha::Straight,
             ..kind(1)
         };
+        let shade = DecalKind {
+            alpha: DecalAlpha::Shade,
+            ..kind(2)
+        };
         let set = DecalSet {
-            kinds: vec![kind(0), straight, atlas],
+            kinds: vec![kind(0), straight, atlas, shade],
             decals: vec![decal(0.0, 0.0, 2)],
         };
         let t = set.tables(|id| id.0).expect("tables");
         let kinds: &[GpuDecalKind] = bytemuck::cast_slice(&t.bytes[t.kinds as usize..]);
-        assert_eq!(kinds.iter().map(|k| k.alpha).collect::<Vec<_>>(), [0, 1, 2]);
+        assert_eq!(
+            kinds.iter().map(|k| k.alpha).collect::<Vec<_>>(),
+            [0, 1, 2, 3]
+        );
         assert_eq!(kinds[0].uv_rect, [0.0, 0.0, 1.0, 1.0]);
         assert_eq!(kinds[2].uv_rect, [0.5, 0.25, 0.5, 0.25]);
     }

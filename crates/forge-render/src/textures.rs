@@ -2341,9 +2341,195 @@ pub fn decal_cracks(seed: u64, size: u32) -> TextureData {
     })
 }
 
+/// A stretch of wall round a balcony and the shade its railing lays on it ([`railing_shade`]).
+#[derive(Clone, Debug)]
+pub struct RailingShade {
+    /// The shade, linear: its red the share of the ambient light the wall keeps under the
+    /// railing (1: all of it), `u` along the wall and `v` down it; white along its edges.
+    pub texture: TextureData,
+    /// The stretch's middle in the module's frame: along the wall from the opening's first jamb,
+    /// and up from the balcony's floor, metres.
+    pub centre: [f32; 2],
+    /// Its half width and its half height, metres.
+    pub half: [f32; 2],
+}
+
+/// How far out of its wall a module's metal or stone must reach to shade it as a thing standing
+/// free before it, metres: a railing does, a shutter's hinges flat on its leaf do not.
+const SHADE_FREE: f32 = 0.1;
+/// The wall a railing's shade is kept over, past the railing's ends, under the balcony's floor
+/// and over its top rail, metres: where it has faded to a few hundredths.
+const SHADE_PAST: [f32; 3] = [0.5, 0.6, 0.8];
+/// The directions a point of the wall looks along, a side of their stratified square.
+const SHADE_RAYS: u32 = 24;
+
+/// The shade a balcony's railing lays on the wall behind it (D-117's second step, #442; the
+/// occlusion an object casts kept round it, Kontkanen and Laine 2005, Malmer et al. 2007), for
+/// the kit's balcony before an opening `w` by `h` metres with a reveal of `reveal`
+/// (`forge_geom::modules`). At each point of the wall, the cosine-weighted share of the
+/// directions out of it that the slab and the railing leave open, over the share the slab alone
+/// leaves: the railing's own part, since the screen's occlusion keeps the slab's and leaves thin
+/// metal out (`RenderLayer::thin_occluder`). No falloff with distance: a bar hides what is behind
+/// it wherever it stands. It fades to none over the outer eighth of its stretch, so the decal
+/// that lays it (`DecalAlpha::Shade`) shows no edge. `None` for a module without a railing.
+/// `size`: the texture's side, a power of two.
+pub fn railing_shade(w: f32, h: f32, reveal: f32, size: u32) -> Option<RailingShade> {
+    use forge_geom::modules::{self, METAL, STONE};
+    use glam::Vec3;
+    assert!(size.is_power_of_two(), "{size}");
+    let mesh = modules::module_with("balcony", w, h, reveal, false)?;
+    let railing: Vec<[Vec3; 2]> = modules::section_boxes(&mesh, METAL)
+        .into_iter()
+        .filter(|q| q[1].z > SHADE_FREE)
+        .collect();
+    if railing.is_empty() {
+        return None;
+    }
+    // The slab and its consoles: the stone under the balcony's floor.
+    let slab: Vec<[Vec3; 2]> = modules::section_boxes(&mesh, STONE)
+        .into_iter()
+        .filter(|q| q[1].z > SHADE_FREE && q[1].y <= 1e-3)
+        .collect();
+    let (lo, hi) = railing.iter().fold((Vec3::MAX, Vec3::MIN), |(a, b), q| {
+        (a.min(q[0]), b.max(q[1]))
+    });
+    let (x0, x1) = (lo.x - SHADE_PAST[0], hi.x + SHADE_PAST[0]);
+    let (y0, y1) = (-SHADE_PAST[1], hi.y + SHADE_PAST[2]);
+    let inputs = (
+        format!("{railing:?}{slab:?}"),
+        size,
+        SHADE_RAYS,
+        SHADE_PAST.map(f32::to_bits),
+    );
+    let texture = kept("texture-railing-shade", &inputs, || {
+        // Whether a ray from `p` along `d` meets one of `boxes`.
+        let meets = |boxes: &[[Vec3; 2]], p: Vec3, d: Vec3| {
+            boxes.iter().any(|b| {
+                let (mut near, mut far) = (1e-4f32, f32::MAX);
+                for i in 0..3 {
+                    if d[i].abs() < 1e-9 {
+                        if p[i] < b[0][i] || p[i] > b[1][i] {
+                            return false;
+                        }
+                        continue;
+                    }
+                    let (s, t) = ((b[0][i] - p[i]) / d[i], (b[1][i] - p[i]) / d[i]);
+                    near = near.max(s.min(t));
+                    far = far.min(s.max(t));
+                }
+                near <= far
+            })
+        };
+        // Cosine-weighted directions about the wall's normal, +z, the same at every point: what
+        // differs from a texel to the next is the railing, not the sampling.
+        let directions: Vec<Vec3> = (0..SHADE_RAYS * SHADE_RAYS)
+            .map(|k| {
+                let u = ((k % SHADE_RAYS) as f32 + 0.5) / SHADE_RAYS as f32;
+                let v = ((k / SHADE_RAYS) as f32 + 0.5) / SHADE_RAYS as f32;
+                let (r, turn) = (u.sqrt(), std::f32::consts::TAU * v);
+                Vec3::new(r * turn.cos(), r * turn.sin(), (1.0 - u).sqrt())
+            })
+            .collect();
+        let kept_share = grid(size, |u, v| {
+            let p = Vec3::new(x0 + u * (x1 - x0), y1 - v * (y1 - y0), 1e-3);
+            let (mut past_slab, mut past_both) = (0u32, 0u32);
+            for &d in &directions {
+                if !meets(&slab, p, d) {
+                    past_slab += 1;
+                    past_both += u32::from(!meets(&railing, p, d));
+                }
+            }
+            // A point the slab covers takes no shade from the railing.
+            let share = if past_slab == 0 {
+                1.0
+            } else {
+                past_both as f32 / past_slab as f32
+            };
+            let edge = u.min(1.0 - u).min(v).min(1.0 - v);
+            1.0 - (1.0 - share) * smoothstep(0.0, 0.125, edge)
+        });
+        let mut levels = Vec::new();
+        let (mut level, mut side) = (kept_share, size as usize);
+        loop {
+            levels.push(encode(&level, |&s| {
+                let b = to_byte(s);
+                [b, b, b, 255]
+            }));
+            if side == 1 {
+                break;
+            }
+            let half = side / 2;
+            level = (0..half * half)
+                .map(|k| {
+                    let (x, y) = (2 * (k % half), 2 * (k / half));
+                    0.25 * (level[y * side + x]
+                        + level[y * side + x + 1]
+                        + level[(y + 1) * side + x]
+                        + level[(y + 1) * side + x + 1])
+                })
+                .collect();
+            side = half;
+        }
+        TextureData {
+            name: "railing shade".into(),
+            size,
+            height: size,
+            srgb: false,
+            levels,
+        }
+    });
+    Some(RailingShade {
+        texture,
+        centre: [(x0 + x1) * 0.5, (y0 + y1) * 0.5],
+        half: [(x1 - x0) * 0.5, (y1 - y0) * 0.5],
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_railing_shades_the_wall_between_its_rails_and_none_at_its_stretch_s_edges() {
+        // The kit's balcony before an opening of 1.2 m: railed from -0.69 to 1.89 m, 1 m tall.
+        let shade = railing_shade(1.2, 2.5, 0.22, 64).expect("a balcony has a railing");
+        assert!((shade.centre[0] - 0.6).abs() < 1e-4 && (shade.centre[1] - 0.6).abs() < 1e-4);
+        assert!((shade.half[0] - 1.79).abs() < 1e-4 && (shade.half[1] - 1.2).abs() < 1e-4);
+        assert_eq!(shade.texture.levels.len(), 7);
+        let at = |x: f32, y: f32| {
+            let u = (x - (shade.centre[0] - shade.half[0])) / (2.0 * shade.half[0]);
+            let v = ((shade.centre[1] + shade.half[1]) - y) / (2.0 * shade.half[1]);
+            let (i, j) = ((u * 64.0) as usize, (v * 64.0) as usize);
+            f32::from(shade.texture.levels[0][(j * 64 + i) * 4]) / 255.0
+        };
+        // Half way up the railing, in the middle of the opening and beside it: a fifth to a
+        // half of the light taken.
+        for x in [0.6, -0.35, 1.55] {
+            let s = at(x, 0.5);
+            assert!((0.5..0.85).contains(&s), "{x}: {s}");
+        }
+        // The same on both sides of the opening's middle.
+        assert!((at(-0.35, 0.5) - at(1.55, 0.5)).abs() < 0.02);
+        // Less over the top rail than between the rails, and none at the stretch's edges.
+        assert!(
+            at(0.6, 1.4) > at(0.6, 0.5) + 0.1,
+            "{} {}",
+            at(0.6, 1.4),
+            at(0.6, 0.5)
+        );
+        let texels = &shade.texture.levels[0];
+        for k in 0..64 {
+            for (i, j) in [(k, 0), (k, 63), (0, k), (63, k)] {
+                assert!(texels[(j * 64 + i) * 4] >= 253, "{i} {j}");
+            }
+        }
+        // Every texel a share, its last level their mean.
+        let mean = texels.chunks(4).map(|t| f32::from(t[0])).sum::<f32>() / (64.0 * 64.0);
+        assert!(
+            (f32::from(shade.texture.levels[6][0]) - mean).abs() < 2.0,
+            "{mean}"
+        );
+    }
 
     #[test]
     fn kept_textures_read_back_byte_for_byte() {

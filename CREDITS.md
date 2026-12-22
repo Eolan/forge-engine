@@ -280,6 +280,11 @@ files (`docs/research/`) and the decisions (`docs/DECISIONS.md`).
   Effectiveness of Quasirandom Sequences", 2018), still drives the clouds', the dust's and the
   dither's samples. GTAO's own samples use Jorge Jimenez's interleaved gradient noise ("Next
   Generation Post Processing in Call of Duty: Advanced Warfare", SIGGRAPH 2014).
+  The shade a balcony's railing lays on its wall, baked round the railing and laid as a decal
+  (D-117, `forge_render::textures::railing_shade`), follows the idea of an occluder that carries
+  its own occlusion: Janne Kontkanen and Samuli Laine, "Ambient Occlusion Fields", I3D 2005, and
+  Mattias Malmer, Fredrik Malmer, Ulf Assarsson and Nicolas Holzschuch, "Fast Precomputed
+  Ambient Occlusion for Proximity Shadows", Journal of Graphics Tools, 2007.
 - **Crowns as volumes of leaves** (D-114, `shaders/crowns.slang`, `forge_geom::flora`). The
   turbid medium of Masami Monsi and Toshiro Saeki, "Über den Lichtfaktor in den
   Pflanzengesellschaften und seine Bedeutung für die Stoffproduktion", *Japanese Journal of

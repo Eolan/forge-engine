@@ -601,6 +601,9 @@ pub struct PlanScenario {
     /// Its decals (D-074): the grime strips at the kit's walls' feet (kind 0), the stains (1) and
     /// the cracks (2) on the paving.
     decals: Vec<forge_render::Decal>,
+    /// The kit's balconies, each to take its railing's shade behind it (D-117's second step: the
+    /// kinds after the cracks', one a size).
+    balconies: Vec<Balcony>,
     /// The style kit's instanced modules and their instances (module, transform, group).
     kit_meshes: Vec<TriMesh>,
     kit_instances: Vec<(u32, Mat4, u8)>,
@@ -1617,6 +1620,7 @@ impl PlanScenario {
             .collect();
         let mut seats = Vec::new();
         let far_lit = kit.as_ref().and_then(|k| k.homes_share);
+        let mut balconies = Vec::new();
         let (mut kit_meshes, mut kit_instances, kit_report, mut glass) =
             kit.map_or((Vec::new(), Vec::new(), None, Default::default()), |k| {
                 let instanced: usize = k
@@ -1647,6 +1651,7 @@ impl PlanScenario {
                     k.glass.triangle_count()
                 );
                 seats = k.seats;
+                balconies = k.balconies;
                 (k.meshes, k.instances, Some(report), k.glass)
             });
         // The landmarks with a model on their squares, inside the squares' tree rows, along their
@@ -2246,6 +2251,7 @@ impl PlanScenario {
             flora,
             lamps,
             decals: grime,
+            balconies,
             kit_meshes,
             home_kit,
             fade_furniture: None,
@@ -3095,9 +3101,31 @@ impl TramRun {
 }
 
 /// The kit's share of a scene.
+/// A balcony of the kit as its railing's shade needs it (D-117's second step): its module's size
+/// (its opening's width and height and its reveal, centimetres, what its mesh is keyed by) and its
+/// frame in the scene, the opening's foot's first corner on the wall and the axes along the wall,
+/// up it and out of it.
+#[derive(Clone, Copy, Debug)]
+struct Balcony {
+    size: (i32, i32, i32),
+    origin: Vec3,
+    along: Vec3,
+    up: Vec3,
+    out: Vec3,
+}
+
+/// The share of its baked shade a railing lays on its wall by default (`--railing-shade`).
+const RAILING_SHADE: f32 = 1.0;
+
+/// How far into the wall and out of it a railing's shade reaches, metres: the window's reveal
+/// behind the wall's face, and not the balcony's own railing before it.
+const RAILING_SHADE_DEPTH: f32 = 0.35;
+
 struct Kit {
     /// The instanced modules.
     meshes: Vec<TriMesh>,
+    /// The balconies, for their railings' shade.
+    balconies: Vec<Balcony>,
     /// Their instances: module, transform, material group.
     instances: Vec<(u32, Mat4, u8)>,
     faces: usize,
@@ -3225,6 +3253,7 @@ fn kit(
     let mut panes_of: std::collections::HashMap<u32, TriMesh> = std::collections::HashMap::new();
     let mut glass = forge_render::GlassPanes::default();
     let mut instances = Vec::new();
+    let mut balconies = Vec::new();
     let mut seats = Vec::new();
     let (mut run, mut longest_run, mut last) = (0, 0, None);
     // The cornices: each its mass, its wall, its foot and its height.
@@ -3434,6 +3463,15 @@ fn kit(
                     (false, _) => group,
                 },
             ));
+            if matches!(name, "balcony" | "balcony_closed") {
+                balconies.push(Balcony {
+                    size: (key.1, key.2, key.3),
+                    origin: pos,
+                    along: x,
+                    up: y,
+                    out: z,
+                });
+            }
             // Its clear glass, glowing as its lit room past the frame's lamps.
             if let Some(p) = panes_of.get(&id).filter(|p| clear && !p.indices.is_empty()) {
                 let glow = if lit {
@@ -3569,6 +3607,7 @@ fn kit(
     }
     Kit {
         meshes,
+        balconies,
         instances,
         glass,
         faces: dressed.len(),
@@ -8512,6 +8551,25 @@ impl Scenario for PlanScenario {
                 materials.textures.add(&textures::decal_cracks(76, 256))?,
             ])
         };
+        // The shade each balcony's railing lays on the wall behind it (D-117's second step,
+        // #442): baked once a size of balcony, an occlusion decal behind each.
+        let railing_shade = args.railing_shade.unwrap_or(RAILING_SHADE);
+        let mut shades: Vec<((i32, i32, i32), TextureId, textures::RailingShade)> = Vec::new();
+        if decal_textures.is_some() && railing_shade > 0.0 {
+            let mut sizes: Vec<_> = self.balconies.iter().map(|b| b.size).collect();
+            sizes.sort_unstable();
+            sizes.dedup();
+            for size in sizes {
+                let (w, h, reveal) = (
+                    size.0 as f32 * 0.01,
+                    size.1 as f32 * 0.01,
+                    size.2 as f32 * 0.01,
+                );
+                if let Some(shade) = textures::railing_shade(w, h, reveal, 128) {
+                    shades.push((size, materials.textures.add(&shade.texture)?, shade));
+                }
+            }
+        }
         let flora_rows: Vec<_> = species
             .iter()
             .map(|s| {
@@ -8705,8 +8763,45 @@ impl Scenario for PlanScenario {
                     },
                     stamp(stain, 1.0, 1),
                     stamp(cracks, 0.9, 2),
-                ],
-                decals: self.decals.clone(),
+                ]
+                .into_iter()
+                .chain(
+                    shades
+                        .iter()
+                        .map(|&(_, texture, _)| forge_render::DecalKind {
+                            alpha: forge_render::DecalAlpha::Shade,
+                            tint: [1.0, 1.0, 1.0, railing_shade],
+                            depth_fade: 0.3,
+                            facing: [0.4, 0.7],
+                            ..stamp(texture, 1.0, 3)
+                        }),
+                )
+                .collect(),
+                decals: self
+                    .decals
+                    .iter()
+                    .copied()
+                    .chain(self.balconies.iter().filter_map(|b| {
+                        let k = shades.iter().position(|s| s.0 == b.size)?;
+                        let shade = &shades[k].2;
+                        // The box's `y` out of the wall and its `z` down it, so its texture's
+                        // `u` runs along the wall and its `v` from the top (a mirrored module's
+                        // `u` the other way: the shade is the same about the opening's middle).
+                        let (y, z) = (b.out, -b.up);
+                        Some(forge_render::Decal {
+                            centre: b.origin + b.along * shade.centre[0] + b.up * shade.centre[1],
+                            rotation: glam::Quat::from_mat3(&glam::Mat3::from_cols(
+                                y.cross(z),
+                                y,
+                                z,
+                            )),
+                            half: Vec3::new(shade.half[0], RAILING_SHADE_DEPTH, shade.half[1]),
+                            kind: (3 + k) as u16,
+                            repeat: 1.0,
+                            phase: 0.0,
+                        })
+                    }))
+                    .collect(),
             });
         }
         // The street lamps beyond each frame's set, the rest of their light unshadowed (#284), in

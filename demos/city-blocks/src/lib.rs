@@ -585,6 +585,11 @@ pub struct Args {
     /// without its stains (the decals' A/B, for their look and their cost in the resolve).
     #[arg(long)]
     pub no_decals: bool,
+    /// The share of its baked shade each balcony's railing lays on the wall behind it (D-117's
+    /// second step, #442: an occlusion decal behind each balcony of the city plan's kit, where no
+    /// ray brings the near light); the kit's own by default, 0 none.
+    #[arg(long)]
+    pub railing_shade: Option<f32>,
     /// No fog (D-099): the scene's fog volumes left out (the fog's A/B).
     #[arg(long)]
     pub no_fog: bool,

@@ -1667,6 +1667,18 @@ phase of its own. `--no-decals` leaves it out: `shading/standard` +0.026 ms on a
 +0.035 ms over the junction (`docs/PROFILE.md`). Capture: `reports/2026-10-19/village-wall-grime.png`
 (above without, below with).
 
+Each balcony's railing lays its shade on the wall behind it the same way (D-117's second step,
+#442, 2026-12-22): a decal of another kind, which dims only the sky's and the probes' light. The
+screen's occlusion leaves a railing's thin bars out, so the wall behind them read lighter than a
+path tracer's. The shade is baked once a size of balcony from the module's own rails and bars
+(the wall keeps 0.68 to 0.79 of its ambient light between the rails), and counts where no ray
+brings the near light: the laptop's path without NRD and the tier without rays. Under the traced
+bounce the rays meet the bars themselves. `--railing-shade S` lays a share `S` of it (1 by
+default, 0 none). Against the path, the wall beside a balcony's end went from 0.14 to 0.24 stop
+too light to within 0.12, and the wall seen through the bars from 0.33 to 0.58 stop too light to
+0.10 to 0.31. Capture: `reports/2026-12-22-railing-shade/house-balconies.png` (without, with,
+the path).
+
 The paving carries stains and cracks the same way: stamps of a faint, warm smudge of dirt broken
 into streaky patches (round, dark stains read as shadows: the owner, 2026-10-19) and of a few
 cracks, one stain to 90 m² and one crack to 150 m² of the paved walking ground within the detail,

@@ -1,0 +1,74 @@
+#442, D-117's second step (H): the shade a balcony's railing lays on the wall behind it, baked once a
+balcony size and laid as an occlusion decal. 2026-12-22, the laptop (RTX 5060 Laptop, the probes
+alone: no NRD, so no traced bounce), the village at 600 m.
+
+What is built
+- forge_geom::modules::section_boxes: a module's rails and bars read back from its mesh as boxes.
+- forge_render::textures::railing_shade: at each point of the wall, the cosine-weighted share of
+  the directions the slab and the railing leave open, over the share the slab alone leaves; 576
+  directions a point, 128 x 128 texels over the wall from 0.5 m past the railing's ends, 0.6 m
+  under the balcony's floor to 0.8 m over its top rail; faded to none at its edges; kept in the
+  texture cache. Between the rails the wall keeps 0.68 to 0.79 of its ambient light, by the side
+  railings 0.56 to 0.65, 30 cm past their ends 0.94 or more.
+- forge_render::DecalAlpha::Shade: a decal whose red is the share of the sky's and the probes'
+  light the surface keeps. Laid after the occlusion's multi-bounce fit (on the occlusion's value
+  itself, that fit turned a 30 % shade on a light wall into 8 %). Not the sun's or the lamps'
+  light, nor the colour. Only where an occlusion is worked out and no ray brings the near light
+  (a traced bounce, r.gi.reference: their rays meet the bars).
+- city-plan: one behind each balcony of the kit; --railing-shade S (1 by default, 0 none).
+
+The measure (research/thin-occluders.md §9's walk: --time-of-day 0.75 --fixed-step
+--view=77.2,1.7,-183.9,-123.2,0 --walk=1.17,0.77 --walk-start, frame 60, --clouds 0, 1000 x 563;
+rs.sh, then reports/2026-12-13-thin-occluders/bars.py masked REF 0.5 TAGS -- 828 140 34 32
+810 135 10 37 832 80 26 40, then over442.py): linear light on the wall's pixels of three regions,
+between the bars, beside the balcony's end, above the railing. Each of the first two over the
+third, over the same with r.ao 0: what the occlusion and the shade take of that region's light.
+
+             between the bars               beside the balcony's end
+             A alone  with H  the path      A alone  with H  the path
+15:00        0.93     0.76    0.63          0.99     0.82    0.84
+noon         0.93     0.77    0.62          0.99     0.84    0.88
+the horizon  0.92     0.78    0.73          0.98     0.82    0.89
+
+In stops from the path: between the bars +0.56, +0.58, +0.33 before and +0.27, +0.31, +0.10 now;
+beside +0.24, +0.17, +0.14 before and -0.03, -0.07, -0.12 now.
+
+The research's own ratio (between the bars over beside them, over the same with r.ao 0) does not
+see this step: A alone 0.94, 0.94, 0.94; with H 0.92, 0.92, 0.95; the path 0.75, 0.70, 0.83. The
+side railing stands by the "beside" region, and the path darkens it too.
+
+The raw means (cd/m2; off: A alone, full: with H):
+[828,140 34x32] 235/1088 px: rs-off 1436.1 rs-full 1164.2 rs-noao 1568.3 rs-path 803.1
+[810,135 10x37] 366/370 px: rs-off 2352.4 rs-full 1939.6 rs-noao 2414.2 rs-path 1640.2
+[832,80 26x40] 1011/1040 px: rs-off 2474.6 rs-full 2455.6 rs-noao 2502.7 rs-path 2024.1
+[828,140 34x32] 255/1088 px: rs-noon-off 2865.0 rs-noon-full 2355.1 rs-noon-noao 3122.5 rs-noon-path 1720.3
+[810,135 10x37] 366/370 px: rs-noon-off 4324.9 rs-noon-full 3633.8 rs-noon-noao 4417.1 rs-noon-path 3459.4
+[832,80 26x40] 1011/1040 px: rs-noon-off 4728.5 rs-noon-full 4699.5 rs-noon-noao 4776.4 rs-noon-path 4234.7
+[828,140 34x32] 248/1088 px: rs-hz-off 20.2 rs-hz-full 17.0 rs-hz-noao 22.1 rs-hz-path 14.1
+[810,135 10x37] 366/370 px: rs-hz-off 33.4 rs-hz-full 27.8 rs-hz-noao 34.3 rs-hz-path 26.5
+[832,80 26x40] 1011/1040 px: rs-hz-off 34.9 rs-hz-full 34.6 rs-hz-noao 35.2 rs-hz-path 30.6
+
+What may not change, and does not (the walk's frame 60, 563,000 pixels, 0 over 0 levels):
+- the shade off (--railing-shade 0): this shader against the committed one;
+- the path (r.gi.reference 4): the shade on against off;
+- no occlusion (r.ao 0): the shade on against off.
+
+What changes (the shade on against off, 1280 x 720, 15:00, pixels over 2 levels, LDR-FLIP mean):
+  house      14,571 (1.6 %), 0.0148     walk (frame 290)  14,877 (1.6 %), 0.0141
+  junction    2,201 (0.24 %), 0.0037    green                692, 0.0027
+  garden        230, 0.0018             the air               95, 0.0010
+  main            9, 0.0011             hall, room             0
+  without rays (FORGE_NO_RAY_QUERY=1), the house: 14,293 (1.6 %), 0.0145
+Not compared with the accepted sets (the laptop's captures are another size). The main machine's
+default path traces the bounce and takes no shade: its captures are not expected to change; not
+run there.
+
+The cost: shading/standard on the house view, 500 frames, 1280 x 720: 4.253 and 4.246 ms without,
+4.284 and 4.281 ms with (+0.03 ms); the frame 19.0 to 19.2 ms either way.
+
+Left as it is: through the bars the wall is still 0.10 to 0.31 stop lighter than the path. Other
+thin things (fences, lamp posts) take no shade. The traced path was not run (no NRD here).
+
+house-balconies.png: the house view's balconies without the shade, with it, and by the path.
+walk-balcony.png: the walk's frame 60 with r.ao 0, A alone, with H, and by the path.
+rs.sh runs the walk's frame; over442.py and ratio442.py read bars.py's lines.
