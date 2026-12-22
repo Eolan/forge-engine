@@ -10245,22 +10245,17 @@ void reflections_of<let SCREEN : int>(uint3 group, uint3 thread)
     // (the owner, 2026-10-28). A mover's reflection keeps the surface's, and so does a reflection
     // in a mover (a tram's or a taxi's glass: its vector is the mover's own, which the camera's
     // motion does not explain; `steadied_reflection`'s test, the review of 2026-10-28).
-    if (resolve_push.ao_image != 0xFFFFFFFFu && history != nullptr && !mover
-        && (record.x & ~INSTANCE_HIDDEN_BIT) - history[0].first_mover >= history[0].mover_count)
-    {
-        float3 surface = mul(frame, object_position) + relative;
-        float image = mirror_image_distance(hit.w > 0.0 ? distance : -1.0, curvature);
-        float stretch = image >= 0.0 ? 1.0 + image / max(length(surface), 1e-3) : 1e5;
-        float4 virtual_point = mul(f[0].view_proj, float4(surface * stretch, 1.0));
-        float2 uv = (float2(pixel) + 0.5 - history[0].jitter) / size;
-        float w;
-        float2 previous_uv = previous_uv_of(history, float3(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, virtual_point.z / virtual_point.w), w);
-        if (w > 1e-9)
-        {
-            RWTexture2D<float2> motion = g_storage_images_rg16f[NonUniformResourceIndex(resolve_push.ao_image)];
-            motion[pixel] = lerp(motion[pixel], previous_uv - uv, saturate(2.0 * request.w));
-        }
-    }
+    // Only where the reflection's history held whole there (`steadied_reflection`'s `held`,
+    // below): where the virtual point's place in the frame before showed no reflection of this
+    // kind (a gull afloat that has just passed, the frame's edge, a cut), the upscaler has
+    // nothing of the reflection to follow, and sent there it brought back what stood in the way.
+    // The gulls trailed on the river as the camera moved (the owner, 2026-10-24). Such a pixel
+    // keeps the surface's own vector, as any pixel just uncovered: all of it, since a vector
+    // part of the way between the two motions is neither's (`REFLECTION_MOTION_HELD`).
+    // Nor where something stands nearer than the mirror beside the pixel, on the side what
+    // moves with the surface has just come from (`nearer_beside`): the edge of a gull's back
+    // leaves a pale fringe in the water's pixels next to it, and a pixel sent after its far
+    // reflection kept that fringe where it lay while the gull moved on, a streak behind it.
     // What the pixel reflects, before the exposure: what the ray met, or on a miss the sky as the
     // frame shows it there (the table and `seen_clouds`). The history settles that light whole,
     // the sky with it: the pixel was shaded without its traced share (`sky_reflection`). A
@@ -10278,8 +10273,31 @@ void reflections_of<let SCREEN : int>(uint3 group, uint3 thread)
     }
     else
         reflected = hit.w > 0.0 ? hit.xyz : mirror + seen_clouds(f, sky, request.xyz, size);
+    float held = 0.0;
     if (history != nullptr)
-        reflected = steadied_reflection(history, f, pixel, size, mul(frame, object_position) + relative, record.x, reflected, mirror_image_distance(hit.w > 0.0 ? distance : -1.0, curvature), mover);
+        reflected = steadied_reflection(history, f, pixel, size, mul(frame, object_position) + relative, record.x, reflected, mirror_image_distance(hit.w > 0.0 ? distance : -1.0, curvature), mover, held);
+    if (resolve_push.ao_image != 0xFFFFFFFFu && history != nullptr && !mover
+        && (record.x & ~INSTANCE_HIDDEN_BIT) - history[0].first_mover >= history[0].mover_count)
+    {
+        float3 surface = mul(frame, object_position) + relative;
+        float image = mirror_image_distance(hit.w > 0.0 ? distance : -1.0, curvature);
+        float stretch = image >= 0.0 ? 1.0 + image / max(length(surface), 1e-3) : 1e5;
+        float4 virtual_point = mul(f[0].view_proj, float4(surface * stretch, 1.0));
+        float2 uv = (float2(pixel) + 0.5 - history[0].jitter) / size;
+        float w;
+        float2 previous_uv = previous_uv_of(history, float3(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, virtual_point.z / virtual_point.w), w);
+        if (w > 1e-9 && held >= REFLECTION_MOTION_HELD)
+        {
+            RWTexture2D<float2> motion = g_storage_images_rg16f[NonUniformResourceIndex(resolve_push.ao_image)];
+            float2 own = motion[pixel];
+            float2 followed = previous_uv - uv;
+            // What moves with the surface was, a frame ago, where the reflection's history is
+            // read from: it stands `followed - own` from here now.
+            float3 flat = normalize(cross(mul(frame, v1.position - v0.position), mul(frame, v2.position - v0.position)));
+            if (!nearer_beside(f, resolve_push.sun_shadow, pixel, size, surface, flat, (followed - own) * size))
+                motion[pixel] = lerp(own, followed, saturate(2.0 * request.w));
+        }
+    }
     // At the request's weight and colour (`g_reflection_tint`, the image's lower half).
     float3 tint = g_storage_images_rgba16f[NonUniformResourceIndex(resolve_push.request_image)][pixel + uint2(0u, resolve_push.height)].rgb;
     float3 added = request.w * tint * reflected;
@@ -10346,6 +10364,68 @@ void carry_reflection(uint2 pixel)
     g_storage_images_rgba16f[NonUniformResourceIndex(h[0].next)][pixel] = float4(stored.rgb, min(stored.a / w, 60000.0));
 }
 
+// How much of a history a mirror's pixel must have found where its reflection stood the frame
+// before (`steadied_reflection`'s `held`) for its motion vector to follow the reflection.
+static const float REFLECTION_MOTION_HELD = 0.95;
+// How much nearer than a mirror's own plane a pixel beside it must be (its depth over the
+// plane's there; the depth is reversed, larger nearer) to count as standing before the mirror: a
+// gull on the water, a railing before a pane. A window's frame, a few centimetres proud, does not.
+static const float MIRROR_NEARER = 1.02;
+// The steps of `nearer_beside` along the way what moves with the surface came, three taps each.
+static const uint MIRROR_BESIDE_STEPS = 5u;
+// How far from an edge its anti-aliased fringe reaches, pixels.
+static const float MIRROR_FRINGE = 2.0;
+
+// Whether something stands nearer than a mirror's plane beside its pixel: within an edge's
+// fringe of it, or of the way along `lag` (pixels: where what moved with the surface since the
+// frame before stands now, from here), to half as far again and the fringe more. The plane is
+// the pixel's triangle's, through its point `surface` (camera-relative) across `normal`: on it
+// the depth runs straight across the screen, and three points of it close to the pixel's give
+// its slope (the triangle's own corners may stand behind the camera: a river's reach under it).
+// Past the plane's horizon, nearer than the pixel itself. `depth_image`: the frame's depth, or
+// its pyramid, level 0; none, no test. Nor where the two motions are a quarter of a pixel apart
+// or less: either does.
+bool nearer_beside(Frame* f, uint depth_image, uint2 pixel, float2 size, float3 surface, float3 normal, float2 lag)
+{
+    if (depth_image == 0xFFFFFFFFu || dot(lag, lag) <= 0.0625)
+        return false;
+    float3 t1 = normalize(cross(normal, abs(normal.y) < 0.9 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0)));
+    float3 t2 = cross(normal, t1);
+    float span = 0.01 * max(length(surface), 1e-3);
+    float4 c0 = mul(f[0].view_proj, float4(surface, 1.0));
+    float4 c1 = mul(f[0].view_proj, float4(surface + t1 * span, 1.0));
+    float4 c2 = mul(f[0].view_proj, float4(surface + t2 * span, 1.0));
+    if (min(c0.w, min(c1.w, c2.w)) <= 1e-6)
+        return false;
+    float3 p0 = c0.xyz / c0.w;
+    float3 p1 = c1.xyz / c1.w;
+    float3 p2 = c2.xyz / c2.w;
+    float2 e1 = p1.xy - p0.xy;
+    float2 e2 = p2.xy - p0.xy;
+    float det = e1.x * e2.y - e1.y * e2.x;
+    if (abs(det) < 1e-12)
+        return false;
+    float2 slope = float2((p1.z - p0.z) * e2.y - (p2.z - p0.z) * e1.y, (p2.z - p0.z) * e1.x - (p1.z - p0.z) * e2.x) / det;
+    Texture2D<float> depth = g_sampled_images_r[NonUniformResourceIndex(depth_image)];
+    float reach = length(lag);
+    float2 along = lag / reach;
+    float2 across = float2(-along.y, along.x);
+    float far = 1.5 * reach + MIRROR_FRINGE;
+    for (uint k = 0u; k < 3u * (MIRROR_BESIDE_STEPS + 1u); k++)
+    {
+        // A step back of the fringe behind the pixel to `far` ahead, on the line and a fringe
+        // to each side of it.
+        float step = float(k / 3u) / float(MIRROR_BESIDE_STEPS);
+        float2 offset = along * lerp(-MIRROR_FRINGE, far, step) + across * (MIRROR_FRINGE * (float(k % 3u) - 1.0));
+        int2 tap = clamp(int2(floor(float2(pixel) + 0.5 + offset)), int2(0, 0), int2(size) - 1);
+        float2 at = float2((float(tap.x) + 0.5) / size.x * 2.0 - 1.0, 1.0 - (float(tap.y) + 0.5) / size.y * 2.0);
+        float plane = p0.z + dot(slope, at - p0.xy);
+        if (depth.Load(int3(tap, 0)) > (plane > 0.0 ? plane : p0.z) * MIRROR_NEARER)
+            return true;
+    }
+    return false;
+}
+
 // Where the previous frame's unjittered view showed the clip-space point `at` (xy, depth).
 float2 previous_uv_of(ReflectionHistory* h, float3 at, out float w)
 {
@@ -10366,9 +10446,12 @@ float2 previous_uv_of(ReflectionHistory* h, float3 at, out float w)
 // camera-relative. A history texel counts while the virtual point it showed would have moved
 // to within a pixel of this one's. A mover's reflection (`mover`), and a reflection in a
 // mover (`instance` in the movers' trailing range of the table, #79), keep the frame's ray alone:
-// the camera's motion does not explain them.
-float3 steadied_reflection(ReflectionHistory* h, Frame* f, uint2 pixel, float2 size, float3 position, uint instance, float3 added, float distance, bool mover)
+// the camera's motion does not explain them. `held`: how much of a history the pixel found
+// where its virtual point stood the frame before, 0 (none: just uncovered, a mover's, a reset)
+// to 1.
+float3 steadied_reflection(ReflectionHistory* h, Frame* f, uint2 pixel, float2 size, float3 position, uint instance, float3 added, float distance, bool mover, out float held)
 {
+    held = 0.0;
     float stretch = distance >= 0.0 ? 1.0 + distance / max(length(position), 1e-3) : 1e5;
     float4 virtual_point = mul(f[0].view_proj, float4(position * stretch, 1.0));
     float depth = virtual_point.z / virtual_point.w;
@@ -10406,7 +10489,10 @@ float3 steadied_reflection(ReflectionHistory* h, Frame* f, uint2 pixel, float2 s
             weight += tap_weight;
         }
         if (weight > 1e-3)
+        {
             result = lerp(sum / weight, added, lerp(1.0, h[0].blend, saturate(weight)));
+            held = saturate(weight);
+        }
     }
     // What is no number is not kept: blended into, it stays one for good. A NaN a frame's ray
     // brought back once stood as a bright streak on a tower's glass long after (D-108, step 4).

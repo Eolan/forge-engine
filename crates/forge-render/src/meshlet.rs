@@ -10679,6 +10679,13 @@ impl MeshletRenderer {
             if let Some(m) = motion {
                 builder = builder.image(m, ImageAccess::StorageReadWrite(compute));
             }
+            // The frame's depth for those vectors (`nearer_beside`: a mirror's pixel beside
+            // something nearer keeps its own), in the sun's shadow's slot, which the traced pass
+            // never reads; the screen's pass has its depth pyramid there.
+            let depth = targets.depth;
+            if pyramids.is_none() && motion.is_some() {
+                builder = builder.image(depth, ImageAccess::Sampled(compute));
+            }
             builder.run(move |resources, commands| {
                 commands.bind_pipeline(pipeline);
                 let push = ResolvePush {
@@ -10692,6 +10699,10 @@ impl MeshletRenderer {
                         sun_shadow: resources.sampled(depth).0,
                         diffuse_bounce: resources.sampled(colour).0,
                         background: screen_settings,
+                        ..push
+                    },
+                    None if motion.is_some() => ResolvePush {
+                        sun_shadow: resources.sampled(depth).0,
                         ..push
                     },
                     None => push,

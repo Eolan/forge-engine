@@ -3342,6 +3342,38 @@ on the village's water when strafing, gone with `r.reflections.rays 0`):
   district's frame changed only on curved shiny objects. A concave mirror is taken as a convex
   one of the same curvature, an approximation. The other half of that trail was DLSS's
   pre-exposure (D-070's amendment of the same day).
+- **Something nearer beside the mirror (2026-12-22, #354; the owner, 2026-10-24: "trails behind
+  the gulls when moving back and forth").** With the camera sliding, each gull afloat on the
+  village's river left a pale streak and a comb of faint copies behind it, under DLAA and FSR
+  alike; none with the camera still, none with the mirror rays off. The river's pixels follow
+  their reflection's virtual point, which crosses the screen much slower than the water or a
+  gull on it, and beside a gull that went wrong twice:
+  - a pixel of water just uncovered was sent to where the gull stood the frame before, and the
+    upscaler brought its colour back;
+  - the gull's bright edge leaves a pale fringe in the water's pixels next to it, and those
+    pixels kept it where it lay while the gull moved on.
+
+  A mirror's pixel now takes its reflection's vector only where its reflection's history held
+  whole there (`steadied_reflection`'s `held`: all of the vector or none, since one part of the
+  way between two motions is neither's), and only where nothing stands nearer than the mirror's
+  own plane beside it, within two pixels or along the way what moves with the surface has just
+  come (`nearer_beside`, read in the frame's depth: 2 % nearer counts, a gull or a railing
+  before a pane, not a window's frame). Such a pixel keeps the surface's own vector, as any
+  pixel just uncovered. The traced pass takes the depth in the sun's shadow's slot, which it
+  never read; the screen's pass has its depth pyramid there.
+  - **Measured** (the laptop, 1280 × 720, sliding at 2 m/s): the row behind a gull's back reads
+    80 to 85 where it read 81 to 104 (the water 76 to 80). The gulls' view changes on 836
+    pixels round the gulls, the same without rays on 1,506 (its dotted comb gone); the trees'
+    reflections not at all. The camera still: 0 pixels. The house front, with its windows: 0
+    still, 5 sliding.
+  - **The cost:** `shading/reflections` 0.78 → 0.85 ms on the gulls' view in motion, nothing
+    with the camera still.
+  - **Against the patent's reading below:** this only chooses, per pixel, which of the two
+    vectors D-050 already had to write, from the frame's depth and the history's own test. It
+    adds no vector for a reflected object's motion and no projection onto the surface's
+    previous position.
+
+  `reports/2026-12-22-gull-trails/`.
 - **Patents** (`docs/research/glass-credibility.md`, "Patents"): Autodesk's US 9,355,475 (to
   ~2035) claims a surface motion vector, a second one for the reflected object and a projection
   onto the surface's previous position; this moves one virtual point by the camera's motion over

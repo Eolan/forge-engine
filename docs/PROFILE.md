@@ -399,6 +399,12 @@ frames, three runs each alternating with `--no-reflection-history`:
 - `shading/reflection history` (the clear of the image the rays write) 0.003 ms;
 - the frame 2.67–2.69 → 2.69 ms (one run 2.78).
 
+With a mirror's pixel keeping its own motion vector beside something nearer (D-050's amendment
+of 2026-12-22, #354: the gulls' trails): the village's river from its level with the camera
+sliding at 2 m/s, 1280 × 720, the laptop, 160 frames: `shading/reflections` 0.785 and 0.776 ms
+before, 0.853 ms with it (up to 18 depth reads for a mirror's pixel in motion); with the camera
+still it searches nothing, 0.745 ms.
+
 With the mirror rays' hits read at their footprint (D-083, 2026-10-30: the hit's maps at its UV,
 the level of the pixel's cone at the hit, where they took each map's average): the Bistro's
 Exterior_2 view at 1600 × 900, `shading/reflections` 0.169 → 0.182 ms, the frame unchanged

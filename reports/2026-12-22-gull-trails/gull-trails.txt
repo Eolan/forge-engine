@@ -1,0 +1,55 @@
+#354, "Trails behind the gulls when moving back and forth" (the owner, 2026-10-24,
+--view=-50.59,0.04,-12.05,119.3,-1.0). 2026-12-22, the laptop (RTX 5060 Laptop, the probes alone),
+the village at 600 m with its fauna, --time-of-day 0.6, no clouds, 1280 x 720, a
+fixed step, frame 100, the camera sliding to the right at 2 m/s (--pan 2; gull.sh).
+
+What it was
+- With the camera sliding, each gull afloat left a pale streak on the water behind it and a comb
+  of faint copies of its rear edge. None with the camera still, none without temporal
+  anti-aliasing (--no-taa), under DLAA and under FSR alike, and none behind the pigeons on a roof.
+- None with the mirror rays off (r.reflections.rays 0). The river is a mirror row of the resolve:
+  its pixels' motion vectors are moved to their reflection's virtual point (D-050,
+  r.reflections.motion), so that the upscaler follows the trees' reflections. Sideways, that
+  point crosses the screen much slower than the water or a gull on it.
+- Two things then went wrong beside a gull:
+  1. A pixel of water the gull has just uncovered was sent, by that slow vector, to where the gull
+     stood a frame before: the upscaler brought the gull's colour back (the comb).
+  2. The gull's bright edge leaves a pale fringe in the water's pixels next to it. Those pixels,
+     following the far reflection, kept the fringe where it lay while the gull moved on (the
+     streak).
+- Ruled out on the way: the movers' own motion pass (skipped: the same picture), and the water
+  pass's motion target (a wrong vector written on purpose: 0 pixels; the village's river is not
+  drawn by that pass).
+
+What changed (shaders/meshlet.slang, the mirror rays' pass)
+- A mirror's pixel takes its reflection's vector only where its reflection's history held whole
+  where the virtual point stood the frame before (steadied_reflection's `held`, 0.95 or more),
+  all of it or none: a vector part of the way between two motions is neither's.
+- And only where nothing stands nearer than the mirror's own plane beside it (nearer_beside):
+  within two pixels, or along the way what moves with the surface has just come, read in the
+  frame's depth (the traced pass takes it in the sun's shadow's slot; the screen's pass has its
+  depth pyramid there). 2 % nearer than the plane counts: a gull, a railing before a pane; not a
+  window's frame. No search where the two vectors are a quarter of a pixel apart or less.
+- Such a pixel keeps the surface's own vector, as any pixel just uncovered.
+
+Measured (rowlum.py: the luminance, 0 to 255, along the row over the rear gull's back, from its
+body's end on; the water there reads 76 to 80 with no anti-aliasing):
+  before   96 103  89 104  89 102  97  96  94  91  93  86  92  87  91  81  81  79
+  now      85  84  83  83  82  81  81  81  81  81  80  80  80  81  81  80  80  79
+
+What may not change, and what does (pixels over 2 levels, 921,600 a frame)
+  the camera still, the gulls' view                 0
+  the house front (its windows), still              0
+  the house front, sliding                          5 (4 levels at most)
+  the gulls' view, sliding, DLAA                  836, round the gulls (LDR-FLIP mean 0.0014)
+  the same under FSR                            1,629
+  the same without rays (FORGE_NO_RAY_QUERY=1)  1,506, the dotted comb behind the gulls gone
+The trees' reflections on the river do not change: they are the pixels the vectors were moved for.
+
+The cost: shading/reflections on the gulls' view, sliding: 0.785 and 0.776 ms before, 0.853 ms
+now (+0.07 ms: up to 18 depth reads for a mirror's pixel in motion); the camera still, 0.745 ms.
+
+gulls-sliding.png: the two gulls nearest, before, now, and as drawn without anti-aliasing.
+gulls-sliding-without-rays.png: the same without rays, before and now.
+where-it-acts.png: a trial tint, no anti-aliasing: red where something nearer stands beside a
+pixel of water, green where its reflection's history did not hold.
