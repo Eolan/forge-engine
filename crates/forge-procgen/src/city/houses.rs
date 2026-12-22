@@ -515,7 +515,8 @@ pub fn houses(
     // Houses that touch across a block's corner count too (#308's last ridge steps, 2026-12-13):
     // their party walls back to back though their lots share no front corner. Where the deeper
     // cannot be laid at the other's depth, the shallower is deepened to it if its lot allows and
-    // it keeps no yard behind.
+    // it keeps no yard behind. Where neither can be, the deeper is laid at the least depth that
+    // keeps its storeys, if that is within the 0.3 m: one ridge still (#308's last, 2026-12-22).
     let mut pairs = touching.clone();
     for i in 0..prints.len() {
         for j in i + 1..prints.len() {
@@ -576,20 +577,47 @@ pub fn houses(
             }
             // Else the shallower deepened to the other's depth, where its lot reaches and it
             // keeps no yard (a blind back's or a light court's).
-            let Some(d) = drafts[shallow].as_mut().filter(|_| shrink[shallow] == 0.0) else {
+            if let Some(d) = drafts[shallow].as_mut().filter(|_| shrink[shallow] == 0.0) {
+                let least = least_depth(
+                    &lots[shallow],
+                    d.a,
+                    d.t,
+                    DVec2::new(-d.t.y, d.t.x),
+                    d.s0,
+                    d.s1,
+                );
+                if deeper <= MAX_DEPTH + 0.05 && deeper <= d.room + 0.05 && least >= deeper - 0.05 {
+                    d.plan.deepen(deeper);
+                    prints[shallow] = footprint_of(&lots[shallow], d);
+                    changed = true;
+                    continue;
+                }
+            }
+            // Else the deeper at the least depth its rooms keep their storeys at, where that is
+            // within 0.3 m of the other's (#308: at 800 m a house of five people on a 6.2 m
+            // front stood 12 m deep beside a corner house that its yard keeps to 9 m; at 9 m
+            // its rooms take four storeys, at 9.29 m, its living room and its kitchen front to
+            // back, three).
+            let Some(d) = drafts[deep].as_mut() else {
                 continue;
             };
-            let least = least_depth(
-                &lots[shallow],
-                d.a,
-                d.t,
-                DVec2::new(-d.t.y, d.t.x),
-                d.s0,
-                d.s1,
+            let near = depth + 0.3;
+            let mut plan = rooms::plan(
+                &rooms::programme(d.people, d.means),
+                d.s1 - d.s0,
+                near.min(plan_depth(ty)),
             );
-            if deeper <= MAX_DEPTH + 0.05 && deeper <= d.room + 0.05 && least >= deeper - 0.05 {
-                d.plan.deepen(deeper);
-                prints[shallow] = footprint_of(&lots[shallow], d);
+            if storeys > 1 {
+                plan.deepen(stair.min(near));
+            }
+            plan.deepen(depth);
+            if !(storeys > 1 && plan.depth < stair - 1e-6)
+                && plan.storeys.len() == storeys
+                && plan.depth <= near + 1e-6
+                && plan.depth < d.plan.depth - 1e-6
+            {
+                d.plan = plan;
+                prints[deep] = footprint_of(&lots[deep], d);
                 changed = true;
             }
         }

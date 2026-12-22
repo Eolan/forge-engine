@@ -1293,13 +1293,13 @@ mod tests {
         // neighbour's longer side is laid across its whole front (2026-12-13, `houses`): 700 m's
         // step gone, its top storey turned front to back to light its rooms off the blind back;
         // the other villages the same to the digest.
-        let since: [(f64, Kind, usize); 1] = [(800.0, Kind::RidgeStep, 1)];
+        // Where neither house of a row's pair can take the other's depth, the deeper is laid at
+        // the least depth that keeps its storeys, if within 0.3 m of the other's (2026-12-22,
+        // `houses`): 800 m's step gone, the last (a house of five people 12 m deep beside the
+        // corner house its yard keeps to 9 m is 9.29 m deep, its study's spare room gone); the
+        // other villages the same to the digest. No size keeps a bound of its own.
         let mut over = Vec::new();
         for (kind, bound) in bounds {
-            let bound = since
-                .iter()
-                .find(|&&(s, k, _)| s == size && k == kind)
-                .map_or(bound, |&(_, _, b)| b);
             let n = count(&all, kind);
             println!("{size} m, {kind:?}: {n} ({bound} at most)");
             if n > bound {

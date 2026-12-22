@@ -3068,6 +3068,20 @@ stands, laid once.
   - **Result:** 700 m has no anomaly left (1 → 0). The 400, 500, 600, 800 and 900 m villages are
     the same to the digest, the map's 600 m village with them. What is left over the six sizes is
     800 m's yard step.
+  **800 m's step (2026-12-22, `houses`):** house 19 is a row house 6.2 m wide for five people,
+  12 m deep. House 20, the corner house beside it, is kept to 9 m by its yard: its back is blind
+  against house 21. Both have three storeys, so their ridges stepped. Neither could take the
+  other's depth: at 9 m house 19's rooms take a fourth storey (its living room and its kitchen
+  are 9.29 m front to back), and house 20 keeps its yard.
+  - **The rule:** where neither house of a pair can take the other's depth, the deeper is laid at
+    the least depth that keeps its storeys, if that is within the 0.3 m that counts as one ridge.
+  - **Here:** house 19 is 9.29 m deep, 0.29 m more than house 20. It loses the spare room its
+    12 m gave it (a study its household's programme does not ask for) and gains 2.7 m of garden.
+  - **Result:** 800 m has no anomaly left (1 → 0), and no village from 400 to 900 m has any. The
+    400 to 700 m and 900 m villages are the same to the digest, the map's 600 m village with
+    them; 800 m's went from `a8fb352c74fcb06e` to `5bbcb8985f147ade`. The test's bound for
+    800 m is 0, as every size's. `reports/2026-12-22-308-ridge/row-800.png` shows the row from
+    its gardens and from the street, before and after: one roof over the pair.
 
 Every lot now has its house: 10, 10, 65, 102, 116 and 81 houses from 400 to 900 m (the 600 m
 village had 60).
