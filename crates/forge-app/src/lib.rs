@@ -3163,6 +3163,12 @@ impl<D: Demo> App<D> {
     /// One frame, then the window shown after its first (#219), and the exit at the frame
     /// limit.
     fn redraw(&mut self, event_loop: &ActiveEventLoop) {
+        // A frame failed and the loop is on its way out: no frame more. The next one's error
+        // took the first one's place, and a demo that could not load said only "the demo
+        // failed to start", without the reason.
+        if self.error.is_some() {
+            return;
+        }
         let Some(state) = self.state.as_mut() else {
             return;
         };
