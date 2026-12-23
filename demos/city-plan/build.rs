@@ -62,4 +62,8 @@ fn main() {
     }
     let dest = Path::new(&std::env::var("OUT_DIR").expect("cargo sets it")).join("code_digests.rs");
     std::fs::write(dest, out).expect("the code digests");
+    // The main thread's stack: 8 MiB on Windows, as the other demos' build scripts give it (#455).
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/STACK:8388608");
+    }
 }
