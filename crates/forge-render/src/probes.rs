@@ -650,6 +650,8 @@ pub struct ProbeLight {
     pub(crate) data: BufferHandle,
     /// Each probe's region (D-068).
     pub(crate) region: BufferHandle,
+    /// This frame's rays as traced (`FORGE_HASH_RESOLVE` hashes them, #439).
+    pub(crate) rays: BufferHandle,
     pub(crate) irradiance: ImageHandle,
     pub(crate) distance: ImageHandle,
     /// The far rooms' table this frame (#356), which the lookup reads where a room is far.
@@ -1612,6 +1614,7 @@ impl Probes {
             address,
             data,
             region,
+            rays,
             irradiance,
             distance,
             far: far_table,

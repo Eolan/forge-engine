@@ -203,6 +203,8 @@ chart and the village's landing, room and street.
   two distinct lines over the baseline's runs, and the variable under which every run agrees
   names the hazard's class (an aliased transient, a read of texels nothing wrote, a wait between
   queues, a pass's own barrier). For #207 and #349, before their blanket barriers come out.
+  `FORGE_HAZARD_PRECISE=words` adds a row under `FORGE_FP_PRECISE=words`: when it alone
+  agrees, no synchronisation is at fault and the driver rounds those passes two ways (#277).
 - **The sentinels** are fourteen captures, one or more from every demo:
   - meshlets: `static60`, `orbit120`, `noocc120`;
   - the ballad without AA: `ast-notaa600`, `ast240`, `ast240-noocc`, and its HDR output
@@ -318,7 +320,9 @@ need the RTX 5070 Ti and open on the secondary monitor without taking focus. It 
 the map check and the timings run as the owner sees the demos. Shots that pass `--no-taa` stay
 unanti-aliased: the ballad's culling A/B and HDR shots. Meshlets and the island demo have no
 temporal anti-aliasing. DLAA's images are equal run to run and mesh against fallback; eight
-scenes of every demo were checked bit for bit before the switch. A new driver or DLSS DLL moves
+scenes of every demo were checked bit for bit before the switch. On the laptop a run in three
+of the village's walk parts from the others by a level on scattered pixels (#437, "The probes'
+rays and the glass's come out one of two ways" below). A new driver or DLSS DLL moves
 every image:
 - the batch records both (`driver:` and `dlss:` in `batch.txt` and in each accepted manifest);
 - `tools/verify.sh` stops when the base's set was captured otherwise and asks for
@@ -641,10 +645,16 @@ before 16c06454 and finds none since, in about a minute. The night check runs it
   frames of the yard take two minutes.
 - **Two runs that part (#161):** city-blocks' `FORGE_HASH_IMAGES=1` logs, each frame, hashes of
   the probes' irradiance atlas and the ambient occlusion (#207), the shadow rays' three images
-  and the denoised shadow (#204), the clouds, the scene colour (before and after the sky's
-  compose, #277), the depth, the motion vectors (before and after the movers'), the resolved image
+  and the denoised shadow (#204), the lamps' shadows, the clouds, the scene colour (before and
+  after the sky's compose, #277), the depth, the visibility, the probes' distances, the motion
+  vectors, the scene colour as the anti-aliasing takes it (after the glass and the fog, #437),
+  the motion vectors after the movers', the resolved image
   (DLAA's, FSR's or the frame as drawn; TAA's history until D-070) and the bloom's first level
-  (#281) (`crates/forge-render/src/debug_hash.rs`). Until D-070 removed TAA, with
+  (#281) (`crates/forge-render/src/debug_hash.rs`). With `FORGE_HASH_PROBES=PATH` too, a hash
+  per probe of the irradiance atlas is appended to PATH frame after frame (a probe's map is one
+  8 × 8 tile; a frame is a word per probe slot, the cascades' rows then the rooms' pool): two
+  runs' files give the first frame and the probes that part (#437,
+  `reports/2026-12-23-capture-noise/probediff.py`). Until D-070 removed TAA, with
   `FORGE_HASH_SHARPEN=1` too, TAA's display pass drew a second time into a float image, hashed
   last: what the pass computes before the output's 8 bits round it (#281: it parted in 7 of 12
   pairs where the 8-bit image parted on one pixel in 5). Images that hash alike are alike: three images
@@ -658,8 +668,10 @@ before 16c06454 and finds none since, in about a minute. The night check runs it
   hazard here.
 - **The shading's own inputs (#277):** `FORGE_HASH_RESOLVE=1` logs ("resolve hashes"), each
   frame, hashes of what the resolve reads besides those images: the visible list, the pages and
-  their table, the sky's light and its table, the probes' data and regions, the instance table
-  and the clouds' shadow; then of the scene colour after each shading pass. With
+  their table, the sky's light and its table, the probes' data and regions, the probes' rays as
+  traced this frame (#437: whether two runs part in the rays or in the blend after them), the
+  far rooms' table, the instance table and the clouds' shadow; then of the scene colour after
+  each shading pass. With
   `FORGE_HASH_TILES=PATH` it also appends to PATH a hash per 8×8 tile of the standard pass's
   colour, frame after frame (a frame is width/8 × height/8 words): `cmp -l` of two runs' files
   gives the first frame and the tiles that differ. Buffers hash whole, unused tails too: the
@@ -712,6 +724,34 @@ before 16c06454 and finds none since, in about a minute. The night check runs it
     local_exposure.slang. The pass's SPIR-V holds no `FMix`; 16 hashed pairs and 30 plain ones
     then agree. The other precise entries still hold some (#282).
   - **Check an entry:** `spirv-dis cache/shaders/<file>@<entry>@O2p@*.spv | grep -c FMix`.
+- **The probes' rays and the glass's come out one of two ways on the laptop (#437, #439).**
+  - **What it looks like** (RTX 5060 Laptop, driver 621.47): of the village's walk, about one
+    run in three with the default frame ends a level off the others on some 50,000 scattered
+    pixels (27 over 2 levels). No frame before the 39th parts.
+  - **Where:** in the probes' rays (`gi/probe rays`: about 150 probes of 11,574 hold another
+    map that frame, in every cascade) or in what is drawn between the sky's compose and the
+    anti-aliasing (the glass's requests, draw and rays, the fog), with every hashed input alike.
+    A frame's rays have two fixed outputs: runs that leave the usual one in the same frame hold
+    the same other one, and come back to the usual one in later frames. Traced twice in one
+    frame, the two traces mostly agree and sometimes differ. It is #277 again, in two passes off
+    the precise list.
+  - **`-fp-mode precise` does not end it:** with the probes' entries, the glass's rays and the
+    far rooms precise (the probes' rays a third slower), 8 runs of 32 still parted. The
+    decoration reaches neither `lerp` (#281) nor the exponentials (#71), and nobody has looked
+    for the operation.
+  - **What it is not:** the page streaming, the CPU's per-slot tables (`FORGE_WAIT_IDLE=1` does
+    not stop it), a wait between queues (the serial frame parts too), the rooms' grids, the
+    window's title (#453).
+  - **What to do there:** run both sides of a 0-pixel A/B on a moving view with `FORGE_ASYNC=0`
+    (the same image; 2 odd runs of 52 against 15 of 50), and repeat a run that differs before
+    believing it: two odd runs never agree, so two runs that agree are the usual one.
+  - **Not known:** whether the main machine's runs part there at all.
+  - The counts, the scripts and the twice-traced rays' patch: `reports/2026-12-23-capture-noise/`.
+- **A scripted run leaves the window's title alone (#453).** On the laptop the caption's
+  changes cost a frame of about 0.4 s nearly every second: 300 frames of the village's walk
+  took 11.2 s with them and 9.4 s without (nine or ten such frames, then four or five, which
+  have another cause). The demo's line still goes to the log every second.
+  `FORGE_NO_TITLE=1` leaves the title alone in a played run too.
 - **A pass whose output feeds a history is a compute pass (#161).** As fullscreen draws, TAA's
   motion vectors and resolve came out one of two ways on the serial frame, from the same inputs
   (an fp16 step on up to a fifth of the pixels), whichever way the timing fell; the history kept

@@ -10773,6 +10773,9 @@ impl MeshletRenderer {
         if let Some(p) = ambient.probes {
             h.add_buffer(graph, p.data, None);
             h.add_buffer(graph, p.region, None);
+            // The rays the probes traced this frame (#439): whether two runs part in the rays or
+            // in the blend that follows them.
+            h.add_buffer(graph, p.rays, None);
             // The far rooms' shares (#356), which the resolve's light reads.
             if let Some(far) = p.far {
                 h.add_buffer(graph, far, None);

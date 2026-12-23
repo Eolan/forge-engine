@@ -1,0 +1,148 @@
+--- a/crates/forge-render/src/probes.rs
++++ b/crates/forge-render/src/probes.rs
+@@ -652,6 +652,8 @@
+     pub(crate) region: BufferHandle,
+     /// This frame's rays as traced (`FORGE_HASH_RESOLVE` hashes them, #439).
+     pub(crate) rays: BufferHandle,
++    /// A trial (#437): the same rays traced a second time (`FORGE_PROBE_TWICE`).
++    pub(crate) rays_again: Option<BufferHandle>,
+     pub(crate) irradiance: ImageHandle,
+     pub(crate) distance: ImageHandle,
+     /// The far rooms' table this frame (#356), which the lookup reads where a room is far.
+@@ -753,6 +755,9 @@
+     irradiance: GraphImage,
+     distance: GraphImage,
+     rays: GraphBuffer,
++    // A trial (#437): the rays traced a second time each frame into their own buffer, with a
++    // field of their own per slot, to tell an unrepeatable pass from a parted input.
++    twice: Option<(GraphBuffer, Vec<Buffer>)>,
+     data: GraphBuffer,
+     /// D-097's first step (#388, `FORGE_GI_BAKED=1`): each ray's hit as first traced, relit every
+     /// frame without a ray; its rays' directions then never turn.
+@@ -966,6 +971,30 @@
+                 "probe irradiance",
+             )?,
+             distance: atlas(DISTANCE_TILE, vk::Format::R16G16_SFLOAT, "probe distance")?,
++            twice: if std::env::var_os("FORGE_PROBE_TWICE").is_some() {
++                let again = GraphBuffer::new(device.create_buffer(BufferDesc {
++                    size: rays.size(),
++                    usage: vk::BufferUsageFlags::STORAGE_BUFFER
++                        | vk::BufferUsageFlags::TRANSFER_SRC,
++                    location: MemoryLocation::GpuOnly,
++                    category: MemoryCategory::Work,
++                    name: "probe rays again",
++                })?);
++                let fields = (0..FRAMES_IN_FLIGHT)
++                    .map(|_| {
++                        device.create_buffer(BufferDesc {
++                            size: std::mem::size_of::<GpuProbeField>() as u64,
++                            usage: vk::BufferUsageFlags::STORAGE_BUFFER,
++                            location: MemoryLocation::CpuToGpu,
++                            category: MemoryCategory::Frame,
++                            name: "probe field again",
++                        })
++                    })
++                    .collect::<Result<Vec<_>>>()?;
++                Some((again, fields))
++            } else {
++                None
++            },
+             rays,
+             baked,
+             debug: None,
+@@ -1406,6 +1435,15 @@
+             },
+         };
+         self.fields[slot.index].write(0, &[field]);
++        if let Some((again, fields)) = &self.twice {
++            fields[slot.index].write(
++                0,
++                &[GpuProbeField {
++                    ray_data: again.address(),
++                    ..field
++                }],
++            );
++        }
+ 
+         let this: &'f Self = self;
+         let address = this.fields[slot.index].address();
+@@ -1528,6 +1566,7 @@
+         // a room lit only by bounce stood black on the first frame drawn (seen through a window
+         // as the scene opened), and the light came on over the next ten.
+         let rounds = if first_update { RESET_ROUNDS } else { 1 };
++        let mut rays_again = None;
+         for round in 0..rounds {
+             let trace = &this.trace;
+             let first_round = first_update && round == 0;
+@@ -1573,6 +1612,51 @@
+                     commands.dispatch(p.rays.div_ceil(TRACE_GROUP), spread[0], spread[1]);
+                     Ok(())
+                 });
++            // A trial (#437): the same rays again, into their own buffer.
++            if let Some((again, fields)) = &this.twice {
++                let again_handle = graph.import_buffer(again);
++                rays_again = Some(again_handle);
++                let address_again = fields[slot.index].address();
++                graph
++                    .pass("gi/probe rays again")
++                    .queue(QueueKind::Compute)
++                    .buffer(sky.buffer, BufferAccess::ShaderRead(compute))
++                    .image(sky.table, ImageAccess::Sampled(compute))
++                    .image(irradiance, ImageAccess::Sampled(compute))
++                    .image(distance, ImageAccess::Sampled(compute))
++                    .buffer(data, BufferAccess::ShaderRead(compute))
++                    .buffer(region, BufferAccess::ShaderRead(compute))
++                    .buffer(again_handle, BufferAccess::ShaderWrite(compute))
++                    .with(|b| match far_table {
++                        Some(t) => b.buffer(t, BufferAccess::ShaderRead(compute)),
++                        None => b,
++                    })
++                    .with(|b| MoversFrame::declare(movers, b, compute, true))
++                    .with(|b| match clouds {
++                        Some(c) => b.image(c.image, ImageAccess::Sampled(compute)),
++                        None => b,
++                    })
++                    .run(move |resources, commands| {
++                        commands.bind_pipeline(trace);
++                        commands.push_constants(
++                            trace,
++                            &TracePush {
++                                frame,
++                                field: address_again,
++                                sky: sky.address,
++                                probe_count: count,
++                                first_update: u32::from(first_round),
++                                movers: u32::from(movers.is_some()),
++                                cloud_shadow: clouds
++                                    .map_or(u32::MAX, |c| resources.sampled(c.image).0),
++                                pad: [0; 2],
++                                cloud_frame: clouds.map_or([0.0; 4], |c| c.frame),
++                            },
++                        );
++                        commands.dispatch(p.rays.div_ceil(TRACE_GROUP), spread[0], spread[1]);
++                        Ok(())
++                    });
++            }
+             let push = UpdatePush {
+                 field: address,
+                 probe_count: count,
+@@ -1615,6 +1699,7 @@
+             data,
+             region,
+             rays,
++            rays_again,
+             irradiance,
+             distance,
+             far: far_table,
+--- a/crates/forge-render/src/meshlet.rs
++++ b/crates/forge-render/src/meshlet.rs
+@@ -10776,6 +10776,9 @@
+             // The rays the probes traced this frame (#439): whether two runs part in the rays or
+             // in the blend that follows them.
+             h.add_buffer(graph, p.rays, None);
++            if let Some(again) = p.rays_again {
++                h.add_buffer(graph, again, None);
++            }
+             // The far rooms' shares (#356), which the resolve's light reads.
+             if let Some(far) = p.far {
+                 h.add_buffer(graph, far, None);

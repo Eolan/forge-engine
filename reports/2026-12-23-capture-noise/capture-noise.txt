@@ -1,0 +1,84 @@
+The village's captures that differ from run to run on the laptop (#437, #439)
+2026-12-23, the laptop (RTX 5060 Laptop GPU, driver 621.47, one monitor), main at 0d901b34 plus the hashes this
+report's commit adds. Nothing else ran on the machine.
+
+THE RUN
+  city-plan --village 600 --time-of-day 0.75 --fixed-step --no-fauna --width 1280 --height 720
+            --view=77.2,1.7,-183.9,-123.2,0 --walk=1.17,0.77 --walk-start      (the map check's walk)
+  300 frames with the capture at frame 290, or the first 130 frames with the frame hashes
+  (FORGE_HASH_IMAGES=1 FORGE_HASH_RESOLVE=1). A run is "odd" when any hash of any frame leaves the value most runs
+  hold. walkprobes.sh runs a batch, summ.sh counts its outcomes, odd.sh says where each odd run first parts.
+
+WHAT AN ODD RUN LOOKS LIKE
+  The image at frame 290 against a usual run's: 49,302 to 54,979 of 921,600 pixels at any level, 52 over 1 level,
+  27 over 2, 1 over 6, the largest 11. Scattered over the whole picture: DLAA's history keeps a difference once made.
+  Odd runs differ from each other as much as from the usual one.
+
+HOW OFTEN (odd runs of runs)
+  the async frame (the default), over the batches with hashes         15 of 50
+  the same, 300 frames, no hashes                                      1 of 6
+  FORGE_WAIT_IDLE=1 (no CPU work beside the GPU's)                     1 of 10, and 1 of 10 with the rays traced twice
+  FORGE_GRAPH_NO_ASYNC=probe (the probes on the graphics queue)        2 of 8, and 2 of 10 with the rays traced twice
+  FORGE_ASYNC=0 (the serial frame)                                     0 of 8 (300 frames), 1 of 12, 1 of 32
+  --no-probe-rooms (no room grids)                                     6 of 14, all of the second kind below
+  FORGE_NO_TITLE=1 (no stall once a second, #453)                      4 of 12
+  FORGE_FP_PRECISE=probe                                               2 of 14
+  FORGE_FP_PRECISE=probe,requested                                     1 of 16
+  FORGE_FP_PRECISE=probe,requested,far_rooms                           8 of 32
+  FORGE_GRAPH_NO_ASYNC=1 draws another frame (the clouds differ from the second frame on, and with them the sky's
+  light) and its own runs part: it is no baseline for this.
+
+WHERE A RUN PARTS: TWO PLACES, NEVER BEFORE FRAME 39
+  1. The probes' rays (gi/probe rays). In the first frame that parts, the rays' buffer and the irradiance atlas
+     differ and nothing before them does: the atlas of the frame before, the probes' data and regions, the sky's
+     buffer and table, the far rooms' table, the clouds' shadow, the pages. About 150 of the 11,574 probes that
+     update hold another map, in every cascade and in the rooms' pool alike (probediff.py); none skipped its update
+     and none lags a frame (probelag.py). Mostly the distances agree and the light differs; sometimes both.
+  2. What is drawn between the sky's compose and the anti-aliasing: the glass's requests, its draw, its rays
+     (requested_rays_main) and the fog. The colour DLSS takes differs in one frame, with the colour after the sky's
+     compose, the depth and the motion vectors alike. The next frames' colour is the usual one again; DLSS's history
+     keeps the difference.
+  Of the 15 odd runs of 50 with the default frame, 11 parted in the probes' rays and 4 in the glass's stage.
+
+WHAT THE RAYS DO IN AN ODD RUN (ways.py)
+  - The rays come back. After its first odd frame a run's rays hash as the usual run's again in most frames, and
+    leave again in some: one run left at frames 57, 59, 64, 66, 69 and 88 of 128 and was back between.
+  - Two fixed ways. Two runs that leave in the same frame hold the same other value (frames 57 and 59 of the
+    32-run batch): the pass has two outputs for one input, not noise.
+  - Traced twice in one frame into two buffers (probe-rays-twice.diff, FORGE_PROBE_TWICE=1, twice.py), the two
+    traces agree in every frame of every usual run. In the first odd frame of an odd run they agree with each
+    other and differ from the usual run's; in some later frames they differ from each other (one run: five frames
+    of sixteen).
+  This is what #277 found in the resolve ("the driver keeps two variants of a pipeline, and timing picks which one
+  runs"), in two passes that are not on the precise list.
+
+WHAT IT IS NOT
+  - The page streaming (fixed in e07eb77e): the pages and their table hash alike in every frame.
+  - The CPU's tables: each is one per frame slot (the probes' field, the regions, the rooms' grids, the lamps, the
+    frame block), and FORGE_WAIT_IDLE=1 does not stop it.
+  - A wait between queues or a barrier: the serial frame parts too, less often.
+  - The room grids: without them the probes' rays did not part in 14 runs, but the glass's stage did, 6 times.
+  - Memory: 1.5 of 7.1 GiB of VRAM in use.
+  - The stall once a second (#453): the odd frames are not the stalled ones, and the runs part without it.
+  - The multiply-adds alone: with the probes' entries, the glass's rays and the far rooms compiled precise
+    (the probes' rays then take 16.8 ms where they took 12.8 in these runs, a third more), 8 runs of 32 still part,
+    5 in the probes' rays and 3 in the glass's stage. The decoration does not reach lerp (#281) nor the
+    exponentials (#71); which operation gives two results was not looked for.
+
+WHAT TO DO ON THIS MACHINE
+  - An A/B that must be 0 pixels on a moving view: both runs with FORGE_ASYNC=0 (it draws the same image and
+    parted in 2 runs of 52), and a run that differs is repeated before it is believed. Two odd runs never agree
+    with each other, so two runs that agree are both the usual one.
+  - tools/hazard-check.sh tells a hazard of the graph from this: every row parts, the precise one included
+    (FORGE_HAZARD_PRECISE=probe,requested adds it).
+
+NOT DONE
+  - The main machine: whether its runs part at these two places at all. Its night check compares against accepted
+    sets every night and passes.
+  - Finding the operations with two results, as #281 did for lerp: the probes' rays shade a hit with the whole
+    of the scene's lighting.
+
+ALSO FOUND
+  - A scripted run stalled 0.4 s about once a second from setting the window's title (#453, fixed in the next
+    commit): titlecond.sh.
+  - The async frame is 10 % longer than the serial one on this machine (#454): plain.sh.

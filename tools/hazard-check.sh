@@ -7,6 +7,10 @@
 # class of the hazard: `FORGE_GRAPH_NO_ALIAS` an aliased transient read before its occupant
 # was done, `FORGE_GRAPH_ZERO` a read of texels nothing wrote this frame, `FORGE_GRAPH_NO_ASYNC`
 # or `FORGE_ASYNC=0` a wait between queues, `FORGE_FULL_BARRIERS_BEFORE` a pass's own barrier.
+# With `FORGE_HAZARD_PRECISE=words` it also runs under `FORGE_FP_PRECISE=words` (the entries
+# whose name holds one of the words compile precise): if only that row agrees, no synchronisation
+# is at fault, the driver rounds those passes one of two ways (#277). A row that still parts
+# clears nothing: the decoration does not reach `lerp` nor the exponentials (#281, #437).
 #
 #   tools/hazard-check.sh [-n RUNS] [-f FRAME] [--dry-run] -- DEMO ARGS...
 #
@@ -47,6 +51,7 @@ configs=(
   "FORGE_SERIAL_BARRIERS=0"
   "FORGE_FULL_BARRIERS_BEFORE=$words"
 )
+[ -n "${FORGE_HAZARD_PRECISE:-}" ] && configs+=("FORGE_FP_PRECISE=$FORGE_HAZARD_PRECISE")
 if [ "$dry" = 1 ]; then
   echo "would run '$*' $runs times under each of:"
   printf '  %s\n' "${configs[@]}"

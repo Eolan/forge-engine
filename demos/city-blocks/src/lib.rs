@@ -3465,6 +3465,24 @@ impl Demo for Gallery {
             if !hashes.is_empty() {
                 tracing::info!(frame = ctx.frames_rendered, ?hashes, "image hashes");
             }
+            // `FORGE_HASH_PROBES=PATH` (#439): a hash per probe of the irradiance atlas (a probe's
+            // map is one 8 × 8 tile), appended frame after frame: `cmp -l` of two runs' files
+            // gives the first frame and the probes that part.
+            let tiles = h.take_tiles(frame.slot);
+            if let Some(path) = std::env::var_os("FORGE_HASH_PROBES")
+                && !tiles.is_empty()
+            {
+                use std::io::Write;
+                let bytes: Vec<u8> = tiles.iter().flat_map(|w| w.to_le_bytes()).collect();
+                let written = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(path)
+                    .and_then(|mut file| file.write_all(&bytes));
+                if let Err(e) = written {
+                    tracing::warn!("FORGE_HASH_PROBES: {e}");
+                }
+            }
             h.begin(&mut frame.graph, frame.slot);
         }
         // `scene.what`, `--what` (#409): the pixels asked about go to the renderer, and the
@@ -4279,6 +4297,9 @@ impl Demo for Gallery {
                     HashKind::Float4,
                     atlas,
                 );
+                if std::env::var_os("FORGE_HASH_PROBES").is_some() {
+                    h.add_tiles(&mut frame.graph, light.irradiance(), atlas);
+                }
             }
             if let Some(ao) = occlusion {
                 h.add(&mut frame.graph, ao, HashKind::Float4, extent);
@@ -5340,6 +5361,16 @@ impl Demo for Gallery {
                 taa_frame.color,
                 extent,
                 exposure,
+            );
+        }
+        // The scene colour as the anti-aliasing takes it, after the glass and the fog (#439: two
+        // runs that part there and nowhere before part in those passes, not in DLSS).
+        if let Some(h) = hasher {
+            h.add(
+                &mut frame.graph,
+                taa_frame.color,
+                forge_render::debug_hash::HashKind::Float4,
+                extent,
             );
         }
         let (dlaa_on, fsr_on) = (self.dlaa_on, self.fsr_on);

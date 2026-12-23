@@ -331,6 +331,13 @@ of four. On today's frame, the 3080's 1440p flight runs 7.65 ms async against 7.
 level. What stays is the frame's measure. A frame whose async work starts
 during the previous one is timed from that frame's end, so the overlap is not counted twice
 (the span read 3.90 ms for a 2.1 ms frame). Without overlap the number is the same.
+On the laptop (RTX 5060 Laptop, 2026-12-23, #454) the async frame is the longer one: the village
+at 600 m, 18:00, 1280 × 720, a frame's median over 300 frames, 20.95–21.30 ms async against
+18.75–19.09 ms with `FORGE_ASYNC=0` on the map check's walk (three runs each) and 18.40–18.66
+against 16.55–16.63 ms from the air (two each). The probes' rays read 8.75–9.00 ms on the
+compute queue and 5.27–5.34 ms on the graphics queue alone (7.4–7.5 against 3.6–3.7 from the
+air), their blend 2.8 against 2.07 ms: the graphics queue has only the occlusion to do beside
+them. Not measured on the main machine with today's probes.
 The frames after a streaming copy no longer wait for it again (#104, 2026-10-02). The graph
 leaves out a wait its queue already made, so the flight's frames without a copy run one
 compute batch and two graphics batches, where they ran three graphics batches. Over five
