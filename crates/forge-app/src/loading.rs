@@ -78,15 +78,19 @@ pub(crate) enum Stage<D> {
     /// The demo started, its first frames drawn behind the loading screen (#342): `shown`
     /// frames left with the screen over them, then `linger` more before the screen's pipeline,
     /// which the frames in flight may still use, is dropped.
+    ///
+    /// The demo is boxed here and in [`Self::Running`] (#457): a demo's state is large (the
+    /// gallery's 87 KB), and held inline every change of stage moved it through the stack of
+    /// the frame's own function, 435 KB reserved at each frame.
     Settling {
-        demo: D,
+        demo: Box<D>,
         pipeline: Pipeline,
         started: Instant,
         progress: Arc<WarmProgress>,
         shown: u32,
         linger: u32,
     },
-    Running(D),
+    Running(Box<D>),
     /// The preparation or the finishing step failed: the next frame returns the error.
     Failed(Option<anyhow::Error>),
 }
@@ -94,7 +98,7 @@ pub(crate) enum Stage<D> {
 /// The finishing step on its worker (#201): its thread, the milliseconds the preparation took
 /// before it, and the frame's size it was given.
 pub(crate) struct Finishing<D> {
-    worker: JoinHandle<Result<D>>,
+    worker: JoinHandle<Result<Box<D>>>,
     prepared_ms: u128,
     given: vk::Extent2D,
 }
@@ -290,7 +294,8 @@ impl<D: Demo + Send> Stage<D> {
             .spawn(move || {
                 let _task =
                     forge_core::activity::begin("app", "finishing: GPU uploads and pipelines");
-                finish(&setup)
+                // Boxed on the worker: the main thread only ever moves the pointer (#457).
+                finish(&setup).map(Box::new)
             }) {
             Ok(worker) => {
                 *finishing = Some(Box::new(Finishing {
@@ -308,7 +313,7 @@ impl<D: Demo + Send> Stage<D> {
     fn finish(
         &mut self,
         ctx: &mut Context,
-        result: Result<D>,
+        result: Result<Box<D>>,
         prepared_ms: u128,
         started: Instant,
         given: vk::Extent2D,
