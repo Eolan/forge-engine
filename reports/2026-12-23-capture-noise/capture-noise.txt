@@ -55,7 +55,10 @@ WHAT THE RAYS DO IN AN ODD RUN (ways.py)
 WHAT IT IS NOT
   - The page streaming (fixed in e07eb77e): the pages and their table hash alike in every frame.
   - The CPU's tables: each is one per frame slot (the probes' field, the regions, the rooms' grids, the lamps, the
-    frame block), and FORGE_WAIT_IDLE=1 does not stop it.
+    frame block), and FORGE_WAIT_IDLE=1 does not stop it. Hashed on the CPU each frame as a trial (the frame
+    block, the probes' field, the lamps and their lists, the rooms' slots, grids and table), they were the same
+    in every frame of two of four odd runs of sixteen; in five runs, three of them usual, the field and the block
+    differed from the first frame on (the buffers' addresses), with no effect.
   - A wait between queues or a barrier: the serial frame parts too, less often.
   - The room grids: without them the probes' rays did not part in 14 runs, but the glass's stage did, 6 times.
   - Memory: 1.5 of 7.1 GiB of VRAM in use.
