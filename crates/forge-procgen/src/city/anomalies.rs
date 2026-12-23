@@ -101,11 +101,17 @@ pub enum Kind {
     /// its partition, meets a solid: a partition or its head, the furniture as drawn or a floor
     /// (#276). Found by `city-plan`'s `walker_sweeps`, as [`Kind::CapsuleOnFlight`].
     CapsuleInDoorway,
+    /// A house none of whose ground-floor outside doors is reached from the street at a
+    /// wheelchair's width ([`STREET_WALKER`]): garden walls, hedges, beds, benches or other
+    /// houses close every way to it, or leave less than 0.9 m (#276, the shape the place is
+    /// walked by once more, over its block's ground; the owner's rule of wheelchair-first
+    /// widths). A wall is a wall whatever its height, and a gate the way through it.
+    HouseOffStreet,
 }
 
 impl Kind {
     /// Every kind, in order.
-    pub const ALL: [Kind; 23] = [
+    pub const ALL: [Kind; 24] = [
         Kind::RoomOutsideWalls,
         Kind::PartitionInOpening,
         Kind::UnlitRoom,
@@ -129,6 +135,7 @@ impl Kind {
         Kind::BedroomThroughRoom,
         Kind::CapsuleOnFlight,
         Kind::CapsuleInDoorway,
+        Kind::HouseOffStreet,
     ];
 }
 
@@ -175,6 +182,7 @@ pub fn village(v: &Village, structures: &[Structure]) -> Vec<Anomaly> {
     unmatched(v, structures, &mut out);
     flat_roofs(v, &mut out);
     doors(v, structures, &mut out);
+    streets(v, structures, STREET_WALKER, &mut out);
     for (i, (m, s)) in v.masses.iter().zip(structures).enumerate() {
         blank_fronts(i, m, s, &mut out);
         walks(i, m, s, &mut out);
@@ -230,6 +238,209 @@ fn doors(v: &Village, structures: &[Structure], out: &mut Vec<Anomaly>) {
                     ),
                 });
             }
+        }
+    }
+}
+
+/// Half the width a house is reached at from the street, metres ([`Kind::HouseOffStreet`]): a
+/// wheelchair's passage of 0.90 m, a doorway's clear width (`interior::DOORWAY`, the owner's
+/// rule), where a walker's shoulders take 0.60 m ([`walk::RADIUS`]).
+pub const STREET_WALKER: f64 = 0.45;
+/// The street ground's cell, metres.
+const STREET_CELL: f64 = 0.1;
+/// How far round a block the street ground reaches, metres: the pavement one comes along.
+const STREET_MARGIN: f64 = 2.0;
+/// How far before a door's middle its threshold is looked for, and how near a reached cell
+/// must lie to it, metres.
+const THRESHOLD: (f64, f64) = (0.6, 0.25);
+/// Half a garden hedge's width, metres: a row of clipped shrubs 0.55 to 0.7 m across
+/// (`village`'s kermes oaks).
+const HEDGE_HALF: f64 = 0.3;
+
+/// The ground one crosses from the street towards a block's houses, on a grid of
+/// [`STREET_CELL`]: each cell free, taken by something standing (grown by the half-width of who
+/// crosses it) or reached from the ground outside the block.
+struct StreetGround {
+    lo: DVec2,
+    nx: usize,
+    ny: usize,
+    /// 0 free, 1 taken, 2 reached.
+    cells: Vec<u8>,
+}
+
+impl StreetGround {
+    /// `block`'s ground as someone `radius` wide from the street meets it: the houses, the
+    /// garden walls (a gate is a gap between two of them), the hedges between its gardens and
+    /// the gardens' standing `pieces` taken, the rest reached from outside `outline` where it
+    /// can be.
+    fn of(
+        v: &Village,
+        block: &super::village::VillageBlock,
+        outline: &[DVec2],
+        pieces: &[super::gardens::Piece],
+        radius: f64,
+    ) -> Self {
+        let (lo, hi) = outline.iter().fold(
+            (DVec2::splat(f64::MAX), DVec2::splat(f64::MIN)),
+            |(lo, hi), &p| (lo.min(p), hi.max(p)),
+        );
+        let (lo, hi) = (lo - STREET_MARGIN, hi + STREET_MARGIN);
+        let nx = ((hi.x - lo.x) / STREET_CELL).ceil().max(1.0) as usize;
+        let ny = ((hi.y - lo.y) / STREET_CELL).ceil().max(1.0) as usize;
+        let mut ground = Self {
+            lo,
+            nx,
+            ny,
+            cells: vec![0; nx * ny],
+        };
+        for m in &v.masses {
+            ground.take(&m.footprint, radius);
+        }
+        for w in &v.plan.walls {
+            ground.take(&w.ring(), radius);
+        }
+        for &(p, q) in &block.hedges {
+            let t = (q - p).normalize_or_zero();
+            let side = DVec2::new(-t.y, t.x) * HEDGE_HALF;
+            ground.take(&[p - side, q - side, q + side, p + side], radius);
+        }
+        for g in pieces.iter().filter(|g| g.kind.standing()) {
+            ground.take(&g.outline, radius);
+        }
+        ground.flood_from_outside(outline);
+        ground
+    }
+
+    fn centre(&self, i: usize, j: usize) -> DVec2 {
+        self.lo + DVec2::new(i as f64 + 0.5, j as f64 + 0.5) * STREET_CELL
+    }
+
+    /// The cells from `lo` to `hi`, clamped to the grid.
+    fn span(&self, lo: DVec2, hi: DVec2) -> (std::ops::Range<usize>, std::ops::Range<usize>) {
+        let cell = |v: f64, n: usize| ((v / STREET_CELL).floor().max(0.0) as usize).min(n);
+        (
+            cell(lo.x - self.lo.x, self.nx)..cell(hi.x - self.lo.x + STREET_CELL, self.nx),
+            cell(lo.y - self.lo.y, self.ny)..cell(hi.y - self.lo.y + STREET_CELL, self.ny),
+        )
+    }
+
+    /// Takes the cells whose centre lies in `ring` or within `grow` of its edge.
+    fn take(&mut self, ring: &[DVec2], grow: f64) {
+        if ring.len() < 2 {
+            return;
+        }
+        let (lo, hi) = ring.iter().fold(
+            (DVec2::splat(f64::MAX), DVec2::splat(f64::MIN)),
+            |(lo, hi), &p| (lo.min(p), hi.max(p)),
+        );
+        let (is, js) = self.span(lo - grow, hi + grow);
+        let n = ring.len();
+        for j in js {
+            for i in is.clone() {
+                let p = self.centre(i, j);
+                if geom::contains(ring, p)
+                    || (0..n)
+                        .any(|k| geom::distance_to_segment(p, ring[k], ring[(k + 1) % n]) < grow)
+                {
+                    self.cells[j * self.nx + i] = 1;
+                }
+            }
+        }
+    }
+
+    /// Reaches every free cell joined, side by side, to a free cell outside `outline`.
+    fn flood_from_outside(&mut self, outline: &[DVec2]) {
+        let mut open = Vec::new();
+        for j in 0..self.ny {
+            for i in 0..self.nx {
+                let at = j * self.nx + i;
+                if self.cells[at] == 0 && !geom::contains(outline, self.centre(i, j)) {
+                    self.cells[at] = 2;
+                    open.push(at);
+                }
+            }
+        }
+        while let Some(at) = open.pop() {
+            let (i, j) = (at % self.nx, at / self.nx);
+            let mut step = |ok: bool, to: usize| {
+                if ok && self.cells[to] == 0 {
+                    self.cells[to] = 2;
+                    open.push(to);
+                }
+            };
+            step(i > 0, at.wrapping_sub(1));
+            step(i + 1 < self.nx, at + 1);
+            step(j > 0, at.wrapping_sub(self.nx));
+            step(j + 1 < self.ny, at + self.nx);
+        }
+    }
+
+    /// Whether a reached cell lies within `reach` of `p`.
+    fn reached(&self, p: DVec2, reach: f64) -> bool {
+        let (is, js) = self.span(p - reach, p + reach);
+        js.into_iter().any(|j| {
+            is.clone()
+                .any(|i| self.cells[j * self.nx + i] == 2 && self.centre(i, j).distance(p) <= reach)
+        })
+    }
+}
+
+/// The houses not reached from the street by someone `radius` wide ([`Kind::HouseOffStreet`],
+/// at [`STREET_WALKER`]), block by block: the ground outside the block, flooded inwards past
+/// what stands on it, must come to the threshold of one of the house's ground-floor outside
+/// doors ([`THRESHOLD`] before its middle). Each is seen from 6 m before its first door.
+fn streets(v: &Village, structures: &[Structure], radius: f64, out: &mut Vec<Anomaly>) {
+    let pieces = super::gardens::gardens(&v.plan, &v.masses, structures);
+    for block in &v.blocks {
+        let outline = geom::simplify_closed(&v.plan.blocks[block.block].buildable, 0.6);
+        if outline.len() < 3 {
+            continue;
+        }
+        let ground = StreetGround::of(v, block, &outline, &pieces, radius);
+        for (i, (m, s)) in v.masses.iter().zip(structures).enumerate() {
+            if v.plan.lots[m.lot as usize].block as usize != block.block {
+                continue;
+            }
+            let doors: Vec<&structure::Opening> = s
+                .openings
+                .iter()
+                .filter(|o| {
+                    o.storey == 0 && matches!(o.kind, OpeningKind::Door | OpeningKind::Shopfront)
+                })
+                .collect();
+            let threshold = |o: &structure::Opening| {
+                let w = &s.walls[o.wall];
+                let t = (w.b - w.a).normalize_or_zero();
+                (w.a + t * o.along, DVec2::new(t.y, -t.x))
+            };
+            let Some(&first) = doors.first() else {
+                continue;
+            };
+            if doors.iter().any(|o| {
+                let (at, outward) = threshold(o);
+                ground.reached(at + outward * THRESHOLD.0, THRESHOLD.1)
+            }) {
+                continue;
+            }
+            let (at, outward) = threshold(first);
+            let one = doors.len() == 1;
+            out.push(Anomaly {
+                kind: Kind::HouseOffStreet,
+                at,
+                height: 1.0,
+                from: at + outward * 6.0,
+                note: format!(
+                    "house {i}: {} reached from the street at {:.2} m wide: walls, hedges or \
+                     houses close the ground before {}",
+                    if one {
+                        "its door is not"
+                    } else {
+                        "none of its doors is"
+                    },
+                    2.0 * radius,
+                    if one { "it" } else { "them" }
+                ),
+            });
         }
     }
 }
@@ -1187,6 +1398,90 @@ mod tests {
     /// The villages' anomalies, by kind, never more than when the check came in (2026-10-16, at
     /// 600 m; the smaller villages since they have houses, the larger since 2026-10-22, #308):
     /// each fix lowers its bound.
+    /// Every house of sixty villages (six sizes, ten seeds' streets) is reached from the street
+    /// at a wheelchair's width ([`Kind::HouseOffStreet`], #276), and a control so that a check
+    /// that finds nothing has looked: with every gate walled from jamb to jamb, the houses whose
+    /// gardens the gates opened are off the street, each seen from 6 m before its door.
+    #[test]
+    fn every_house_is_reached_from_the_street_at_a_wheelchairs_width() {
+        let (mut houses, mut gates, mut shut_off) = (0, 0, 0);
+        let mut off = Vec::new();
+        for size in [400.0, 500.0, 600.0, 700.0, 800.0, 900.0] {
+            for seed in 1..=10u64 {
+                let site = example::site(size, 10.0);
+                let mut params = village::params(size);
+                if seed != 1 {
+                    params.seed = forge_core::Seed::new(20_261_016 + seed);
+                }
+                let v = village::village(&site, &params, 1);
+                let structures = structure::structures(&v.plan, &v.masses);
+                let mut found = Vec::new();
+                streets(&v, &structures, STREET_WALKER, &mut found);
+                houses += v.masses.len();
+                off.extend(
+                    found
+                        .iter()
+                        .map(|a| format!("{size} m seed {seed}: {}", a.note)),
+                );
+                if seed != 1 {
+                    continue;
+                }
+                // The control, on the first seed's village: a wall across every gate.
+                let mut shut = v.clone();
+                for &g in v.blocks.iter().flat_map(|b| &b.gates) {
+                    let mut ends: Vec<DVec2> = v
+                        .plan
+                        .walls
+                        .iter()
+                        .flat_map(|w| [w.a, w.b])
+                        .filter(|e| e.distance(g) < walls::GATE)
+                        .collect();
+                    ends.sort_by(|a, b| a.distance(g).total_cmp(&b.distance(g)));
+                    let Some(&a) = ends.first() else {
+                        continue;
+                    };
+                    let Some(&b) = ends.iter().find(|e| (**e - g).dot(a - g) < 0.0) else {
+                        continue;
+                    };
+                    let t = (b - a).normalize_or_zero();
+                    let left = DVec2::new(-t.y, t.x);
+                    shut.plan.walls.push(walls::Wall {
+                        a,
+                        b,
+                        height: 1.8,
+                        inside: None,
+                        ends: [left, left],
+                        cut: false,
+                    });
+                    gates += 1;
+                }
+                let mut found = Vec::new();
+                streets(&shut, &structures, STREET_WALKER, &mut found);
+                println!(
+                    "{size} m: {} houses; its gates walled across, {} off the street",
+                    v.masses.len(),
+                    found.len()
+                );
+                assert!(
+                    found.iter().all(|a| a.kind == Kind::HouseOffStreet
+                        && (a.from.distance(a.at) - 6.0).abs() < 1e-9),
+                    "{found:?}"
+                );
+                shut_off += found.len();
+            }
+        }
+        println!(
+            "{houses} houses, {} off the street; {gates} gates walled across: {shut_off} houses off it",
+            off.len()
+        );
+        assert!(houses > 3000, "{houses} houses");
+        assert!(off.is_empty(), "{off:?}");
+        assert!(
+            gates > 150 && shut_off >= 30,
+            "{gates} gates, {shut_off} houses"
+        );
+    }
+
     #[test]
     fn the_villages_anomalies_never_grow() {
         let mut over = Vec::new();
@@ -1215,7 +1510,7 @@ mod tests {
             &structures,
             &facades::fills(&grammar, &structures, &dress(&structures)),
         ));
-        let bounds: [(Kind, usize); 21] = [
+        let bounds: [(Kind, usize); 22] = [
             (Kind::RoomOutsideWalls, 0),
             (Kind::PartitionInOpening, 0),
             (Kind::UnlitRoom, 0),
@@ -1237,6 +1532,7 @@ mod tests {
             (Kind::DoorBlocked, 0),
             (Kind::SharpWallCorner, 0),
             (Kind::BedroomThroughRoom, 0),
+            (Kind::HouseOffStreet, 0),
         ];
         // The other sizes' own, where they had more when they came in (#308: at 700 to 900 m,
         // 2026-10-22, after the stairs, the rows' corners, the backs, the walls' corners and the

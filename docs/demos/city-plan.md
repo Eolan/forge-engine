@@ -1016,6 +1016,32 @@ mesh to test navigations inside the houses"):
     size over two seeds (989 flights) and holds them at none. The sweeps run in `city-plan`'s
     tests, which CI leaves out with the other demos' tests, not in `forge-procgen`'s
     `the_villages_anomalies_never_grow`: the solids are the insides as `city-plan` draws them.
+  - **A house reached from the street** (2026-12-23, #276: "wheelchair-first widths where people
+    go"). The same idea outside: a new anomaly kind, `HouseOffStreet`, for a house none of whose
+    ground-floor outside doors is reached from the street at a wheelchair's width.
+    - **How:** each block's ground on a grid of 10 cm. The houses, the garden walls (whatever
+      their height), the hedges between gardens and the gardens' standing pieces are taken, each
+      grown by half the width, 0.45 m (`anomalies::STREET_WALKER`: a passage of 0.90 m, a
+      doorway's). The ground outside the block is flooded inwards, and must come to within
+      25 cm of the point 0.6 m before one of the house's doors. A gate is the gap between two
+      walls' ends.
+    - **What it finds:** nothing. Over sixty villages (six sizes, ten seeds' streets, 3,291
+      houses) every house is reached, and still at 1.0 m wide; at 1.2 m, a gate's own width, 283
+      are not. `the_villages_anomalies_never_grow` holds the kind at none, and
+      `every_house_is_reached_from_the_street_at_a_wheelchairs_width` the sixty villages.
+    - **The control:** with every gate of the first seed's villages walled from jamb to jamb (174
+      gates), 40 houses are off the street, each an anomaly seen from 6 m before its door; the
+      others have a door on the street itself.
+    - **The cost:** about a tenth of a second a village. `--anomalies` prints the kind with the
+      others. Two blocks as the check sees them (taken, reached, gates, doors):
+      `reports/2026-12-23-street-reach/`.
+  - **Not kept: the capsule along the walk field's ways** (the same day). The capsule swept
+    along `forge-nav`'s path from the street to each of the 600 m village's 410 rooms meets a
+    partition, a guard or a piece of furniture on 294 of them at its true 0.30 m, on 18 at
+    0.25 m and on none at 0.20 m. The field's columns are 10 cm, so a way may pass a corner up
+    to 7 cm inside the walker's width: the sweep measures the field's grid, not the houses. The
+    field's own reach (every room, `forge_nav_walks_from_the_street_into_every_room`) with the
+    exact sweeps at the doorways and on the flights stays the test indoors.
 
   Along its open side, away from the walls, each flight has a plastered balustrade 0.9 m over the
   steps' nosings and 7.5 cm thick (`balustrade`), on the string's plane, a box over each tread in

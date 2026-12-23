@@ -1,0 +1,44 @@
+A house reached from the street at a wheelchair's width (#276), 2026-12-23
+
+THE CHECK (forge-procgen, city::anomalies::streets; the kind HouseOffStreet)
+  Each built block's ground on a grid of 10 cm, 2 m of pavement round it. Taken: the houses' footprints, the garden
+  walls' ground plans, the hedges between gardens (their lines, 0.6 m wide) and the gardens' standing pieces
+  (planters, hedges, beds, benches, bike racks), each grown by 0.45 m. The free ground outside the block's outline is
+  flooded inwards, side by side. A house is reached when a flooded cell lies within 25 cm of the point 0.6 m before
+  the middle of one of its ground-floor outside doors.
+
+WHAT IT FINDS (ten seeds' streets at each of six sizes: 60 villages, 3,291 houses)
+  width of who comes    houses not reached
+  0.60 m (a walker)     0
+  0.80 m                0
+  0.90 m (the check)    0
+  1.00 m                0
+  1.20 m (a gate's)     283
+
+THE CONTROL (the first seed's villages, a wall across every gate, jamb to jamb)
+  size    houses   gates   houses off the street
+  400 m   10       3       0
+  500 m   10       10      10
+  600 m   65       30      10
+  700 m   102      44      11
+  800 m   116      56      9
+  900 m   81       31      0
+  The others have a door on the street itself; their gates open gardens and courts.
+
+COST: 20 to 140 ms a village (release, the laptop).
+
+PICTURES (the 600 m village, the plan's y up, a pixel 20 cm)
+  gardens-block.png   a block of houses in gardens: dark, taken; green, reached from the street; magenta, a gate;
+                      red, a door's threshold reached (blue where not: none)
+  court-block.png     a block of rows round a court
+
+NOT KEPT: THE CAPSULE ALONG THE WALK FIELD'S WAYS (a trial, the 600 m village, 65 houses, 410 rooms)
+  The walker's capsule swept along forge-nav's path from 1.5 m outside the front door to each room, standing on the
+  field's own floors, against the partitions, guards, floors, furniture and walls:
+  radius   routes that meet something
+  0.30 m   294 (290 a partition, cupboard or guard; 4 a piece of furniture)
+  0.25 m   18
+  0.20 m   0
+  0.15 m   0
+  The field's columns are 10 cm: a way may pass a corner up to 7 cm inside the walker's width. The sweep measures
+  the field's grid, not a fault of the houses.
