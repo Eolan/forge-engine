@@ -1,0 +1,52 @@
+A window's cloths seen from their room, without rays (#459), 2026-12-23
+
+RTX 5060 Laptop, the serial frame (FORGE_ASYNC=0). The village's living room, linear light at one exposure (cd/m2),
+800 x 450, the frame captured at 200 of 240:
+
+  city-plan --village 600 --time-of-day T --no-fauna --fixed-step --fixed-exposure --ev100 11 --frames 240
+            --capture-frame 200 --capture-linear OUT.hdr --width 800 --height 450 --view=70.3,1.4,-174.7,56,0
+  without rays: --set r.rays=0
+
+Regions, as shares of the frame (x0, y0, x1, y1): the left window's blind behind its sheer 0.20,0.12,0.31,0.30; its
+sheer alone 0.20,0.36,0.31,0.56; the right window's sheer 0.74,0.40,0.79,0.56; the wall between the windows
+0.36,0.10,0.68,0.50.
+
+                          blind and sheer   sheer    right sheer   wall    red over blue of the three cloths
+15:00  before             2726              2691     2198          294     0.72  0.73  0.77
+       now                725               1524     1296          294     0.91  0.95  0.99
+       with rays          718               1390     1109          529     1.22  1.10  1.12
+       (r.gi.reference 4) 735               1366     1095          308     1.22  1.09  1.12
+noon   before             3366              3230     2499          258     0.73  0.73  0.75
+       now                861               1757     1423          258     0.91  0.95  0.96
+       (r.gi.reference 4) 942               1558     1239          399     1.20  1.05  1.08
+19:00  before             1.8               3.9                    22.6
+       now                10.5              10.3     11.1          22.6
+       with rays          16.0              14.5                   27.4
+
+The glass pass lights its cloths from the probes with rays, under the path reference too: the two "with rays" rows
+differ by the probes' noise only. The wall's rows are there to show that the room's own light does not move.
+
+WITH RAYS: NOTHING CHANGES
+  The house front (the map check's view, 1600 x 900, metered, DLAA), 210 frames with every stage hashed
+  (FORGE_HASH_IMAGES=1 FORGE_HASH_RESOLVE=1): the old shader three times, the new one twice, old against new: no
+  hash differs in any frame, and the captured frames are equal to the bit. Without temporal anti-aliasing (plain
+  runs, no hashes) old and new are equal too. The map check (13 views, metered, DLAA) is at 0.000000 on every view
+  against the laptop's accepted set.
+
+  The first plain runs after a shader file changes are not to be trusted (#437): under DLAA they part from the
+  accepted frame by a level on 6 000 to 16 000 scattered pixels, for the old shader swapped back (1 run of 3) as
+  for the new one (the house in 3 runs of 5, the main street in 1 of 3), then settle. A map check started right
+  after the change showed the house and the main street off; the same check run again showed none.
+
+  A first form of the fix was not: it moved three lines of the path the two tiers share and added the lamp's light
+  after them. With rays that changed no meaning and still one pixel in 1 440 000 without temporal anti-aliasing (the
+  compiler's rounding), which DLAA spread to one-level flips on 0.5 to 2.4 % of the pixels in ten of the map check's
+  thirteen views. At a tolerance of two levels, and in two views at one exposure, it had read as 0 pixels. The new
+  arithmetic now stays inside the branch taken without probes.
+
+FROM THE STREET, WITHOUT RAYS
+  The house front at 15:00 (800 x 450): 165 pixels of 360 000 change, by 3 to 4 levels: the room's far window seen
+  through the near one, its cloth no longer glowing.
+
+room-day.png     the living room at 15:00: without rays before, now, and with rays
+room-night.png   the same at 19:00, the lamp on, brightened alike from the linear captures (x 0.022, sRGB)

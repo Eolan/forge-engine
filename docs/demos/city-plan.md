@@ -1178,6 +1178,10 @@ mesh to test navigations inside the houses"):
       frames change as before (911–1 120 px with them, 903–1 125 without).
     - From the room it hangs before the blind. The daylight into the room stays the bare
       window's.
+    - Without rays (2026-12-23, #459) a cloth seen from its room takes the daylight through it
+      and an estimate of the room's light, where it glowed with the open sky's: the living
+      room's sheers at 15:00 read 1 524 and 1 296 cd/m² at one exposure, 1 366 and 1 095 with
+      rays, 2 691 and 2 198 before (D-109).
     - `r.glass.sheers 0` draws every pane bare.
   - **Curtains drawn for the night** (D-080 step 2, 2026-12-13): six homes in ten hang lined
     curtains in one of eight fabrics, and after dark a household draws a share of them by what it

@@ -87,6 +87,19 @@ static const float SHEER_ALBEDO = 0.45;
 static const float SHEER_LAMP = 0.78;
 static const float SHEER_FOLD = 0.09;
 static const float SHEER_GATHER = 0.22;
+
+// Without probes (the tier without rays, a room's cube), the light a room sends back onto its
+// window's cloths, as a share of the daylight on the window's outer face (#459): an estimate,
+// fitted on the village's living room against the frame with rays, where the probes give both.
+// Before, a sheer or a blind seen from its room took the open sky's light on its near face and no
+// daylight through it: two to four times the frame with rays, and blue.
+static const float ROOM_BACK = 0.08;
+// The same by night: the light a lit room's lamp sends onto its window's cloths, over its glow G
+// (0.02 cd/m² a candela, `city-plan`'s ROOM_GLOW). A lamp of I candelas d metres from the window
+// gives it I / (pi d²) over pi, half as much again with the room's bounces: 2.6 G at 3 m (the
+// sheers' note above), 6 G at 2 m; the village's living room reads 8.5 G with rays. An estimate
+// between them. Before, the cloths of a lit room seen from inside it were black.
+static const float ROOM_LAMP = 5.0;
 // A curtain drawn for the night (D-080 step 2): the lined drapes a household pulls across a
 // window after dark (`GlassPanes::curtain`: whether, and the fabric's colour, the household's
 // choice as the sheers are). It is opaque: CURTAIN_THROUGH of the light on its far side passes,
@@ -408,10 +421,11 @@ float4 draw_main(GlassVaryings input) : SV_Target0
     float3 sky_diffuse_pi = sh_irradiance(f[0].sky_light, l.normal);
     float3 mirror_pi = sky_pi;
     float3 diffuse_pi = sky_diffuse_pi;
-    // The light on a blind's far side, which its cloth lets through (#424): none without probes,
-    // where both sides take the open sky's as before.
+    // The light on a blind's far side, which its cloth lets through (#424): the probes' there,
+    // the open sky's without them (#459).
     float3 far_pi = float3(0.0);
-    // Whether the pane is seen from its room (the probes' rooms tell; from the street without).
+    // Whether the pane is seen from its room: the probes' rooms tell; without them, a cloth seen
+    // from behind its glass is (the modules' glass faces the street, #459).
     bool from_room = false;
     // D-109: when probes are bound, panes facing an enclosed room take the room's probes for
     // their mirror term and local probe irradiance for their haze veil & blinds instead of the
@@ -438,6 +452,21 @@ float4 draw_main(GlassVaryings input) : SV_Target0
             // reveal) cannot light the cloth past the daylight.
             far_pi = min(far_pi, 2.0 * max(open_far, float3(0.0)));
         }
+    }
+    else if (l.inside && (l.blind > 0.0 || l.sheer > 0.0 || l.curtain > 0.0))
+    {
+        // Without probes (#459): the daylight on the window's outer face comes through the cloth,
+        // and its near face takes what the room sends back of it, not the open sky's light on a
+        // face that looks into a room.
+        from_room = true;
+        far_pi = max(sh_irradiance(f[0].sky_light, -l.normal), float3(0.0));
+        // The room's lamp too, as `lamp` below, in the sky's units. All of it stays in this
+        // branch: with probes the pass's arithmetic is as it was, to the bit.
+        float3 room_lamp = input.lamp
+            * (f[0].exposure * (input.glow.w > 0.5 ? 1.0 : smoothstep(f[0].look.z, f[0].look.w, l.distance)));
+        diffuse_pi = ROOM_BACK * far_pi + ROOM_LAMP * room_lamp * (PI / max(f[0].sky_scale, 1e-20));
+        // And the glass mirrors its room, as with the probes (D-109), not the sky at the horizon.
+        mirror_pi = diffuse_pi;
     }
     float3 sky = mirror_pi * (f[0].sky_scale / PI);
     // The pane's haze (#339): what it scatters of what passes is taken from the room behind and

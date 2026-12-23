@@ -9279,7 +9279,8 @@ the doors.
   said.
 - **From the room** it hangs before the blind and the glass (the probes' rooms tell the side,
   as #424's blinds): by day the garden shows dimly through it, and at night it is a cloth lit
-  by the lamp where the bare pane was black.
+  by the lamp where the bare pane was black. Without probes the side is the glass's own and
+  the room's light an estimate (D-109, 2026-12-23, #459).
 - **Not modelled:** the daylight into the room stays the bare window's (a real sheer halves it
   and softens the sun's patch on the floor), and from the room the glass's reflection is not
   veiled.
@@ -14311,11 +14312,26 @@ where the hall's walls stand.
 **Built (its reflections indoors, 2026-11-22):** a pane's mirror term, its haze's veil and its blind take the probes' light where the scene has probes (`GlassParams::probes`, `probe_irradiance_mirror` in `shaders/glass.slang`).
 - **In a room** the mirror is what the room's probes hold towards the reflection, the sky only as far as the room lets it in (`room_sky`). Outside it stays the sky; the veil and the blind take the probes' light there too, so a street that hides part of the sky dims them.
 - **The traced mirror** (`trace_requested`) takes off the same base it replaces (`RayRequests::probe_base`), or a pane would lose a sky it never had.
-- **Without probes** (`--no-probes`, the tier without rays) the panes are lit as before.
+- **Without probes** (`--no-probes`, the tier without rays) the panes are lit as before, but for a cloth seen from its room (2026-12-23, #459, below).
 - **Measured** (2026-12-07, the village's map check on the RTX 5070 Ti against `main` without it, where `main` against itself is 0 px): the facades' panes lose the open sky's pale glare and the garden seen from a room is clearer (the `house` view 0.021 of mean ꟻLIP, the `room` view 0.052); `glass/draw` 0.004–0.008 → 0.005–0.048 ms. `reports/2026-12-07-state/room-and-house-before-after.png`.
 - **A fault it brought:** from inside by day a roller blind is darker than the wall round it. It takes the room's light alone, and no daylight through its cloth (#424).
   - **Fixed 2026-12-07** (the owner's "work on the fixes, follow the recommendations"). Seen from a room (`room_weight`), a blind also takes the light on its far side, the daylight on the window, through its cloth.
   - **How much:** `BLIND_THROUGH`, a fifth, a light-filtering roller blind's; the far side's luminance in the cloth's own hue, no more than twice the open sky's on that face.
+- **Without probes, a cloth seen from its room (2026-12-23, #459).** The tier without rays knew a pane was seen from its room only through the probes' rooms, which it has not. A sheer or a blind seen from inside took the open sky's light on the face that looks into the room and no daylight through it: the village's living room's windows read as pale-blue panels, two to four times the frame with rays. D-080's sheers (148 of the village's 671 panes) made it plain.
+  - **The side:** a pane with a cloth (a sheer, a blind, a curtain) seen from behind its glass is seen from its room (`GlassLight::inside`: the modules' glass faces the street). Bare panes and the street's side are as before.
+  - **Its light, estimated:** the daylight on the window's outer face is the open sky's on that face; the room sends back `ROOM_BACK`, 8 % of it, onto the cloth's near face (fitted on the living room against the frame with rays), and at night `ROOM_LAMP`, 5 times the room's glow (a lamp 2 to 3 m from the window gives 2.6 to 6; this room reads 8.5 with rays). The glass mirrors that room in place of the sky at the horizon.
+  - **Measured** (RTX 5060 Laptop, the living room, `--view=70.3,1.4,-174.7,56,0`, cd/m² at one exposure; the left window's blind behind its sheer, its sheer alone, the right window's sheer):
+
+    | | Before | Now | With rays |
+    |---|---|---|---|
+    | 15:00 | 2 726, 2 691, 2 198 | 725, 1 524, 1 296 | 735, 1 366, 1 095 |
+    | Noon | 3 366, 3 230, 2 499 | 861, 1 757, 1 423 | 942, 1 558, 1 239 |
+    | 19:00, the lamp on | 1.8, 3.9 | 10.5, 10.3 | 16.0, 14.5 |
+
+  - **What is left:** the cloths stay cooler than with rays by day (red over blue 0.91 to 0.99 against 1.09 to 1.22): the open sky's blue, where the probes hold the garden's light. At night they read two thirds of the frame with rays. The room's own light does not move (its wall 294 before and now): #418's cool room is not this.
+  - **With rays nothing changes, to the bit:** the house front over 210 frames with every stage hashed, old shader against new, parts in no hash; without temporal anti-aliasing the two frames are equal; and the map check's 13 views are at 0 against the laptop's accepted set. From the street without rays the house front changes in 165 pixels of 360 000, the room's far window seen through the near one. `reports/2026-12-23-cloths-without-rays/`.
+  - **What the first form taught:** it moved three lines of the path both tiers share. That changed no meaning with rays and still one pixel in 1 440 000 (the compiler's rounding), which DLAA spread to one-level flips on up to 2.4 % of a view; a tolerance of two levels read it as 0 pixels. The new arithmetic stays inside the branch taken without probes, and such a change is checked by the stages' hashes or at a tolerance of 0.
+  - **A trap met on the way (#437):** the first plain runs after a shader file changes part from the accepted frame by a level on scattered pixels under DLAA, for the old shader swapped back as for the new one (1 run of 3 and 3 of 5), then settle; the hashed runs and the runs without temporal anti-aliasing never did. A map check run right after a shader's change proves nothing either way: run it again.
   - **In the village's `room` view at 18:00** (RTX 5060 Laptop, linear light at one exposure): the two blinds go from 329 and 273 cd/m² to 852 and 799, where the wall between the windows is 557 and the garden through them 983. They glow with the daylight, a little under the view outside. The room's other pixels do not move.
   - **Unchanged:** without probes, 0 px; the `hall`, `landing` and `door` views within 2 px. In the `house` view, 79 px move: an inner pane seen through a window, whose camera side is a room, takes the light of the room beyond it. Image: `reports/2026-12-07-blinds/room-before-after.png`.
 
