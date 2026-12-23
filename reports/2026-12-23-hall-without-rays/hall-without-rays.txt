@@ -1,0 +1,35 @@
+The village's long hall without rays against the path, re-measured (#417, #458), 2026-12-23
+
+RTX 5060 Laptop, the serial frame (FORGE_ASYNC=0), main at cfc260ab. The whole frame's mean in linear light at one
+exposure (cd/m2), 800 x 450, the frame captured at 200 of 240:
+
+  city-plan --village 600 --time-of-day T --no-fauna --fixed-step --fixed-exposure --ev100 11 --frames 240
+            --capture-frame 200 --capture-linear OUT.hdr --width 800 --height 450 --view=VIEW
+  without rays: --set r.rays=0        the path: --set r.gi.reference=4
+
+The path's runs marked * are 90 frames, captured at 80 (a frame takes 1.2 s); in the hall at 15:00 such a run reads
+313.3 where the long one reads 304.1, 3 % over.
+
+view                                               hour    without rays   the path   ratio   stops
+the hall, 73.9,1.6,-175.8,146.8,-5                 15:00   261.4          304.1      0.86    -0.22
+                                                   noon    388.9          491.3 *    0.79    -0.34
+                                                   15:00, --clouds 0
+                                                           352.0          389.0      0.90    -0.14
+along the hall to the door onto the street,        15:00   296.8          368.2 *    0.81    -0.31
+  71.4,1.6,-172.2,-33.2,-3                         noon    443.1          530.8 *    0.83    -0.26
+through the door onto the lawn,                    15:00   2115.4         2557.3     0.83    -0.27
+  69.3,1.6,-168.7,146.8,0                          15:00, --clouds 0
+                                                           2298.1         2959.9     0.78    -0.36
+  the wall left of the door                        15:00   542.9          1173.8     0.46    -1.11
+  the wall right of it                             15:00   1363.5         2352.9     0.58    -0.79
+  the floor inside, beside the sun's patch         15:00   1108.2         1486.7     0.75    -0.42
+  the same three, --clouds 0                               809.2, 2009.1, 1708.5     1718.2, 3397.3, 2233.5
+
+The walls' regions are the frame's left and right tenths (x 2 to 12 % and 88 to 98 %, y 20 to 80 %), the floor's
+x 15 to 40 %, y 86 to 98 %.
+
+#417's "done when": the hall's two views within half a stop of the path at 15:00 and at noon, and the cyan band on
+the strip of wall beside the door gone. Both hold. The walls in the door's own plane are #458.
+
+hall-and-door.png        the hall and the door onto the lawn at 15:00: without rays (left), the path (right)
+to-the-street-door.png   along the hall to the door onto the street, 15:00 and noon: without rays, the path

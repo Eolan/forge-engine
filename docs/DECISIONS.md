@@ -13746,6 +13746,22 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 
 *Its check.* 0 pixels with rays against `main`; validation and sync validation without ray queries on both paths; the bar with its smoke and its fog against the rays' at one exposure; the cost of each part.
 
+**Amended 2026-12-23: the long hall re-measured, and #417 met by its own measure.** No code changed. Since 2026-12-05 the path's hits take the clouds' shadow (#422), so the tier is read against it under the default clouds; the village's houses have also gained their sheers, curtains and shades (D-080), and the occlusion leaves thin things out of its depth (D-117).
+- **Measured** (RTX 5060 Laptop, the serial frame, 800 x 450, the whole frame's mean in cd/m² at one exposure, without rays against `r.gi.reference 4`):
+
+| View | Hour | Without rays | The path | Ratio |
+|---|---|---|---|---|
+| The hall (`--view=73.9,1.6,-175.8,146.8,-5`) | 15:00 | 261 | 304 | 0.86 (−0.22 stop) |
+| | Noon | 389 | 491 | 0.79 (−0.34) |
+| | 15:00, `--clouds 0` | 352 | 389 | 0.90 (−0.14) |
+| Along the hall to its door onto the street (`--view=71.4,1.6,-172.2,-33.2,-3`) | 15:00 | 297 | 368 | 0.81 (−0.31) |
+| | Noon | 443 | 531 | 0.83 (−0.26) |
+| Through its door onto the lawn (`--view=69.3,1.6,-168.7,146.8,0`) | 15:00 | 2 115 | 2 557 | 0.83 (−0.27) |
+| The wall left of that door, right of it | 15:00 | 543, 1 364 | 1 174, 2 353 | 0.46, 0.58 |
+
+- **#417's measure holds:** both of its views are within half a stop of the path at 15:00 and at noon (it asked for half a stop; the hall was 1.2 stops under on 2026-12-04), and the hard cyan band on the strip of wall beside the door is not there (`reports/2026-12-23-hall-without-rays/`).
+- **What is left is the walls in an outside door's own plane,** about a stop under the path's either side of the door onto the lawn, with the door's open leaves: #458. The notes of 2026-12-05 call that door the front door.
+
 **Amended 2026-12-08: a point in a room takes the rooms whose box holds it (#429).** The owner, that morning: "light on the ground and on the ceiling is wrong". Without rays the village's hall showed a bright strip along the foot and the head of the wall it shares with the living room, at night and by day; traced has none.
 - **The cause was the cubes, not the lamps' shadows.** With every lamp's direct light left out, the strips stayed. #415's reach past a room's walls lit what looks sideways to the room over half a metre, for a jamb or a reveal. The hall's floor and ceiling beside the living room's wall look sideways to that room and lie within the half metre, so they took its light, brighter than the hall's: the living room's pendant hangs in it.
 - **The rule** (`cube_pick_among`): a point inside a room's box (`CUBE_IN_BOX`, 5 cm of slack, the boxes being the rooms' prisms) takes the rooms whose box holds it, and no other room's reach. The reach past the walls stays for a point in no room's box: a jamb, a reveal, a doorway, the house's outside. A point in the air (a particle, a froxel) keeps it on the same terms.
