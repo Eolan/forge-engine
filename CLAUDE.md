@@ -59,6 +59,12 @@ bash tools/luau-check.sh   # the Luau game scripts (D-072), skipped without luau
   - **The captures:** `FORGE_ONLY='name globs'` with `tools/captures.sh`.
   - **Images meant to change:** accept them with `tools/verify.sh --accept DIR COMMIT`, or
     the night fails on them.
+- **Every demo started on both tiers** (`tools/warm.sh`, the owner, 2026-12-23): before a push
+  that changes the renderer, the app, the demos' shared library or a shader's compiled code. It
+  builds the demos and starts each for a few frames with rays and without, about five minutes
+  warm and ten cold. A start that says FAILED is a regression the gate does not see (#455);
+  a demo whose assets are not on the machine is not. It also leaves the owner's next start
+  warm (#348). Once for a piece of work, not after each of its steps.
 - **Tier 1, at night** (`tools/night.sh`, a scheduled task at 01:30): the full batch on both
   paths and validation, on what was pushed that day. `--tier 1` runs it by hand.
 - **Tier 2, a milestone** (every ~5 commits, the night check runs it when due; before a

@@ -212,7 +212,9 @@ chart and the village's landing, room and street.
   - **So the owner's start is warm.** After a change to a shader's compiled code or to the
     renderer, each demo's next start makes its pipelines again and bakes the far plants'
     impostors again. The driver's cache is one per program, so each demo pays: on the laptop
-    34 to 62 s a demo after one evening's changes. Run it before the report.
+    34 to 62 s a demo after one evening's changes.
+  - **When:** before a push that changes the renderer, the app, the demos' shared library or
+    a shader's compiled code, once for a piece of work (`CLAUDE.md`; the owner, 2026-12-23).
   - **So a demo that no longer starts is seen.** Neither the gate nor CI starts a demo on the
     tier without rays. On 2026-12-23 `physics-lab`, `city-blocks` and the island had overflowed
     the main thread's stack at their first frame there since the day before (#455: a Windows
