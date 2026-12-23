@@ -94,6 +94,9 @@ echo "== contact sheet: $out/sheet.png"
 
 if [ -d "$accepted" ]; then
   echo "== against the accepted set"
+  compared=0
+  skipped=0
+  worst=0
   for shot in "${shots[@]}"; do
     name=$(basename "$shot")
     if [ -f "$accepted/$name" ]; then
@@ -101,13 +104,24 @@ if [ -d "$accepted" ]; then
       flip=$(echo "$result" | grep -oE 'mean [0-9.]+' | head -1)
       if echo "$result" | grep -q '^Error'; then
         echo "$name: NOT COMPARED: $(echo "$result" | grep '^Error' | head -1)"
+        skipped=$((skipped + 1))
       else
         echo "$name: ${flip:-identical}"
+        compared=$((compared + 1))
+        worst=$(awk -v a="$worst" -v b="${flip#mean }" 'BEGIN { print (b + 0 > a + 0) ? b : a }')
       fi
     else
       echo "$name: new"
     fi
   done
+  # The last line says how much was checked: a set of another size compares nothing, and
+  # thirteen "NOT COMPARED" lines read as a check that ran (the laptop, December 2026).
+  echo "== $compared of ${#shots[@]} views compared, the largest mean $worst"
+  if [ "$skipped" -gt 0 ]; then
+    echo "== $skipped NOT COMPARED: the accepted set is of another window size or missing a view. To check"
+    echo "   again here, accept a run made at this size from a commit whose changes were each checked"
+    echo "   (tools/map-check.sh --accept); the set it replaces is worth a copy first."
+  fi
 fi
 if [ $accept -eq 1 ]; then
   rm -rf "$accepted"
