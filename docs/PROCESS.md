@@ -205,6 +205,21 @@ chart and the village's landing, room and street.
   queues, a pass's own barrier). For #207 and #349, before their blanket barriers come out.
   `FORGE_HAZARD_PRECISE=words` adds a row under `FORGE_FP_PRECISE=words`: when it alone
   agrees, no synchronisation is at fault and the driver rounds those passes two ways (#277).
+- **Every demo started on both tiers** (`tools/warm.sh`, #348, #455): builds the demos (the
+  seven take about three minutes after a change to the renderer), then starts each for twenty
+  frames as a scripted run draws it and again with `FORGE_NO_RAY_QUERY=1`, under the GPU lock,
+  and prints each start's load time, the shading pipelines made and the impostors baked.
+  - **So the owner's start is warm.** After a change to a shader's compiled code or to the
+    renderer, each demo's next start makes its pipelines again and bakes the far plants'
+    impostors again. The driver's cache is one per program, so each demo pays: on the laptop
+    34 to 62 s a demo after one evening's changes. Run it before the report.
+  - **So a demo that no longer starts is seen.** Neither the gate nor CI starts a demo on the
+    tier without rays. On 2026-12-23 `physics-lab`, `city-blocks` and the island had overflowed
+    the main thread's stack at their first frame there since the day before (#455: a Windows
+    program's main thread has 1 MiB, and the app's frames took most of it; the demos' build
+    scripts now ask the linker for 8 MiB, as Linux gives).
+  - A demo whose assets are not on the machine fails with its reason (the planet's elevation
+    map on the laptop).
 - **The sentinels** are fourteen captures, one or more from every demo:
   - meshlets: `static60`, `orbit120`, `noocc120`;
   - the ballad without AA: `ast-notaa600`, `ast240`, `ast240-noocc`, and its HDR output
