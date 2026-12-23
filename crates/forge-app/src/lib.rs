@@ -842,7 +842,8 @@ struct State<D: Demo> {
     /// Whether the window is shown: it is created hidden and shown after its first frame is
     /// presented, so it never shows the system's white background (#219).
     shown: bool,
-    /// `FORGE_NO_TITLE=1`: never update the window title (debugging).
+    /// `FORGE_NO_TITLE=1`: never update the window title, nor make the demo's line for it
+    /// (debugging; a scripted run never sets it, #453).
     debug_no_title: bool,
     /// `FORGE_STALL_MS=N`: sleep N ms after every frame (debugging).
     debug_stall_ms: u64,
@@ -2734,7 +2735,13 @@ impl<D: Demo> State<D> {
         self.hold_frame_rate();
         if !self.debug_no_title && self.last_title.elapsed() >= Duration::from_millis(250) {
             self.last_title = Instant::now();
-            if let Some(title) = self.demo.title(&self.ctx) {
+            // The demo's line of numbers: made every time (it also goes to the log), set on the
+            // window in a played run only. A scripted run leaves its title alone (#453): on the
+            // laptop the changes cost a frame of about 0.4 s nearly every second (2 s of an 11 s
+            // run), and nobody reads the caption of a window that never takes the focus.
+            if let Some(title) = self.demo.title(&self.ctx)
+                && !self.config.scripted()
+            {
                 self.ctx.window.set_title(&title);
             }
         }
