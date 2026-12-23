@@ -9,6 +9,11 @@
 #   tools/map-check.sh            shoot, compare with captures/map/accepted, keep the run
 #   tools/map-check.sh --accept   the same, then make this run the accepted set
 #
+# A view that parts from the accepted one by a hair (a mean under FORGE_MAP_AGAIN, 0.005) is shot
+# a second time: on the laptop a run in a few parts by a level on scattered pixels under DLAA,
+# and the first runs after a shader's change nearly always do (#437, #459). Equal the second
+# time, it was the run and counts as equal; parted twice, it is the change.
+#
 # FORGE_MAP_ARGS: more arguments for every shot (`--probe-rooms` to see a change behind a switch).
 #
 # The views come from the demo's own log (`city-plan --village` names them for `--view`), so
@@ -41,15 +46,28 @@ echo "forge map-check.sh" > "$lock/owner"
 trap 'rm -f "$lock/owner"; rmdir "$lock" 2> /dev/null' EXIT
 
 shots=()
+# Each shot's arguments and frames, for a second run of it.
+declare -A shot_args shot_frames shot_frame
 cd "$root" || exit 1
+# The demo's run for `name` into the file `to` (.png, its log beside it), `frames` and `frame` as
+# `shoot`'s, the demo's arguments after them.
+run_shot() {
+  local to=$1 frames=$2 frame=$3
+  shift 3
+  FORGE_MONITOR=${FORGE_MONITOR:-secondary} timeout 300 target/release/city-plan.exe \
+    --village "$size" --time-of-day 0.75 --fixed-step --frames "$frames" \
+    --capture "$to.png" --capture-frame "$frame" --no-fauna "$@" ${FORGE_MAP_ARGS:-} > "$to.log" 2>&1
+}
 # A shot of `name` with the demo's arguments after it: `frames` (240) at a fixed step, the
 # capture at `frame` (200).
 shoot() {
   local name=$1
   shift
-  FORGE_MONITOR=${FORGE_MONITOR:-secondary} timeout 300 target/release/city-plan.exe \
-    --village "$size" --time-of-day 0.75 --fixed-step --frames "${frames:-240}" \
-    --capture "$out/$name.png" --capture-frame "${frame:-200}" --no-fauna "$@" ${FORGE_MAP_ARGS:-} > "$out/$name.log" 2>&1
+  shot_args[$name]="$*"
+  shot_frames[$name]=${frames:-240}
+  shot_frame[$name]=${frame:-200}
+  # shellcheck disable=SC2086
+  run_shot "$out/$name" "${frames:-240}" "${frame:-200}" "$@"
   local status=$?
   local gpu
   gpu=$(sed 's/\x1b\[[0-9;]*m//g' "$out/$name.log" | grep -oE 'gpu: [0-9.]+ ms' | head -1)
@@ -97,6 +115,7 @@ if [ -d "$accepted" ]; then
   compared=0
   skipped=0
   worst=0
+  noise=0
   for shot in "${shots[@]}"; do
     name=$(basename "$shot")
     if [ -f "$accepted/$name" ]; then
@@ -106,9 +125,36 @@ if [ -d "$accepted" ]; then
         echo "$name: NOT COMPARED: $(echo "$result" | grep '^Error' | head -1)"
         skipped=$((skipped + 1))
       else
-        echo "$name: ${flip:-identical}"
+        mean=${flip#mean }
+        view=${name%.png}
+        # Parted by a hair: once more. Equal then, it was the run (#437); the first shot is kept
+        # as NAME.odd.png and the second takes its place.
+        if awk -v m="${mean:-0}" -v t="${FORGE_MAP_AGAIN:-0.005}" 'BEGIN { exit !(m + 0 > 0 && m + 0 < t + 0) }'; then
+          until mkdir "$lock" 2> /dev/null; do sleep 5; done
+          echo "forge map-check.sh" > "$lock/owner"
+          trap 'rm -f "$lock/owner"; rmdir "$lock" 2> /dev/null' EXIT
+          # shellcheck disable=SC2086
+          run_shot "$out/$view.again" "${shot_frames[$view]}" "${shot_frame[$view]}" ${shot_args[$view]}
+          rm -f "$lock/owner"; rmdir "$lock" 2> /dev/null; trap - EXIT
+          # Another session waiting for the GPU gets its turn between two of these.
+          sleep 8
+          second=$(target/release/imgdiff "$accepted/$name" "$out/$view.again.png" 2>&1 | grep -oE 'mean [0-9.]+' | head -1)
+          second=${second#mean }
+          if awk -v m="${second:-1}" 'BEGIN { exit !(m + 0 == 0) }'; then
+            mv "$shot" "$out/$view.odd.png"
+            mv "$out/$view.again.png" "$shot"
+            echo "$name: mean $mean, then ${second} on a second run: the run, not a change (#437)"
+            noise=$((noise + 1))
+            mean=0
+            flip="mean $second"
+          else
+            echo "$name: mean $mean, and ${second:-not compared} on a second run: parted twice"
+          fi
+        else
+          echo "$name: ${flip:-identical}"
+        fi
         compared=$((compared + 1))
-        worst=$(awk -v a="$worst" -v b="${flip#mean }" 'BEGIN { print (b + 0 > a + 0) ? b : a }')
+        worst=$(awk -v a="$worst" -v b="${mean:-0}" 'BEGIN { print (b + 0 > a + 0) ? b : a }')
       fi
     else
       echo "$name: new"
@@ -117,6 +163,9 @@ if [ -d "$accepted" ]; then
   # The last line says how much was checked: a set of another size compares nothing, and
   # thirteen "NOT COMPARED" lines read as a check that ran (the laptop, December 2026).
   echo "== $compared of ${#shots[@]} views compared, the largest mean $worst"
+  if [ "$noise" -gt 0 ]; then
+    echo "== $noise parted on the first run and were equal on a second: the laptop's run-to-run noise (#437)"
+  fi
   if [ "$skipped" -gt 0 ]; then
     echo "== $skipped NOT COMPARED: the accepted set is of another window size or missing a view. To check"
     echo "   again here, accept a run made at this size from a commit whose changes were each checked"
@@ -126,5 +175,6 @@ fi
 if [ $accept -eq 1 ]; then
   rm -rf "$accepted"
   cp -r "$out" "$accepted"
+  rm -f "$accepted"/*.odd.png "$accepted"/*.again.png "$accepted"/*.again.log
   echo "== accepted: $accepted"
 fi

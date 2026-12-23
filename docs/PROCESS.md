@@ -143,6 +143,13 @@ milestones on the owner's word. The runs stay in `captures/map/<time>/` with a c
 Since 2026-12-13 a fixed-step run waits for its page reads each frame (D-018's amendment, #439),
 so a view repeats to the pixel run after run; the walk can still come out one of two images 63
 pixels apart (#439).
+Since 2026-12-23 a view that parts from the accepted one by a hair (a mean under 0.005,
+`FORGE_MAP_AGAIN`) is shot a second time: on the laptop a run in a few parts by a level on
+scattered pixels under DLAA, and the first runs after a shader file changes nearly always do, for
+an old shader put back as for a new one (#437, #459). Equal the second time, it was the run: the
+check says so, keeps the first shot as `NAME.odd.png` and counts the view as equal. Parted
+twice, it is the change. A check read without that rule cost an hour on 2026-12-23: a fix that
+drew the same frame to the bit showed two views off, right after its shader was saved.
 
 **The light check** (2026-10-25, the audit's step 2): `tools/light-check.sh` shoots the
 village's named views (the house's street, the green, the hall, the door, the room, the
