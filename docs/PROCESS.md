@@ -217,7 +217,11 @@ chart and the village's landing, room and street.
     tier without rays. On 2026-12-23 `physics-lab`, `city-blocks` and the island had overflowed
     the main thread's stack at their first frame there since the day before (#455: a Windows
     program's main thread has 1 MiB, and the app's frames took most of it; the demos' build
-    scripts now ask the linker for 8 MiB, as Linux gives).
+    scripts now ask the linker for 8 MiB, as Linux gives). The frames were the demo's state,
+    87 KB, moved by value at every change of stage: 435 KB reserved for one frame's work. It
+    is boxed since (#457), and the three demos start on 1 MiB again. A function's reserve reads
+    from the program's code: `dumpbin -disasm:nobytes`, the size in `eax` before each call of
+    `__chkstk` (the awk line is on #457).
   - A demo whose assets are not on the machine fails with its reason (the planet's elevation
     map on the laptop).
 - **The sentinels** are fourteen captures, one or more from every demo:
