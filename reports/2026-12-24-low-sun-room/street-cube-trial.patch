@@ -1,0 +1,61 @@
+diff --git a/shaders/reflection_pyramid.slang b/shaders/reflection_pyramid.slang
+index 3faf559c..13088cf6 100644
+--- a/shaders/reflection_pyramid.slang
++++ b/shaders/reflection_pyramid.slang
+@@ -132,6 +132,8 @@ static const float CUBE_MOST_CARRIED = 2.0;
+ // outside or brighter, one it does not a tenth of it. A patch that does not stand is the room's
+ // floor as any other, in the cube's own light.
+ static const float CUBE_SUNLIT = 0.75;
++static const float TRIAL460_SHARE = 1.0; // TRIAL460
++static const float TRIAL460_UP = 0.0;    // TRIAL460
+ // The most the sky an opening shows the cube's point is taken to be, over the mean of the sky and
+ // the ground on the opening's outer face (#460). Held at the mean itself, the village's living
+ // room lost 4 to 7 % of its wall's light by day, where it is the path tracer's or under it: the
+@@ -308,6 +310,22 @@ float3 cube_comes_in(CubePush p, uint cube, float3 eye, uint k, uint cell, out f
+ //   (the sun has turned, the room next door has its light) and one bounce of it: the tile's mean
+ //   change, summed through the gain kept (up to CUBE_MOST_CARRIED of it), goes on every texel. No
+ //   texel's own change is scaled up, so nothing grows from round to round.
++// TRIAL460: the diffuse light of the cube of tile `tile` on a face looking along `n`, read from the level itself.
++float3 trial_diffuse_at(RWTexture2D<float4> level, uint2 tile, float3 n)
++{
++    float2 at = cube_in_tile(n, CUBE_DIFFUSE_LEVEL) * float(CUBE_DIFFUSE_SIDE) - float2(0.5);
++    float2 lo = floor(at);
++    float2 f = at - lo;
++    int2 base = int2(tile * CUBE_DIFFUSE_SIDE);
++    int2 i0 = clamp(int2(lo), int2(0), int2(7));
++    int2 i1 = clamp(int2(lo) + int2(1), int2(0), int2(7));
++    float3 a = level[base + int2(i0.x, i0.y)].rgb;
++    float3 b = level[base + int2(i1.x, i0.y)].rgb;
++    float3 c = level[base + int2(i0.x, i1.y)].rgb;
++    float3 d = level[base + int2(i1.x, i1.y)].rgb;
++    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
++}
++
+ [shader("compute")]
+ [numthreads(8, 8, 1)]
+ void cube_diffuse_main(uint3 id : SV_GroupThreadID)
+@@ -367,10 +385,23 @@ void cube_diffuse_main(uint3 id : SV_GroupThreadID)
+             // than about the mean over the half-space it faces (the sky's irradiance on its
+             // outer face, the ground's light in it, CUBE_SKY_MOST times): the part seen is held
+             // to that, a channel at a time.
++            // TRIAL460
++            float3 middle_j = p.cubes[0].patches[(own * CUBE_PATCHES + j) * 4u].xyz;
++            float3 outward_j = -p.cubes[0].patches[(own * CUBE_PATCHES + j) * 4u + 3u].xyz;
++            bool street_found = false;
++            for (uint c = 0u; c < p.cubes[0].total && !street_found; c++)
++            {
++                Cube street = p.cubes[0].cubes[c];
++                if (street.tile.w == 0u && street.tile.z != 0u && distance(street.center.xyz, middle_j + outward_j * 1.5) < 2.5)
++                {
++                    comes_in[j] = TRIAL460_SHARE * trial_diffuse_at(level, street.tile.xy, normalize(outward_j + float3(0.0, TRIAL460_UP, 0.0)));
++                    street_found = true;
++                }
++            }
+             float4 shown = float4(0.0);
+             for (uint i = j; i < CUBE_DIFFUSE_TEXELS; i += CUBE_PATCHES)
+                 shown += s_sky_in[i];
+-            if (shown.w > 0.0)
++            if (shown.w > 0.0 && !street_found)
+             {
+                 float3 outward = -p.cubes[0].patches[(own * CUBE_PATCHES + j) * 4u + 3u].xyz;
+                 float3 seen = shown.rgb / shown.w;

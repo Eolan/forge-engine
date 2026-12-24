@@ -162,6 +162,9 @@ frame's ꟻLIP. The reference is the same views with the probes twice as dense (
 milestone and kept in `captures/light/reference/`; a patch within 0.15 EV of it passes
 (`FORGE_LIGHT_TOLERANCE_EV`). Beside it, the still-camera measure per view: the pixels that
 differ between frames 200 and 210 with the camera still, under 0.5 % (`FORGE_LIGHT_STILL_PCT`).
+Without rays (`--set r.rays=0`) a room's light is read at frame 560 or later, not 200: its
+cubes' later rounds start 240 frames apart and the light rises with them until then (the
+village's hall, 261 cd/m² at frame 200 and 292 at 560; D-108, 2026-12-24).
 The run and its table (`light.txt`) stay in `captures/light/<time>/`. Not run by the tiers yet:
 by hand after a lighting change, and with the map check once its patches are placed on what
 the issues name (#353, #334, #356: a far wall seen from two distances is the handoff rule).
