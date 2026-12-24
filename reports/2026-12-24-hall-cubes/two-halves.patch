@@ -1,0 +1,34 @@
+--- a/demos/city-blocks/src/lib.rs	2026-12-24 22:34:28.465364900 +0100
++++ b/demos/city-blocks/src/lib.rs	2026-12-24 22:34:28.490717400 +0100
+@@ -1770,9 +1770,29 @@
+                 let rooms: Vec<(u32, CubeVolume)> = regions
+                     .iter()
+                     .filter(|v| v.kind == RegionKind::Room)
+-                    .map(|v| {
++                    .flat_map(|v| {
+                         let (corners, floor, ceiling) = prism(v);
+-                        (v.region, CubeVolume::of_room(corners, floor, ceiling))
++                        // TRIAL458: a room three times longer than wide as two halves, a cube each.
++                        let (a, b) = (
++                            (corners[1] - corners[0]).length(),
++                            (corners[2] - corners[1]).length(),
++                        );
++                        let halves: Vec<[glam::Vec2; 4]> = if a >= 3.0 * b {
++                            let (m01, m32) =
++                                ((corners[0] + corners[1]) * 0.5, (corners[3] + corners[2]) * 0.5);
++                            vec![[corners[0], m01, m32, corners[3]], [m01, corners[1], corners[2], m32]]
++                        } else if b >= 3.0 * a {
++                            let (m12, m03) =
++                                ((corners[1] + corners[2]) * 0.5, (corners[0] + corners[3]) * 0.5);
++                            vec![[corners[0], corners[1], m12, m03], [m03, m12, corners[2], corners[3]]]
++                        } else {
++                            vec![corners]
++                        };
++                        let region = v.region;
++                        halves
++                            .into_iter()
++                            .map(move |c| (region, CubeVolume::of_room(c, floor, ceiling)))
++                            .collect::<Vec<_>>()
+                     })
+                     .collect();
+                 // The openings each room is lit through (#417): its windows' recesses and its

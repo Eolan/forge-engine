@@ -1,0 +1,55 @@
+A long room as more than one cube, for the walls beside a door (#458): three trials, none kept. 2026-12-24
+
+RTX 5060 Laptop, the serial frame (FORGE_ASYNC=0), the tier without rays (--set r.rays=0) against the path
+(--set r.gi.reference=4), the village at 600 m, linear light at one exposure (cd/m2), 800 x 450. Without rays the
+frame captured is 560 of 600, once the cubes have settled (D-108, 2026-12-24); the two-cube hall reads the same at
+frames 1060, 1540 and 2500. Today's build (Rust 1.101, the crates of 23f47c8e and cba57f32) gives this afternoon's
+baseline to the pixel.
+
+  city-plan --village 600 --time-of-day T --no-fauna --fixed-step --fixed-exposure --ev100 11 --frames 600
+            --capture-frame 560 --capture-linear OUT.hdr --width 800 --height 450 --view=VIEW
+
+THE TRIALS (a room three times longer than wide; 65 of the village's 475 room volumes)
+  A  two-halves.patch              the room as two halves, a cube at each one's middle
+  B  two-halves-and-the-cut.patch  the same, and the cut between them an opening of each half, as a doorway is
+  C  (A, with the first half listed as the whole room too)
+                                   the room's own cube kept, a cube for each half over it; the openings stay
+                                   the whole room's
+
+EACH FIGURE IS A SHARE OF THE PATH'S                    as it is   A      B      C
+the walls beside the hall's door onto the lawn, left and right (--view=69.3,1.6,-168.7,146.8,0)
+  low sun (7.6 degrees)      left                       0.48       0.83   0.68   0.56
+                             right                      0.46       0.56   0.55   0.36
+  15:00                      left                       0.47       0.85   0.80   0.38
+                             right                      0.53       0.80   0.80   0.35
+  noon                       left                       0.51       0.90   0.81   0.57
+                             right                      0.74       1.03   1.04   0.51
+the hall, the whole frame (--view=73.9,1.6,-175.8,146.8,-5)
+  low sun                                               0.77       0.64   0.63   0.62
+  15:00                                                 0.96       0.71   0.66   0.75
+  noon                                                  0.90       0.76   0.78   0.76
+the hall's walls away from that door, left and right, 15:00
+                                                        0.97, 1.22 0.70, 0.61    0.53, 0.53    0.80, 0.84
+
+IN CD/M2, 15:00                                         as it is   A      B      C      the path
+  the wall left of the door                             546        997    943    452    1174
+  the wall right of it                                  1240       1890   1886   829    2353
+  the hall's left wall, away from the door              292        211    160    240    301
+  the hall's right wall, away from the door             334        168    144    232    275
+
+WHAT THEY SHOW
+  - A cube at the door's end gives the walls beside the door what they lack: half the path's becomes 0.8 to 1.0.
+  - The other half of the hall then loses a quarter to a half of its light: with one cube it had the whole hall's
+    mean, which is about right there; with its own cube it has what that cube's middle sees of the bright half,
+    which is less than what reaches its walls by the hall's bounces.
+  - A step of light shows across the hall where the halves meet (hall-1500.png, the middle picture).
+  - The cut as an opening (B) does not bring the far half back; the room's own cube kept over the halves (C) is
+    worse than either at the door, since the halves' cubes have no opening of their own and dilute the door's light.
+  - So no arrangement of cubes tried gives both ends of the hall. One cube is the better of them: the hall as a
+    whole near the path's, the walls beside its door at half.
+
+NOT DONE: the floor's patch (reports/2026-12-24-floor-patch/) at the settled frame. Its patch no longer applies since
+#460's change to the same lines.
+
+door-walls-1500.png   through the door onto the lawn at 15:00: one cube, a cube for each half, the path
+hall-1500.png         the hall at 15:00: the same three

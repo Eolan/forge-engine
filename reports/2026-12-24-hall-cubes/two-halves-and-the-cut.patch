@@ -1,0 +1,68 @@
+--- a/demos/city-blocks/src/lib.rs	2026-12-24 22:34:28.465364900 +0100
++++ b/demos/city-blocks/src/lib.rs	2026-12-24 22:34:31.061439200 +0100
+@@ -1766,19 +1766,63 @@
+                         at(v.corners[0], v.ceiling).y,
+                     )
+                 };
++                // TRIAL458: the cuts of the long rooms (their two ends, floor and ceiling).
++                let cuts = std::cell::RefCell::new(Vec::<(glam::Vec2, glam::Vec2, f32, f32)>::new());
+                 // The rooms' own boxes, turned with them (#415).
+                 let rooms: Vec<(u32, CubeVolume)> = regions
+                     .iter()
+                     .filter(|v| v.kind == RegionKind::Room)
+-                    .map(|v| {
++                    .flat_map(|v| {
+                         let (corners, floor, ceiling) = prism(v);
+-                        (v.region, CubeVolume::of_room(corners, floor, ceiling))
++                        // TRIAL458: a room three times longer than wide as two halves, a cube each.
++                        let (a, b) = (
++                            (corners[1] - corners[0]).length(),
++                            (corners[2] - corners[1]).length(),
++                        );
++                        let halves: Vec<[glam::Vec2; 4]> = if a >= 3.0 * b {
++                            let (m01, m32) =
++                                ((corners[0] + corners[1]) * 0.5, (corners[3] + corners[2]) * 0.5);
++                            cuts.borrow_mut().push((m01, m32, floor, ceiling));
++                            vec![[corners[0], m01, m32, corners[3]], [m01, corners[1], corners[2], m32]]
++                        } else if b >= 3.0 * a {
++                            let (m12, m03) =
++                                ((corners[1] + corners[2]) * 0.5, (corners[0] + corners[3]) * 0.5);
++                            cuts.borrow_mut().push((m12, m03, floor, ceiling));
++                            vec![[corners[0], corners[1], m12, m03], [m03, m12, corners[2], corners[3]]]
++                        } else {
++                            vec![corners]
++                        };
++                        let region = v.region;
++                        halves
++                            .into_iter()
++                            .map(move |c| (region, CubeVolume::of_room(c, floor, ceiling)))
++                            .collect::<Vec<_>>()
+                     })
+                     .collect();
+                 // The openings each room is lit through (#417): its windows' recesses and its
+                 // doorways, each given to the volume of its room nearest it (an open room may be
+                 // several volumes).
+                 let mut openings = vec![Vec::new(); rooms.len()];
++                // TRIAL458: each cut is an opening of the two halves it parts, looking into each.
++                for &(m0, m1, floor, ceiling) in cuts.borrow().iter() {
++                    let mid = (m0 + m1) * 0.5;
++                    let across = (m1 - m0).normalize_or_zero();
++                    let side = glam::Vec2::new(-across.y, across.x);
++                    for inward in [side, -side] {
++                        let at = mid + inward * 0.3;
++                        let at = Vec3::new(at.x, (floor + ceiling) * 0.5, at.y);
++                        if let Some(k) = rooms.iter().position(|(_, room)| room.ground_distance(at) <= 0.0)
++                        {
++                            openings[k].push(forge_render::reflection_cubes::CubePortal {
++                                center: Vec3::new(mid.x, (floor + ceiling) * 0.5, mid.y),
++                                inward,
++                                half: glam::Vec2::new((m1 - m0).length() * 0.5, (ceiling - floor) * 0.5),
++                                depth: 0.0,
++                                outside: false,
++                            });
++                        }
++                    }
++                }
+                 for v in &regions {
+                     let sides = match v.kind {
+                         RegionKind::Recess => [v.region, 0],
