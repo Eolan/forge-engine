@@ -1,0 +1,53 @@
+The floor inside an opening as a patch of its room's cube (#458): tried, not kept. 2026-12-24
+
+RTX 5060 Laptop, the serial frame (FORGE_ASYNC=0), the tier without rays (--set r.rays=0) against the path
+(--set r.gi.reference=4), the village at 600 m, linear light at one exposure (cd/m2), 800 x 450:
+
+  city-plan --village 600 --time-of-day T --no-fauna --fixed-step --fixed-exposure --ev100 11 --frames 240
+            --capture-frame 200 --capture-linear OUT.hdr --width 800 --height 450 --view=VIEW
+
+WHAT WAS BUILT (floor-patch.patch, against ec7a21a6; it applies as it is)
+  For each opening of a room that leads outdoors, a patch on the floor inside it: from the wall's inner face as far
+  in as the opening's top is high, as wide as the opening, lighting upwards with what the cube sees of that floor,
+  as the sun's patch does (#417). It gives way to the sun's patch inside the same opening where that one stands.
+  For the tier without rays alone (CubeSet::set_floor_patches); `r.gi.portals_floor 0` switches it off.
+
+WHAT IT GAVE                                 before   with it   the path   before -> with it, of the path
+the walls beside the hall's door onto the lawn (--view=69.3,1.6,-168.7,146.8,0)
+  noon        left                           313      353       762        0.41 -> 0.46
+              right                          1173     1259      1684       0.70 -> 0.75
+  15:00       left                           543      543       1174       0.46 -> 0.46
+              right                          1364     1367      2353       0.58 -> 0.58
+  low sun     left                           19.0     20.7      68.2       0.28 -> 0.30
+  (0.95)      right                          56.7     60.7      151.3      0.37 -> 0.40
+the hall, the whole frame (--view=73.9,1.6,-175.8,146.8,-5)
+  noon                                       389      439       491        0.79 -> 0.89
+  15:00                                      261      281       304        0.86 -> 0.93
+  low sun                                    25.4     28.3      45.2       0.56 -> 0.63
+along the hall to its door onto the street, the whole frame (--view=71.4,1.6,-172.2,-33.2,-3)
+  noon                                       440      464       531        0.83 -> 0.87
+  15:00                                      294      303       368        0.80 -> 0.82
+  low sun                                    39.8     40.7      49.6       0.80 -> 0.82
+the living room's wall between its windows, its middle (--view=70.3,1.4,-174.7,56,0)
+  noon                                       258      263       394        0.66 -> 0.67
+  15:00                                      294      320       306        0.96 -> 1.05
+  low sun                                    127      128       61         2.07 -> 2.09
+
+Its cost: shading/standard 0.03 to 0.16 ms more at 800 x 450 (eight pairs of runs, 0.06 ms on 1.45 in the mean, 4 %).
+With rays nothing changes: the house front over 210 frames with every stage hashed, no hash differs.
+With `r.gi.portals_floor 0` the frame is the build before's, 0 pixels.
+
+WHY IT FALLS SHORT OF THE 0.6 I HAD GIVEN FOR THE LEFT WALL
+  - At 15:00 the sun's patch stands inside that door, and the floor's patch gives way to it: nothing changes.
+  - At noon and with a low sun the floor inside is itself at half the path's and less (607 against 1266 at noon,
+    30 against 79 with a low sun), so it has little to send on.
+  - Through the door the two tiers show the same garden (the opening's mean 7089 without rays, 7118 in the path,
+    at noon): what comes in is right.
+  - The path by its bounces (15:00, the left wall): 163 after one, 356, 533 after three, 1174 in all. The tier stands
+    where the third bounce does. The bounces after it stay by the door in the path; the tier's cube sees the hall
+    from its middle, 4 m away, and spreads them along the hall. The hall's whole frame is near the path's (0.79 to
+    0.93); its door end is not.
+
+door-noon.png   the hall's door onto the lawn at noon: before, with the floor's patch, the path
+low-sun.png     found on the way (a fault of its own): at a low sun the living room without rays is twice the path's
+                and yellow (the frame 157 against 74, red over blue 1.90 against 1.10), the hall dark and teal

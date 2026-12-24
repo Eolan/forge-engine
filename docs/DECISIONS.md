@@ -13747,6 +13747,24 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 
 *Its check.* 0 pixels with rays against `main`; validation and sync validation without ray queries on both paths; the bar with its smoke and its fog against the rays' at one exposure; the cost of each part.
 
+**Tried 2026-12-24, not kept: the floor inside an opening as a patch of light (#458).** The owner's go that morning ("Yes, build it"), on my estimate that it would lift the wall left of the hall's door onto the lawn from 0.46 to about 0.6 of the path's. It does not.
+- **What it was:** for each opening that leads outdoors, a patch on the floor inside it (as deep as the opening's top is high, as wide as the opening), lighting upwards with what the cube sees of that floor, as the sun's patch does (#417); it gave way to the sun's patch where that one stands. For this tier alone (`CubeSet::set_floor_patches`), behind `r.gi.portals_floor`.
+- **Measured** (RTX 5060 Laptop, 800 x 450, cd/m² at one exposure against `r.gi.reference 4`; each figure is the share of the path's before, then with it):
+
+| | Noon | 15:00 | Low sun (7.6°) |
+|---|---|---|---|
+| The wall left of the hall's door onto the lawn | 0.41, 0.46 | 0.46, 0.46 | 0.28, 0.30 |
+| The wall right of it | 0.70, 0.75 | 0.58, 0.58 | 0.37, 0.40 |
+| The hall, the whole frame | 0.79, 0.89 | 0.86, 0.93 | 0.56, 0.63 |
+| Along the hall to its street door, the whole frame | 0.83, 0.87 | 0.80, 0.82 | 0.80, 0.82 |
+| The living room's wall between its windows | 0.66, 0.67 | 0.96, 1.05 | 2.07, 2.09 |
+
+- **Its cost:** `shading/standard` 0.03 to 0.16 ms more at 800 x 450 (4 % in the mean of eight pairs). With rays no stage's hash moved.
+- **Why it fell short:** at 15:00 the sun's patch already stands inside that door, and the floor's gave way to it. At noon and at a low sun the floor inside is itself at half the path's or less (607 against 1 266 at noon), so it has little to send on. What comes in through the door is right (the opening's mean 7 089 against the path's 7 118).
+- **What the walls lack** is the later bounces: the path's left wall is at 533 after three bounces, where the tier stands (543), and at 1 174 in all. In the path those bounces stay by the door; the tier's cube sees the 7 m hall from its middle and spreads them along it. The hall's whole frame is near the path's; its door end is not.
+- **Not kept:** 4 % of the pass for a tenth of the hall's light, and nothing on the walls it was for at 15:00. The patch applies as it is: `reports/2026-12-24-floor-patch/floor-patch.patch`, with the figures.
+- **Found on the way:** at a low sun the living room is twice the path's and yellow (#460).
+
 **Amended 2026-12-23: the long hall re-measured, and #417 met by its own measure.** No code changed. Since 2026-12-05 the path's hits take the clouds' shadow (#422), so the tier is read against it under the default clouds; the village's houses have also gained their sheers, curtains and shades (D-080), and the occlusion leaves thin things out of its depth (D-117).
 - **Measured** (RTX 5060 Laptop, the serial frame, 800 x 450, the whole frame's mean in cd/m² at one exposure, without rays against `r.gi.reference 4`):
 

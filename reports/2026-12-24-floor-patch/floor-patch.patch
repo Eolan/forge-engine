@@ -1,0 +1,381 @@
+diff --git a/crates/forge-render/src/meshlet.rs b/crates/forge-render/src/meshlet.rs
+index 27e13448..62f284bb 100644
+--- a/crates/forge-render/src/meshlet.rs
++++ b/crates/forge-render/src/meshlet.rs
+@@ -5613,6 +5613,11 @@ pub struct MeshletRenderer {
+     /// daylight a window or a door lets in lands on what stands by it. Off: the cube spreads it
+     /// evenly, as it sees it from the room's middle. A change redraws the cubes.
+     pub cube_portals: bool,
++    /// Whether, in the tier the cubes light ([`Self::cube_streets`]), the floor inside each
++    /// opening that leads outdoors sends on what lands on it (`r.gi.portals_floor`, #458): the
++    /// walls beside a door or a window, which stand in its plane and take nothing from it, take
++    /// the floor's light. Off: that floor is the room's as any other, in the cube's even light.
++    pub cube_floors: bool,
+     /// Whether this frame's ambient light has the near light from the screen over it.
+     pub screen_gi_on: bool,
+     /// Whether, nothing else lighting them, the streets get cubes where the camera has been.
+@@ -6356,6 +6361,7 @@ impl MeshletRenderer {
+             cube_budget: 1,
+             cube_ambient: true,
+             cube_portals: true,
++            cube_floors: true,
+             cube_streets: false,
+             screen_gi_on: false,
+             cube_atlas: Cell::new(None),
+@@ -8088,6 +8094,9 @@ impl MeshletRenderer {
+         );
+         let atlas = graph.import(&cubes.atlas);
+         self.cube_atlas.set(Some(atlas));
++        // The floors inside the openings, for the tier whose rooms the cubes light alone: with
++        // rays the cubes are as they were (#458).
++        set.set_floor_patches(self.cube_floors && self.cube_streets);
+         let mut table = set.table(cubes.atlas.sampled().0);
+         if !self.cube_portals {
+             table.patches = Zeroable::zeroed();
+diff --git a/crates/forge-render/src/reflection_cubes.rs b/crates/forge-render/src/reflection_cubes.rs
+index 96b61f0f..f24924de 100644
+--- a/crates/forge-render/src/reflection_cubes.rs
++++ b/crates/forge-render/src/reflection_cubes.rs
+@@ -45,13 +45,20 @@ const CUBE_PAST_ITS_WALLS: f32 = 1.0;
+ /// The most openings a cube lights its room through ([`CubeVolume::portals`]).
+ pub const CUBE_PORTALS: usize = 4;
+ /// The flat patches of light a cube's record holds (`Cube::patches` in `reflection_cubes.slang`):
+-/// its openings, and the sun's patch on the floor inside each.
++/// its openings, the sun's patch on the floor inside each, then, where places are left
++/// ([`CubeSet::set_floor_patches`]), the floor inside each that leads outdoors.
+ pub const CUBE_PATCHES: usize = 2 * CUBE_PORTALS;
+ /// [`GpuCube::patches`]: an opening of the room's.
+ pub const CUBE_PATCH_OPENING: f32 = 1.0;
+ /// [`GpuCube::patches`]: the sun's patch on the floor inside an opening, and that opening's place
+ /// among the patches added.
+ pub const CUBE_PATCH_SUN: f32 = 2.0;
++/// [`GpuCube::patches`]: the floor inside an opening that leads outdoors (#458), and that
++/// opening's place among the patches added.
++pub const CUBE_PATCH_FLOOR: f32 = 16.0;
++/// The least depth of the floor's patch inside an opening, metres: under it the room ends at its
++/// opening and has no floor there to speak of.
++const FLOOR_PATCH_LEAST: f32 = 0.3;
+ /// The lowest the sun stands for its patch inside an opening to count, the sine of its height: under
+ /// it the patch runs the length of the room and up its far wall.
+ const SUN_PATCH_LEAST_HEIGHT: f32 = 0.17;
+@@ -129,7 +136,7 @@ struct LightPatch {
+     v: Vec3,
+     /// An opening's depth in its wall.
+     depth: f32,
+-    /// [`CUBE_PATCH_OPENING`] or [`CUBE_PATCH_SUN`].
++    /// [`CUBE_PATCH_OPENING`], [`CUBE_PATCH_SUN`] or [`CUBE_PATCH_FLOOR`].
+     kind: f32,
+ }
+ 
+@@ -264,6 +271,52 @@ impl CubeVolume {
+         })
+     }
+ 
++    /// The floor inside `portal` (#458): from the wall's inner face as far into the room as the
++    /// opening's top stands over the floor (where most of the sky's light through it lands), no
++    /// further than the room goes, as wide as the opening, lighting upwards. None where the
++    /// opening does not lead outdoors or the room ends within [`FLOOR_PATCH_LEAST`] of it.
++    ///
++    /// What comes in through an opening lands on the floor inside it, and the floor sends it on
++    /// to the walls beside the opening, which stand in its own plane and take nothing from it:
++    /// a path tracer's walls beside a hall's door onto the garden read twice the tier's, whose
++    /// cube sees that floor from the room's middle and spreads its light evenly. The patch's
++    /// light is what the cube sees of the floor there, whatever stands on it.
++    fn floor_patch(&self, portal: &CubePortal) -> Option<LightPatch> {
++        if !portal.outside {
++            return None;
++        }
++        let inward = Vec3::new(portal.inward.x, 0.0, portal.inward.y);
++        let start = Vec3::new(portal.center.x, self.min.y, portal.center.z) + inward * portal.depth;
++        // How far the room's box goes on from there, in its own frame.
++        let (p, d) = (self.turned(start), self.turned(inward));
++        let far = |p: f32, d: f32, lo: f32, hi: f32| {
++            if d > 1e-6 {
++                (hi - p) / d
++            } else if d < -1e-6 {
++                (lo - p) / d
++            } else {
++                f32::MAX
++            }
++        };
++        let room = far(p.x, d.x, self.min.x, self.max.x).min(far(p.z, d.z, self.min.z, self.max.z));
++        let top = portal.center.y + portal.half.y - self.min.y;
++        let deep = top.min(room);
++        if deep < FLOOR_PATCH_LEAST {
++            return None;
++        }
++        let u = Vec3::new(-portal.inward.y, 0.0, portal.inward.x) * portal.half.x;
++        let v = inward * (deep * 0.5);
++        // Its lit side is the floor's upper one.
++        let u = if v.cross(u).y < 0.0 { -u } else { u };
++        Some(LightPatch {
++            center: start + v,
++            u,
++            v,
++            depth: 0.0,
++            kind: CUBE_PATCH_FLOOR,
++        })
++    }
++
+     /// How far `point` of the scene frame is from the volume on the ground, its height left out.
+     pub fn ground_distance(&self, point: Vec3) -> f32 {
+         let p = self.turned(point);
+@@ -387,9 +440,10 @@ pub struct GpuCubeSet {
+     /// The cubes that hold a tile, the nearest first.
+     pub cubes: [GpuCube; CUBE_CAPACITY],
+     /// The flat patches each cube lights its room from, [`CUBE_PATCHES`] a cube in the cubes'
+-    /// order (its openings, [`CubePortal`], then the sun's patches inside them), four records
+-    /// each: the middle and what it is ([`CUBE_PATCH_OPENING`]; [`CUBE_PATCH_SUN`] and its
+-    /// opening's place; 0: none, and none after it); the way its first side runs and that side's
++    /// order (its openings, [`CubePortal`], then the sun's patches inside them, then the floors
++    /// inside those that lead outdoors), four records each: the middle and what it is
++    /// ([`CUBE_PATCH_OPENING`]; [`CUBE_PATCH_SUN`] or [`CUBE_PATCH_FLOOR`] and its opening's
++    /// place; 0: none, and none after it); the way its first side runs and that side's
+     /// half length; its second side's; the way it lights and an opening's depth. Beside the
+     /// cubes: a pixel copies the record of every cube it looks through.
+     pub patches: [[f32; 4]; 4 * CUBE_PATCHES * CUBE_CAPACITY],
+@@ -514,6 +568,9 @@ pub struct CubeSet {
+     near: Vec<usize>,
+     /// Where the camera stood for the frame's order.
+     camera: Vec3,
++    /// Whether the floor inside each opening that leads outdoors is a patch
++    /// ([`CubeSet::set_floor_patches`]).
++    floors: bool,
+ }
+ 
+ impl CubeSet {
+@@ -606,6 +663,17 @@ impl CubeSet {
+         self.slots.push(None);
+     }
+ 
++    /// Whether the floor inside each opening that leads outdoors is among a cube's patches
++    /// (#458, [`CUBE_PATCH_FLOOR`]): for the tier whose rooms the cubes light. Off by default, and
++    /// with probes, where the cubes' diffuse light is as it was. On a change every cube is drawn
++    /// again.
++    pub fn set_floor_patches(&mut self, on: bool) {
++        if self.floors != on {
++            self.floors = on;
++            self.invalidate();
++        }
++    }
++
+     /// Every cube is to be drawn again.
+     pub fn invalidate(&mut self) {
+         for slot in self.slots.iter_mut().flatten() {
+@@ -792,7 +860,8 @@ impl CubeSet {
+                 listed.push(v);
+             }
+             // Its openings, then the sun's patch inside each, under the sun it was last drawn
+-            // under: the light kept for a patch is what the cube saw there.
++            // under: the light kept for a patch is what the cube saw there. Then, in the places
++            // left, the floor inside each that leads outdoors (#458), the largest first.
+             let openings = v.portals.iter().filter(|p| p.half.min_element() > 0.0);
+             let sunlit = openings.clone().enumerate().filter_map(|(k, p)| {
+                 let patch = v.sun_patch(p, slot.sun)?;
+@@ -801,8 +870,16 @@ impl CubeSet {
+                     ..patch
+                 })
+             });
++            let floors = openings.clone().enumerate().filter_map(|(k, p)| {
++                let patch = self.floors.then(|| v.floor_patch(p)).flatten()?;
++                Some(LightPatch {
++                    kind: CUBE_PATCH_FLOOR + k as f32,
++                    ..patch
++                })
++            });
+             let first = 4 * CUBE_PATCHES * set.total as usize;
+-            for (k, p) in openings.map(CubePortal::patch).chain(sunlit).enumerate() {
++            let patches = openings.map(CubePortal::patch).chain(sunlit).chain(floors);
++            for (k, p) in patches.take(CUBE_PATCHES).enumerate() {
+                 let (half_u, half_v) = (p.u.length(), p.v.length());
+                 let at = first + 4 * k;
+                 set.patches[at] = p.center.extend(p.kind).to_array();
+@@ -1372,6 +1449,109 @@ mod tests {
+         assert_eq!(record[8][3], 0.0);
+     }
+ 
++    #[test]
++    fn the_floor_inside_an_outside_opening_is_a_patch_when_asked() {
++        // The room of the tests above (6 m square, 3 m high), its window in the +x wall leading
++        // outdoors: its top 2.3 m over the floor, its recess 0.4 m deep.
++        let v = room(0.0);
++        let window = CubePortal {
++            center: Vec3::new(3.4, 1.6, 0.0),
++            inward: Vec2::new(-1.0, 0.0),
++            half: Vec2::new(0.6, 0.7),
++            depth: 0.4,
++            outside: true,
++        };
++        // From the wall's inner face (x = 3) as far in as the window's top is high, as wide as
++        // the window, on the floor, looking up.
++        let patch = v.floor_patch(&window).unwrap();
++        assert!(
++            patch.center.distance(Vec3::new(1.85, 0.0, 0.0)) < 1e-5,
++            "{}",
++            patch.center
++        );
++        assert!((patch.u.length() - 0.6).abs() < 1e-5 && patch.u.y == 0.0);
++        assert!(
++            patch.v.distance(Vec3::new(-1.15, 0.0, 0.0)) < 1e-5,
++            "{}",
++            patch.v
++        );
++        assert!(patch.v.cross(patch.u).normalize().distance(Vec3::Y) < 1e-5);
++        assert_eq!(patch.kind, CUBE_PATCH_FLOOR);
++        // No further than the room: a door 2.1 m high into a hall 1.2 m deep.
++        let hall = CubeVolume::aligned(
++            Vec3::new(0.0, 1.5, -2.4),
++            Vec3::new(-3.0, 0.0, -3.0),
++            Vec3::new(3.0, 3.0, -1.8),
++        );
++        let door = CubePortal {
++            center: Vec3::new(0.0, 1.05, -3.2),
++            inward: Vec2::new(0.0, 1.0),
++            half: Vec2::new(0.5, 1.05),
++            depth: 0.2,
++            outside: true,
++        };
++        let short = hall.floor_patch(&door).unwrap();
++        assert!(
++            short.center.distance(Vec3::new(0.0, 0.0, -2.4)) < 1e-5,
++            "{}",
++            short.center
++        );
++        assert!((short.v.length() - 0.6).abs() < 1e-5, "{}", short.v);
++        // None inside a house (a doorway), nor where the room ends at the opening.
++        let indoors = CubePortal {
++            outside: false,
++            ..window
++        };
++        assert!(v.floor_patch(&indoors).is_none());
++        let closet = CubeVolume::aligned(
++            Vec3::new(0.0, 1.5, -2.9),
++            Vec3::new(-3.0, 0.0, -3.0),
++            Vec3::new(3.0, 3.0, -2.8),
++        );
++        assert!(closet.floor_patch(&door).is_none());
++        // The table carries it after the openings and the sun's patches, when asked alone. The
++        // sun behind the wall: no patch of its own.
++        let behind = Vec3::new(-1.0, 1.0, 0.0).normalize();
++        let mut c = CubeSet::new();
++        c.set_volumes(vec![v.lit_through(vec![window])]);
++        c.plan(Vec3::ZERO, behind, &[], 6, false);
++        assert_eq!(c.table(0).patches_of(0)[4][3], 0.0, "not unless asked");
++        c.set_floor_patches(true);
++        c.plan(Vec3::ZERO, behind, &[], 6, false);
++        let set = c.table(0);
++        let record = set.patches_of(0);
++        assert_eq!(record[0][3], CUBE_PATCH_OPENING);
++        assert_eq!(
++            record[4],
++            patch.center.extend(CUBE_PATCH_FLOOR).to_array(),
++            "the floor inside its first opening"
++        );
++        assert!(Vec3::from_slice(&record[7][..3]).distance(Vec3::Y) < 1e-5);
++        assert_eq!(record[8][3], 0.0);
++        // With the sun through the window, its patch comes first.
++        let sun = Vec3::new(1.0, 1.0, 0.0).normalize();
++        let mut c = CubeSet::new();
++        c.set_volumes(vec![v.lit_through(vec![window])]);
++        c.set_floor_patches(true);
++        c.plan(Vec3::ZERO, sun, &[], 6, false);
++        let set = c.table(0);
++        let record = set.patches_of(0);
++        assert_eq!(record[4][3], CUBE_PATCH_SUN);
++        assert_eq!(record[8][3], CUBE_PATCH_FLOOR);
++        assert_eq!(record[12][3], 0.0);
++        // Never more than a cube's places: four openings that lead outdoors, the sun through
++        // each, leave none for the floors.
++        let four = vec![window; CUBE_PORTALS];
++        let mut c = CubeSet::new();
++        c.set_volumes(vec![v.lit_through(four)]);
++        c.set_floor_patches(true);
++        c.plan(Vec3::ZERO, sun, &[], 6, false);
++        let set = c.table(0);
++        let record = set.patches_of(0);
++        assert_eq!(record[4 * (CUBE_PATCHES - 1)][3], CUBE_PATCH_SUN + 3.0);
++        assert_eq!(set.patches_of(1)[0][3], 0.0, "the next cube's are its own");
++    }
++
+     #[test]
+     fn the_table_lists_the_cubes_past_the_shadings_too() {
+         let mut c = CubeSet::new();
+diff --git a/demos/city-blocks/src/vars.rs b/demos/city-blocks/src/vars.rs
+index 01c2af56..0d88bbaf 100644
+--- a/demos/city-blocks/src/vars.rs
++++ b/demos/city-blocks/src/vars.rs
+@@ -95,6 +95,7 @@ pub(crate) struct RenderVars {
+     /// Whether, with no probes, a room's ambient comes from its cube.
+     cube_ambient: Var<bool>,
+     cube_portals: Var<bool>,
++    cube_floors: Var<bool>,
+     /// The near light from the screen.
+     screen_gi: Var<bool>,
+     /// How far a surface lights another by it, metres.
+@@ -466,6 +467,12 @@ impl Gallery {
+                  a doorway lets in lands on what stands by it, from the opening's rectangle, in \
+                  place of the even light its cube sees from the room's middle (#417).",
+             )),
++            cube_floors: s.add(Spec::bool(
++                "r.gi.portals_floor",
++                self.renderer.cube_floors,
++                "Without rays, the floor inside each opening that leads outdoors sends on what \
++                 lands on it, onto the walls beside the opening (#458).",
++            )),
+             height_light: s.add(Spec::bool(
+                 "r.gi.heights",
+                 self.scene.rays().is_none(),
+@@ -668,6 +675,7 @@ impl Gallery {
+         self.renderer.cube_budget = s.get(v.cube_budget) as usize;
+         self.renderer.cube_ambient = s.get(v.cube_ambient);
+         self.renderer.set_cube_portals(s.get(v.cube_portals));
++        self.renderer.cube_floors = s.get(v.cube_floors);
+         self.screen_gi_on = s.get(v.screen_gi);
+         self.renderer.screen_gi_on = self.screen_gi_on && self.scene.rays().is_none();
+         self.screen_gi_settings.radius = s.get(v.screen_gi_radius) as f32;
+diff --git a/shaders/reflection_cubes.slang b/shaders/reflection_cubes.slang
+index f82c4b40..eccbe1b0 100644
+--- a/shaders/reflection_cubes.slang
++++ b/shaders/reflection_cubes.slang
+@@ -26,7 +26,8 @@ public struct CubeSet
+     // The flat patches each cube lights its room from (#417), CUBE_PATCHES a cube in the cubes'
+     // order, four records each: the middle (scene frame) and what it is (0 none, and none after
+     // it; CUBE_PATCH_OPENING an opening of the room's, `CubePortal`; CUBE_PATCH_SUN + k the sun's
+-    // patch on the floor inside opening k); the way its first side runs and that side's half
++    // patch on the floor inside opening k; CUBE_PATCH_FLOOR + k the floor inside opening k, which
++    // leads outdoors, #458); the way its first side runs and that side's half
+     // length; its second side's; the way it lights and, an opening's, how far it stands back in
+     // its wall. Beside the cubes, not in them: a cube's record is copied by every pixel that
+     // looks through the list.
+@@ -54,6 +55,7 @@ public static const float CUBE_STREET_BLEND = 8.0; // metres over which a street
+ public static const uint CUBE_PATCHES = 8u;       // `reflection_cubes::CUBE_PATCHES`: a cube's openings and the sun's patches inside them
+ public static const float CUBE_PATCH_OPENING = 1.0;
+ public static const float CUBE_PATCH_SUN = 2.0;   // and the opening it lies inside, added
++public static const float CUBE_PATCH_FLOOR = 16.0; // the floor inside an opening that leads outdoors (#458), and that opening, added
+ // Where a tile's diffuse level keeps what is not its light, in its texels' alpha (the shading reads
+ // the colour alone): texel CUBE_KEPT_GAIN and the two after, the room's gain per channel; CUBE_KEPT_BOUNCE
+ // and the two after, its first bounce's mean; CUBE_KEPT_PORTAL + 3 k and the two after, the light
+diff --git a/shaders/reflection_pyramid.slang b/shaders/reflection_pyramid.slang
+index 635e1b0d..19cc6354 100644
+--- a/shaders/reflection_pyramid.slang
++++ b/shaders/reflection_pyramid.slang
+@@ -335,7 +335,18 @@ void cube_diffuse_main(uint3 id : SV_GroupThreadID)
+         comes_in[j] /= 128.0;
+         float what = listed ? p.cubes[0].patches[(own * CUBE_PATCHES + j) * 4u].w : 0.0;
+         bool on = what == CUBE_PATCH_OPENING;
+-        if (what >= CUBE_PATCH_SUN)
++        if (what >= CUBE_PATCH_FLOOR)
++        {
++            // The floor inside an opening (#458) stands where the sun's patch inside the same
++            // opening does not: a sunlit floor is the sun's patch's to send on, and the two
++            // would count it twice. The sun's patches come before the floors.
++            float suns = CUBE_PATCH_SUN + (what - CUBE_PATCH_FLOOR);
++            on = true;
++            for (uint s = 0u; s < j; s++)
++                if (p.cubes[0].patches[(own * CUBE_PATCHES + s) * 4u].w == suns && (stands >> s & 1u) != 0u)
++                    on = false;
++        }
++        else if (what >= CUBE_PATCH_SUN)
+         {
+             uint opening = min(uint(what - CUBE_PATCH_SUN + 0.5), CUBE_PATCHES - 1u);
+             on = dot(comes_in[j], float3(0.2126, 0.7152, 0.0722)) > CUBE_SUNLIT * dot(comes_in[opening], float3(0.2126, 0.7152, 0.0722));
