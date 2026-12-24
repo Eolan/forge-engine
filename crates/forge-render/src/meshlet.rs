@@ -1187,6 +1187,9 @@ struct CubePrefilterPush {
     pad: u32,
     /// The diffuse level's: this frame's `CubeSet`, where the tile's cube and its openings are.
     cubes: u64,
+    /// The diffuse level's: the sky's irradiance, to hold the sky an opening shows to the mean
+    /// over the half-space it faces (#460), or 0 for the sky as the cube's point sees it.
+    sky: u64,
 }
 
 /// What the reflection cubes add (D-108, step 3).
@@ -5613,6 +5616,13 @@ pub struct MeshletRenderer {
     /// daylight a window or a door lets in lands on what stands by it. Off: the cube spreads it
     /// evenly, as it sees it from the room's middle. A change redraws the cubes.
     pub cube_portals: bool,
+    /// Whether, in the tier the cubes light ([`Self::cube_streets`]), the sky an opening that
+    /// leads outdoors lets in is held to the mean of the sky over the half-space the opening faces
+    /// (`r.gi.portals_sky`, #460). A cube's point can look through a window straight at the glow
+    /// round a low sun: taken as the window's light on every side, it lit the room at twice a path
+    /// tracer's level, and yellow. Off: the sky as the cube's point sees it. A change redraws the
+    /// cubes.
+    pub cube_sky_mean: bool,
     /// Whether this frame's ambient light has the near light from the screen over it.
     pub screen_gi_on: bool,
     /// Whether, nothing else lighting them, the streets get cubes where the camera has been.
@@ -6356,6 +6366,7 @@ impl MeshletRenderer {
             cube_budget: 1,
             cube_ambient: true,
             cube_portals: true,
+            cube_sky_mean: true,
             cube_streets: false,
             screen_gi_on: false,
             cube_atlas: Cell::new(None),
@@ -8015,6 +8026,14 @@ impl MeshletRenderer {
         }
     }
 
+    /// Sets [`Self::cube_sky_mean`]; on a change every cube is drawn again.
+    pub fn set_cube_sky_mean(&mut self, on: bool) {
+        if self.cube_sky_mean != on {
+            self.cube_sky_mean = on;
+            self.cube_set.borrow_mut().invalidate();
+        }
+    }
+
     /// The reflection cubes' atlas this frame (D-108), once [`Self::capture_reflection_cubes`] has
     /// run: what a pass that reads the frame record's cubes (`cube_ambient`) declares; None
     /// without cubes.
@@ -8079,6 +8098,10 @@ impl MeshletRenderer {
         let sun = Vec3::from_array(base.sun_dir).normalize_or_zero();
         let mut set = self.cube_set.borrow_mut();
         let bounced = self.cube_ambient && ambient.probes.is_none() && self.cube_streets;
+        // The sky an opening shows, held to its half-space's mean: for the tier whose rooms the
+        // cubes light alone. With rays the diffuse pass is as it was, and reads no sky (#460).
+        let sky_mean =
+            (self.cube_sky_mean && self.cube_streets).then_some((sky.buffer, sky.address));
         let plan = set.plan(
             camera,
             sun,
@@ -8422,6 +8445,10 @@ impl MeshletRenderer {
                     })
                     .image_mip(atlas, 0, ImageAccess::Sampled(compute))
                     .image_mip(atlas, level, write)
+                    .buffer_if(
+                        sky_mean.filter(|_| last).map(|(buffer, _)| buffer),
+                        BufferAccess::ShaderRead(compute),
+                    )
                     .run(move |resources, commands| {
                         commands.bind_pipeline(pipeline);
                         commands.push_constants(
@@ -8435,6 +8462,7 @@ impl MeshletRenderer {
                                 round: finished.round as u32,
                                 pad: 0,
                                 cubes: table_address,
+                                sky: sky_mean.filter(|_| last).map_or(0, |(_, address)| address),
                             },
                         );
                         commands.dispatch(side.div_ceil(8), side.div_ceil(8), 1);

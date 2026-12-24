@@ -13747,6 +13747,24 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 
 *Its check.* 0 pixels with rays against `main`; validation and sync validation without ray queries on both paths; the bar with its smoke and its fog against the rays' at one exposure; the cost of each part.
 
+**Amended 2026-12-24: the sky an opening shows is held to about the mean of the half-space it faces (#460).** The owner's go that day ("Yes, #460"). With the sun 7.6° up the village's living room read twice a path tracer's level without rays, and yellow.
+- **The cause, found by trials** (`reports/2026-12-24-low-sun-room/`): one window's light carried it (alone it gave the window's reveal 615 cd/m² of its 651, where the path's is 160), and in it the sky within some 25° of the sun. The room's middle looks through that window straight at the glow of the low sun. An opening's light is the mean of what the cube's point sees through it, sent evenly on every side (#417); the reveal, the floor and the wall by the window look through it at other skies. The cube's sky has no sun's disc in it, and is the table the path's rays read.
+- **The fix** (`cube_diffuse_main`): a face's texel keeps whether it saw the scene or the sky (its alpha, which nothing else reads). Of what the cube's point sees through an opening that leads outdoors (`CUBE_PATCH_OUTDOORS`), the sky's part is held, a channel at a time, to `CUBE_SKY_MOST`, one and a half times the sky's irradiance on the opening's outer face: the mean of the sky and the ground over the half-space it faces. For this tier alone; `r.gi.portals_sky 0` gives the frame before, 0 pixels.
+- **Measured** (RTX 5060 Laptop, 800 x 450, cd/m² at one exposure; the living room, `--view=70.3,1.4,-174.7,56,0`):
+
+| | Before | Now | The path |
+|---|---|---|---|
+| Low sun: the wall between the windows | 127 | 76 | 61 |
+| Low sun: the floor | 187 | 94 | 64 |
+| Low sun: the left window's reveal | 651 | 248 | 160 |
+| Low sun: the wall's red over blue | 2.37 | 1.60 | 1.33 |
+| 15:00: the wall | 294 | 293 | 306 |
+| Noon: the wall | 258 | 258 | 394 |
+
+- **Why one and a half times:** held at the mean itself, the room's wall lost 4 to 7 % by day, where it is at the path's or under it (the sky by the horizon, which a room's middle looks at, is over the mean). At one and a half times noon is the frame before to the pixel and 15:00 moves by 0.4 %. A limit from the sky on a face that looks out and up at 45° took more of the day.
+- **With rays** nothing changes: the house front over 210 frames with every stage hashed, no hash differs. The diffuse pass reads no sky there. No cost measured: one more read a sample of a cube's patches, when a cube's round ends.
+- **What is left** (#460 stays open): the room at a low sun is still 1.2 to 1.5 times the path's and warmer; the hall beside it is at 0.56 of the path's and teal, untouched by this; the view along it to its street door lost a tenth (0.80 to 0.72 of the path's).
+
 **Tried 2026-12-24, not kept: the floor inside an opening as a patch of light (#458).** The owner's go that morning ("Yes, build it"), on my estimate that it would lift the wall left of the hall's door onto the lawn from 0.46 to about 0.6 of the path's. It does not.
 - **What it was:** for each opening that leads outdoors, a patch on the floor inside it (as deep as the opening's top is high, as wide as the opening), lighting upwards with what the cube sees of that floor, as the sun's patch does (#417); it gave way to the sun's patch where that one stands. For this tier alone (`CubeSet::set_floor_patches`), behind `r.gi.portals_floor`.
 - **Measured** (RTX 5060 Laptop, 800 x 450, cd/m² at one exposure against `r.gi.reference 4`; each figure is the share of the path's before, then with it):

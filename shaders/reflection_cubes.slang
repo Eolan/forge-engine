@@ -53,6 +53,7 @@ public static const uint CUBE_PICKED = 3u;        // cubes blended at a point
 public static const float CUBE_STREET_BLEND = 8.0; // metres over which a street cube's weight rises from its walls
 public static const uint CUBE_PATCHES = 8u;       // `reflection_cubes::CUBE_PATCHES`: a cube's openings and the sun's patches inside them
 public static const float CUBE_PATCH_OPENING = 1.0;
+public static const float CUBE_PATCH_OUTDOORS = 1.5; // an opening that leads outdoors (#460): its sky is held to its half-space's mean
 public static const float CUBE_PATCH_SUN = 2.0;   // and the opening it lies inside, added
 // Where a tile's diffuse level keeps what is not its light, in its texels' alpha (the shading reads
 // the colour alone): texel CUBE_KEPT_GAIN and the two after, the room's gain per channel; CUBE_KEPT_BOUNCE

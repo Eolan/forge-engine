@@ -10116,11 +10116,15 @@ void cube_face_main(uint3 id : SV_DispatchThreadID)
     float size = 256.0;
     uint vis = g_sampled_images_u32[NonUniformResourceIndex(p.vis_image)].Load(int3(clamp(int2(uv * size), int2(0), int2(255)), 0));
     float3 light;
+    // Whether the face saw the scene there, kept in the texel's alpha (0: the sky): an opening's
+    // light takes the sky it shows apart (`cube_comes_in`, #460). Nothing else reads it.
+    float scene = 1.0;
     if (vis == VISIBILITY_EMPTY)
     {
         float4* sky = p.sky;
         float4 up_table = sky[SH_COEFFICIENTS];
         light = sky_view_luminance(uint(up_table.w + 0.5), up_table.xyz, sky[SH_COEFFICIENTS + 1].xyz, d) * 3.14159265;
+        scene = 0.0;
     }
     else
     {
@@ -10133,7 +10137,7 @@ void cube_face_main(uint3 id : SV_DispatchThreadID)
         light = float3(0.0);
     light = max(light, float3(0.0));
     uint2 texel = p.tile * CUBE_TILE_TEXELS + id.xy;
-    g_storage_images_rgba16f[NonUniformResourceIndex(p.atlas_image)][texel] = float4(light, 1.0);
+    g_storage_images_rgba16f[NonUniformResourceIndex(p.atlas_image)][texel] = float4(light, scene);
 }
 
 [shader("compute")]

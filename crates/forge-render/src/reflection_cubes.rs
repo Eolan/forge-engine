@@ -49,6 +49,10 @@ pub const CUBE_PORTALS: usize = 4;
 pub const CUBE_PATCHES: usize = 2 * CUBE_PORTALS;
 /// [`GpuCube::patches`]: an opening of the room's.
 pub const CUBE_PATCH_OPENING: f32 = 1.0;
+/// [`GpuCube::patches`]: an opening of the room's that leads outdoors (#460). The sky the cube
+/// sees through it is held to the mean of the sky over the half-space it faces
+/// (`cube_diffuse_main`).
+pub const CUBE_PATCH_OUTDOORS: f32 = 1.5;
 /// [`GpuCube::patches`]: the sun's patch on the floor inside an opening, and that opening's place
 /// among the patches added.
 pub const CUBE_PATCH_SUN: f32 = 2.0;
@@ -129,7 +133,7 @@ struct LightPatch {
     v: Vec3,
     /// An opening's depth in its wall.
     depth: f32,
-    /// [`CUBE_PATCH_OPENING`] or [`CUBE_PATCH_SUN`].
+    /// [`CUBE_PATCH_OPENING`], [`CUBE_PATCH_OUTDOORS`] or [`CUBE_PATCH_SUN`].
     kind: f32,
 }
 
@@ -141,7 +145,11 @@ impl CubePortal {
             u: Vec3::new(-self.inward.y, 0.0, self.inward.x) * self.half.x,
             v: Vec3::Y * self.half.y,
             depth: self.depth,
-            kind: CUBE_PATCH_OPENING,
+            kind: if self.outside {
+                CUBE_PATCH_OUTDOORS
+            } else {
+                CUBE_PATCH_OPENING
+            },
         }
     }
 }
@@ -388,7 +396,8 @@ pub struct GpuCubeSet {
     pub cubes: [GpuCube; CUBE_CAPACITY],
     /// The flat patches each cube lights its room from, [`CUBE_PATCHES`] a cube in the cubes'
     /// order (its openings, [`CubePortal`], then the sun's patches inside them), four records
-    /// each: the middle and what it is ([`CUBE_PATCH_OPENING`]; [`CUBE_PATCH_SUN`] and its
+    /// each: the middle and what it is ([`CUBE_PATCH_OPENING`] or [`CUBE_PATCH_OUTDOORS`];
+    /// [`CUBE_PATCH_SUN`] and its
     /// opening's place; 0: none, and none after it); the way its first side runs and that side's
     /// half length; its second side's; the way it lights and an opening's depth. Beside the
     /// cubes: a pixel copies the record of every cube it looks through.
@@ -1362,7 +1371,7 @@ mod tests {
         c.plan(Vec3::ZERO, sun, &[], 6, false);
         let set = c.table(0);
         let record = set.patches_of(0);
-        assert_eq!(record[0][3], CUBE_PATCH_OPENING);
+        assert_eq!(record[0][3], CUBE_PATCH_OUTDOORS, "it leads outdoors");
         assert_eq!(
             record[4],
             patch.center.extend(CUBE_PATCH_SUN).to_array(),

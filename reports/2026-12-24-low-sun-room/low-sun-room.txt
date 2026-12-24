@@ -1,0 +1,70 @@
+Without rays, a room at a low sun: twice the path's and yellow (#460). 2026-12-24
+
+RTX 5060 Laptop, the serial frame (FORGE_ASYNC=0), the village at 600 m, linear light at one exposure (cd/m2),
+800 x 450, the frame captured at 200 of 240; without rays (--set r.rays=0) against the path (--set r.gi.reference=4):
+
+  city-plan --village 600 --time-of-day 0.95 --no-fauna --fixed-step --fixed-exposure --ev100 11 --frames 240
+            --capture-frame 200 --capture-linear OUT.hdr --width 800 --height 450 --view=70.3,1.4,-174.7,56,0
+
+FINDING IT (the living room, the sun 7.6 degrees up; its wall between the windows, its floor, the left window's reveal)
+                                                        wall    floor   reveal
+  as it was                                             127     187     651
+  the path                                              61      64      160
+  with rays                                             117     107     190
+  r.gi.portals 0 (no light through the openings)        81      63      90
+  one patch of the cube's at a time (a trial):
+    patch 0, 4, 5                                       30      31      32      (the cube's own light alone)
+    patch 1                                             41      41      45
+    patch 2                                             44      43      50
+    patch 3, one window                                 104     163     615
+  the sky blanked in the cubes' faces within an angle of the sun (a trial):
+    5 degrees                                           123     180     621
+    10 degrees                                          89      117     351
+    15 degrees                                          67      77      174
+    26 degrees                                          62      67      128
+
+  So one window's light carried it, and in it the sky within some 25 degrees of the sun: the glow of a low sun,
+  which the room's middle looks straight at through that window. The cube's sky has no sun's disc in it, and is the
+  table the path's rays read. With rays the low sun is two streaks on the wall over the sofa and the room stays
+  cool (round-the-room-before.png, the third row).
+
+WHY
+  An opening's light is the mean of what the cube's point sees through it, sent from the opening's rectangle
+  evenly on every side (#417). The glow fills that window from the room's middle; the reveal, the floor under the
+  window and the wall look through it at other skies. The reveal, beside the opening, took a quarter of it.
+
+THE FIX (`cube_diffuse_main`, for the tier without rays; `r.gi.portals_sky 0` gives the frame before, 0 pixels)
+  A face's texel keeps whether it saw the scene or the sky. Of what the cube's point sees through an opening that
+  leads outdoors, the sky's part is held to one and a half times the sky's irradiance on the opening's outer face:
+  the mean of the sky and the ground over the half-space it faces.
+
+                                    before   at the mean   at 1.5 (kept)   the path
+  low sun   the room's wall         127      69            76              61
+            its floor               187      83            94              64
+            the reveal              651      208           248             160
+            the whole frame         157      97            104             74
+            the wall's red / blue   2.37     1.62          1.60            1.33
+  15:00     the room's wall         294      273           293             306
+  noon      the room's wall         258      246           258             394
+  noon      the frame, in pixels changed against before    0 of 360 000
+  low sun   the hall, the frame     25.4     25.1          25.1            45.2
+            along the hall to its street door, the frame
+                                    39.8     35.4          35.9            49.6
+            through its door onto the lawn, the frame
+                                    377      377           377             402
+
+  At the mean itself the day lost 4 to 7 % of the room's wall, where it is at the path's or under it (the sky by
+  the horizon, which the room's middle looks at, is over the mean): one and a half times leaves the day alone.
+  A limit from the sky on a face that looks out and up at 45 degrees took more of the day (228 and 260).
+
+WITH RAYS nothing changes: the house front over 210 frames with every stage hashed, no hash differs.
+
+WHAT IS LEFT
+  - The room at a low sun is still 1.2 to 1.5 times the path's, and warmer (red over blue 1.60 against 1.33).
+  - The hall at a low sun is at 0.56 of the path's and teal, untouched by this; the view to its street door lost a
+    tenth (0.80 to 0.72).
+  - A window's sheer seen from inside reads 442 against 256 with rays at this hour (#459's estimate takes the open
+    sky on the pane's outer face).
+
+room-low-sun.png            the living room, the sun 7.6 degrees up: without rays before and now, with rays, the path
+round-the-room-before.png   the same room looked round before the fix, without rays (left) and with rays (right)

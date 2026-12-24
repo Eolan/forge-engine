@@ -3,6 +3,7 @@
 // and the colour the class passes left, whose levels the rough rows read.
 import bindless;
 import reflection_cubes;
+import sh;
 
 struct Push
 {
@@ -105,6 +106,8 @@ struct CubePush
     uint round; // the diffuse level's: how its light is settled (CUBE_ROUND_*, `CubeRound`)
     uint pad;
     CubeSet* cubes; // the diffuse level's: the frame's cubes, the tile's among them
+    float4* sky;    // the diffuse level's: the sky's irradiance (sh.slang), to hold the sky an opening
+                    // shows to its half-space's mean (#460); null: the sky as the cube's point sees it
 };
 
 [[vk::push_constant]]
@@ -129,6 +132,13 @@ static const float CUBE_MOST_CARRIED = 2.0;
 // outside or brighter, one it does not a tenth of it. A patch that does not stand is the room's
 // floor as any other, in the cube's own light.
 static const float CUBE_SUNLIT = 0.75;
+// The most the sky an opening shows the cube's point is taken to be, over the mean of the sky and
+// the ground on the opening's outer face (#460). Held at the mean itself, the village's living
+// room lost 4 to 7 % of its wall's light by day, where it is the path tracer's or under it: the
+// sky by the horizon, which a room's middle looks at through a window, is over the mean. At one
+// and a half times it loses nothing at noon and 0.4 % at 15:00, and the glow round a sun 7.6
+// degrees up, four times the mean and more, is cut to it.
+static const float CUBE_SKY_MOST = 1.5;
 
 float not_zero(float v)
 {
@@ -237,6 +247,7 @@ static const uint CUBE_DIFFUSE_TEXELS = CUBE_DIFFUSE_SIDE * CUBE_DIFFUSE_SIDE;
 groupshared float3 s_round[CUBE_DIFFUSE_TEXELS]; // the round's diffuse light as its faces give it
 groupshared float4 s_under[CUBE_DIFFUSE_TEXELS]; // the light its faces were drawn under; a: a gain
 groupshared float3 s_comes_in[CUBE_DIFFUSE_TEXELS]; // an eighth of a patch's light, by thread
+groupshared float4 s_sky_in[CUBE_DIFFUSE_TEXELS];   // of that, the light of the points that show the sky; a: how many
 
 // What cube `cube` sees at an eighth of its patch `k` from its own point `eye` (#417): cell `cell`
 // of a grid over the patch, sixteen points of it, from the tile's level 0. The eight threads of a
@@ -245,8 +256,11 @@ groupshared float3 s_comes_in[CUBE_DIFFUSE_TEXELS]; // an eighth of a patch's li
 // points by 16, the 16 along the patch's longer side: 16 by 8 over a tall window stood four
 // texels apart up it and missed whole bands of what is outside (a room's light at noon came out a
 // fifth low), and a blurred level let the wall round a small opening into its mean.
-float3 cube_comes_in(CubePush p, uint cube, float3 eye, uint k, uint cell)
+// In `sky_seen`, the light of those of its points that show the sky (a level 0 texel's alpha is 0
+// where its face saw none of the scene, `cube_face_main`), and in its alpha how many they are.
+float3 cube_comes_in(CubePush p, uint cube, float3 eye, uint k, uint cell, out float4 sky_seen)
 {
+    sky_seen = float4(0.0);
     float3 middle;
     float3 along;
     float3 up;
@@ -267,7 +281,10 @@ float3 cube_comes_in(CubePush p, uint cube, float3 eye, uint k, uint cell)
             at = at.yx;
         float3 d = normalize(middle + along * (at.x * half.x) + up * (at.y * half.y) - eye);
         float2 place = float2(inset) + tile_place(d) * (1.0 - 2.0 * inset);
-        sum += source.SampleLevel(g_samplers[SAMPLER_LINEAR_CLAMP], (float2(p.tile) + place) / float(CUBE_TILES), 0.0).rgb;
+        float4 seen = source.SampleLevel(g_samplers[SAMPLER_LINEAR_CLAMP], (float2(p.tile) + place) / float(CUBE_TILES), 0.0);
+        sum += seen.rgb;
+        if (seen.a < 0.5)
+            sky_seen += float4(seen.rgb, 1.0);
     }
     return sum;
 }
@@ -321,7 +338,12 @@ void cube_diffuse_main(uint3 id : SV_GroupThreadID)
             }
         }
     }
-    s_comes_in[k] = listed ? cube_comes_in(p, own, eye, k % CUBE_PATCHES, k / CUBE_PATCHES) : float3(0.0);
+    float4 sky_seen = float4(0.0);
+    float3 comes = float3(0.0);
+    if (listed)
+        comes = cube_comes_in(p, own, eye, k % CUBE_PATCHES, k / CUBE_PATCHES, sky_seen);
+    s_comes_in[k] = comes;
+    s_sky_in[k] = sky_seen;
     GroupMemoryBarrierWithGroupSync();
     // Each patch's light, and which of them stand: an opening always; the sun's patch where the
     // floor there is lit by the sun, as bright as what comes in through its opening.
@@ -334,7 +356,28 @@ void cube_diffuse_main(uint3 id : SV_GroupThreadID)
             comes_in[j] += s_comes_in[i];
         comes_in[j] /= 128.0;
         float what = listed ? p.cubes[0].patches[(own * CUBE_PATCHES + j) * 4u].w : 0.0;
-        bool on = what == CUBE_PATCH_OPENING;
+        bool on = what > 0.0 && what < CUBE_PATCH_SUN;
+        if (what == CUBE_PATCH_OUTDOORS && p.sky != nullptr)
+        {
+            // The sky through an opening that leads outdoors (#460). The cube's point sees one
+            // part of it, and the opening's light is that part's on every side: looking straight
+            // at the glow round a low sun through a window, it lit the window's reveal at four
+            // times a path tracer's level, the room at twice, and yellow, where the surfaces by
+            // the window look up at another sky. No surface takes more sky through the opening
+            // than about the mean over the half-space it faces (the sky's irradiance on its
+            // outer face, the ground's light in it, CUBE_SKY_MOST times): the part seen is held
+            // to that, a channel at a time.
+            float4 shown = float4(0.0);
+            for (uint i = j; i < CUBE_DIFFUSE_TEXELS; i += CUBE_PATCHES)
+                shown += s_sky_in[i];
+            if (shown.w > 0.0)
+            {
+                float3 outward = -p.cubes[0].patches[(own * CUBE_PATCHES + j) * 4u + 3u].xyz;
+                float3 seen = shown.rgb / shown.w;
+                float3 most = CUBE_SKY_MOST * sh_irradiance(p.sky, outward);
+                comes_in[j] -= (seen - min(seen, most)) * (shown.w / 128.0);
+            }
+        }
         if (what >= CUBE_PATCH_SUN)
         {
             uint opening = min(uint(what - CUBE_PATCH_SUN + 0.5), CUBE_PATCHES - 1u);
