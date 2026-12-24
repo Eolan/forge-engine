@@ -93,7 +93,7 @@ impl Measure {
     fn falls_to(&self, level: f64) -> Option<f64> {
         self.mtf.windows(2).find_map(|w| {
             let ((f0, m0), (f1, m1)) = (w[0], w[1]);
-            (m0 >= level && m1 < level).then(|| f0 + (f1 - f0) * (m0 - level) / (m0 - m1))
+            (m0 >= level && m1 < level).then_some(f0 + (f1 - f0) * (m0 - level) / (m0 - m1))
         })
     }
 }
@@ -246,7 +246,7 @@ fn crossings(p: &Plane) -> Vec<Option<f64>> {
                 sum += g * x as f64;
                 weight += g;
             }
-            (weight > 1e-9).then(|| sum / weight)
+            (weight > 1e-9).then_some(sum / weight)
         })
         .collect()
 }
@@ -294,7 +294,7 @@ fn measure_plane(p: &Plane) -> Result<Measure> {
                 sum += g * x as f64;
                 weight += g;
             }
-            (weight > 1e-9).then(|| sum / weight)
+            (weight > 1e-9).then_some(sum / weight)
         })
         .collect();
     if let Some(refit) = fit(&windowed) {

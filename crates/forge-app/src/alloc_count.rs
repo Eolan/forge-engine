@@ -33,7 +33,7 @@ impl PerFrame {
 
     /// The mean per counted frame, when frames were counted and allocations are counted.
     pub fn mean(&self) -> Option<f64> {
-        (COUNTING && self.frames > 0).then(|| self.sum as f64 / self.frames as f64)
+        (COUNTING && self.frames > 0).then_some(self.sum as f64 / self.frames as f64)
     }
 
     /// Frames counted.

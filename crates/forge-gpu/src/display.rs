@@ -162,7 +162,7 @@ mod windows {
             return None;
         }
         // In thousandths of 80 nits.
-        (request.SDRWhiteLevel > 0).then(|| request.SDRWhiteLevel as f32 / 1000.0 * 80.0)
+        (request.SDRWhiteLevel > 0).then_some(request.SDRWhiteLevel as f32 / 1000.0 * 80.0)
     }
 
     fn wide_to_string(wide: &[u16]) -> String {
