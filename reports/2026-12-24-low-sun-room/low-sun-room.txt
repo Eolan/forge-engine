@@ -68,3 +68,34 @@ WHAT IS LEFT
 
 room-low-sun.png            the living room, the sun 7.6 degrees up: without rays before and now, with rays, the path
 round-the-room-before.png   the same room looked round before the fix, without rays (left) and with rays (right)
+
+THE HALL AT THE SAME HOUR: measured, not fixed (the same day)
+  --view=73.9,1.6,-175.8,146.8,-5; its walls left and right, its floor, the floor just inside its door onto the lawn
+
+                                                        left    right   floor   floor inside the door
+  without rays (after the fix above)                    22.8    30.3    18.1    26.7
+  with rays                                             58.4    57.8    44.8    154
+  the path                                              52.9    51.0    45.1    159
+  the path after 1, 2 and 3 bounces                     1.3, 9.8, 17.2          (the left wall)
+  without rays: r.gi.portals 0                          19.7    25.1    13.7
+                r.gi.screen 0                           22.7    30.3    16.9
+                r.ao 0                                  24.2    32.1    22.0
+
+  No direct sun comes into the hall in any of the three (hall-door-end.png). What the path has and the tier lacks
+  is the light on the floor just inside the door, six times over, and its bounces along the hall.
+
+  Through that door (cd/m2):                            the sky   the tree   the lawn
+    from the door, the sun 7.6 degrees up               5212      353        405      (the path: 5221, 201, 313)
+    the same at noon                                    11675     2771       10796
+    from the hall's middle: the garden in the doorway   265 at the low sun, 3505 at noon
+
+  From the hall's middle, 4 m back, the cube's point sees the tree and the lawn through the door and none of the
+  sky over them. The floor just inside looks up at that sky: at the low sun it is 15 to 25 times what the cube saw,
+  at noon about three times (the lawn is then as bright as the sky). It is the room's fault the other way round:
+  an opening's light is what the cube's point sees through it, and the surfaces by the opening see another part.
+  The tier's red is 8 % short there too (0.88 of the luminance against 0.96): the light it has came by the leaves.
+
+  At noon the same floor reads 986 against the path's 1569: part of #458's dark walls beside this door.
+
+hall-door-end.png   the hall's door end at the low sun, all three at one brightness (x 0.0015): without rays, with
+                    rays, the path
