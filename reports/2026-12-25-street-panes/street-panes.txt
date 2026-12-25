@@ -43,10 +43,19 @@ BARE AT 15:00 (before -> the mirror alone -> with the colour, with rays)
 
 WHAT IS LEFT
   - A window with its sheer is still 1.2 times the frame with rays at noon and 2 times at 15:00 and at the low sun
-    (it was 1.5, 2.5 and 3.1 times). What remains is the sheer's own light: 966 cd/m2 without rays at 15:00, 188 with.
-    By the pass's own constants (the reveal's share 0.6, the cloth's albedo 0.45, the glass) the light on the wall round
-    the window gives a cloth 650 to 800: the frame with rays may be the one that reads low. Not settled here; the path
-    reference draws the glass with the probes too, so it does not tell.
+    (it was 1.5, 2.5 and 3.1 times). What remains is the light the two tiers give a pane's cloths (#465). The terms
+    drawn alone by a trial (terms-trial.py), 15:00, the two windows:
+                                                              with rays       without rays
+      the sheer's own light                                   374, 264        1696, 1311
+      the light on the pane, as a white surface shows it      1658, 1651      5679, 4919
+      the pane's mirror                                       439, 281        655, 359
+      the wall between the windows, as drawn                  2269            2786
+    The wall as a white surface would show 2840 to 3490 with rays and 3480 to 4290 without (its albedo 0.8 to 0.65).
+    So with rays a pane's cloths take about half the light of the wall round them (0.47 to 0.58), and without rays
+    1.15 to 1.6 times it: the open sky's whole amount, where the wall takes what the heights leave of it. Both part
+    from the wall, opposite ways. The path reference draws the glass with the probes, so it does not tell.
+    (A first reading, in the commit's message: "the sheer's own light, 966 against 188". Those are what a sheer adds
+    to its bare window, less the three quarters of the room it hides: not the cloth's light.)
   - A pane no street cube covers (past 40 m from where the camera has been) keeps the open sky.
   - From its room a pane is as #459 and #463 left it.
 
