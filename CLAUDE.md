@@ -78,7 +78,12 @@ regression check. The gate stays on every push, and the demos' captures run when
 touches what they draw. The first map (D-062, #266) has its own check, `tools/map-check.sh`:
 the village at 600 m, ten fixed views and three walked paths (along a street, into a house, over a low garden wall) against `captures/map/accepted`, about
 two minutes; run it after a change to the village, the kit or the structures, and accept the
-run when the change is meant.
+run when the change is meant. `tools/map-check.sh --no-rays` (#461) shoots the same views in
+the tier without rays (`r.rays 0`, what a first launch picks on an 8 GB card) against a set of
+its own, `captures/map/accepted-no-rays`, about five minutes; run it after a change to what
+that tier alone draws with (the rooms' cubes and their openings, the shadow rings, the heights'
+light, the glass without probes), and accept the run when the change is meant (`--no-rays
+--accept`). Each machine holds its own sets.
 
 What must hold:
 - The culling A/B harness (`--no-occlusion`, `--no-cone`), streamed against resident, and the
