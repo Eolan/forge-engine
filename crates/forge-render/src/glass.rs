@@ -128,6 +128,10 @@ pub struct GlassLook {
     pub sheers: bool,
     /// Whether the curtains drawn for the night are ([`GlassPanes::curtain`]; `r.glass.curtains`).
     pub curtains: bool,
+    /// Whether, without probes, a pane seen from the street mirrors what the street cubes hold
+    /// and its cloths take their colour ([`GlassParams::cubes`]; `r.glass.cubes`, #464): off,
+    /// the open sky along its mirror direction and on its cloths, as before.
+    pub cubes: bool,
 }
 
 impl Default for GlassLook {
@@ -138,6 +142,7 @@ impl Default for GlassLook {
             glow: [30.0, 60.0],
             sheers: true,
             curtains: true,
+            cubes: true,
         }
     }
 }
@@ -162,6 +167,10 @@ pub struct GlassParams {
     /// Optional diffuse light probes (D-109): when bound, panes facing an enclosed room take
     /// the room's probes for their mirror term, haze veil, and blinds instead of the open sky.
     pub probes: Option<ProbeLight>,
+    /// Without probes, the reflection cubes' light (D-108, [`crate::MeshletRenderer::cube_light`]):
+    /// a pane seen from the street mirrors what the street cubes hold along its mirror direction,
+    /// not the open sky (#464).
+    pub cubes: Option<crate::CubeLight>,
 }
 
 /// Must match `GlassVertex` in `glass.slang`.
@@ -196,9 +205,10 @@ struct GpuGlassFrame {
     pane_heights: u64,
     probes: u64,
     order: u64,
+    cubes: u64,
 }
 
-const _: () = assert!(std::mem::size_of::<GpuGlassFrame>() == 216);
+const _: () = assert!(std::mem::size_of::<GpuGlassFrame>() == 224);
 
 /// The panes and their passes (D-065's part 4).
 pub struct Glass {
@@ -834,6 +844,7 @@ impl Glass {
         if !farthest_first.is_empty() {
             order.write(0, &farthest_first);
         }
+        let cubes = params.cubes.filter(|_| self.look.cubes);
         let gpu = GpuGlassFrame {
             view_proj: params.view_proj.to_cols_array(),
             camera: params.camera.extend(0.0).to_array(),
@@ -865,6 +876,7 @@ impl Glass {
             pane_heights: self.heights.as_ref().map_or(0, Buffer::address),
             probes: params.probes.map_or(0, |p| p.address),
             order: order.address(),
+            cubes: cubes.map_or(0, |c| c.set),
         };
         frame_buffer.write(0, &[gpu]);
         // The frame's depth by its sampled handle, known once the graph runs.
@@ -928,6 +940,9 @@ impl Glass {
             .image(sky.aerial(), ImageAccess::Sampled(fragment))
             .buffer(sky.light.buffer, BufferAccess::ShaderRead(fragment))
             .image(color, ImageAccess::ColorAttachment);
+        if let Some(c) = cubes {
+            draw_pass = draw_pass.image(c.atlas, ImageAccess::Sampled(fragment));
+        }
         if let Some(p) = params.probes {
             draw_pass = draw_pass
                 .buffer(p.data, BufferAccess::ShaderRead(fragment))

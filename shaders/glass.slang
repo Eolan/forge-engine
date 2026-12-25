@@ -18,6 +18,7 @@
 
 import bindless;
 import probes;
+import reflection_cubes;
 import skyframe;
 import skyview;
 import sh;
@@ -100,6 +101,49 @@ static const float ROOM_BACK = 0.08;
 // sheers' note above), 6 G at 2 m; the village's living room reads 8.5 G with rays. An estimate
 // between them. Before, the cloths of a lit room seen from inside it were black.
 static const float ROOM_LAMP = 5.0;
+// Without probes, the level of the cubes a pane's mirror reads (#464): 0 is the cube's face as
+// drawn, CUBE_LAST_LEVEL its roughest. A cube sees the street from its own point, not from the
+// pane: read sharp, a tree's image stands where it does not.
+static const float PANE_CUBE_LEVEL = 2.0;
+// How far the light on a pane's cloths goes to the street cubes' colour (`HEIGHT_COLOUR_SHARE`).
+static const float PANE_CUBE_COLOUR = 0.75;
+
+// What the cubes show a pane at `p` (the scene frame) along its mirror direction `r`: rgb in the
+// units of the sky's luminance times pi, and how much of the point they cover, 0 outside every
+// volume. `cube_light` of meshlet.slang at one level: the ray goes to the volume's walls, and
+// from the cube's point to there. A ray that leaves a house's outer face leads away from its
+// rooms (`cube_pick`'s facing), so the street's cubes answer.
+float4 pane_cube_light(CubeSet* set, float3 p, float3 r)
+{
+    uint below = uint(floor(PANE_CUBE_LEVEL));
+    float3 toward = float3(abs(r.x) > 1e-6 ? r.x : 1e-6, abs(r.y) > 1e-6 ? r.y : 1e-6, abs(r.z) > 1e-6 ? r.z : 1e-6);
+    uint found[CUBE_PICKED];
+    float weight[CUBE_PICKED];
+    float cover;
+    cube_pick(set, p, r, false, found, weight, cover);
+    float3 sum = float3(0.0);
+    float total = 0.0;
+    for (uint k = 0u; k < CUBE_PICKED; k++)
+    {
+        if (found[k] >= set[0].count)
+            continue;
+        Cube c = set[0].cubes[found[k]];
+        float3 along = cube_turned(c, toward);
+        along = float3(abs(along.x) > 1e-6 ? along.x : 1e-6, along.y, abs(along.z) > 1e-6 ? along.z : 1e-6);
+        float3 from_inside = clamp(cube_turned(c, p), c.lo.xyz, c.hi.xyz);
+        float3 a = (c.hi.xyz - from_inside) / along;
+        float3 b = (c.lo.xyz - from_inside) / along;
+        float3 far_side = max(a, b);
+        float t = min(far_side.x, min(far_side.y, far_side.z));
+        float3 d = normalize(cube_unturned(c, from_inside + along * t - cube_turned(c, c.center.xyz)));
+        float2 uv = (float2(c.tile.xy) + cube_in_tile(d, below)) / float(CUBE_TILES);
+        float w = weight[k];
+        sum += w * g_sampled_images[NonUniformResourceIndex(set[0].image)].SampleLevel(g_samplers[SAMPLER_LINEAR_CLAMP], uv, PANE_CUBE_LEVEL).rgb;
+        total += w;
+    }
+    return float4(total > 0.0 ? sum / total : float3(0.0), total > 0.0 ? cover : 0.0);
+}
+
 // A curtain drawn for the night (D-080 step 2): the lined drapes a household pulls across a
 // window after dark (`GlassPanes::curtain`: whether, and the fabric's colour, the household's
 // choice as the sheers are). It is opaque: CURTAIN_THROUGH of the light on its far side passes,
@@ -207,6 +251,8 @@ struct GlassFrame
     ProbeField* probes;   // D-109: or null; indoors, the room's probes replace the open sky
     uint* order;          // the triangles in the order drawn, farthest first: a pane's blend goes
                           // over those behind it (glass.rs, `back_to_front`)
+    CubeSet* cubes;       // without probes, the reflection cubes a pane seen from the street
+                          // mirrors (D-108, #464); null: none
 };
 
 struct GlassPush
@@ -470,6 +516,25 @@ float4 draw_main(GlassVaryings input) : SV_Target0
         diffuse_pi = ROOM_BACK * far_pi + ROOM_LAMP * room_lamp * (PI / max(f[0].sky_scale, 1e-20));
         // And the glass mirrors its room, as with the probes (D-109), not the sky at the horizon.
         mirror_pi = diffuse_pi;
+    }
+    else if (f[0].cubes != nullptr)
+    {
+        // Without probes, from the street (#464): the pane mirrors what it faces, which the
+        // street cubes hold where one stands, as with probes it takes the probes' light toward
+        // its mirror direction; the open sky where none covers it. From the street that
+        // direction is level and meets the trees and the houses across the way, not the
+        // horizon's sky, the brightest of the dome, of which a double pane sends back a fifth:
+        // the windows of a shaded front were flat pale blue panes, brighter than their rooms.
+        float3 world = input.rel + f[0].camera.xyz;
+        float4 faced = pane_cube_light(f[0].cubes, world, l.mirror);
+        mirror_pi = lerp(sky_pi, faced.rgb, faced.a);
+        // And the light on its cloths and its haze keeps the open sky's amount and takes the
+        // street cubes' colour, as the wall round it does (#420, `HEIGHT_COLOUR_SHARE` in
+        // meshlet.slang): a sheer in a shaded front was the sky's blue in a wall that is not.
+        float4 round = cube_ambient_among(f[0].cubes, world, l.normal, false, false);
+        float amount = dot(round.rgb, float3(0.2126, 0.7152, 0.0722));
+        if (round.a > 0.0 && amount > 1e-5)
+            diffuse_pi = lerp(diffuse_pi, round.rgb * (dot(diffuse_pi, float3(0.2126, 0.7152, 0.0722)) / amount), PANE_CUBE_COLOUR * round.a);
     }
     float3 sky = mirror_pi * (f[0].sky_scale / PI);
     // The pane's haze (#339): what it scatters of what passes is taken from the room behind and

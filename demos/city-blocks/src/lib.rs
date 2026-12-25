@@ -5058,6 +5058,12 @@ impl Demo for Gallery {
                         Vec3::ZERO
                     },
                     probes,
+                    // Without probes, what a pane seen from the street mirrors (#464).
+                    cubes: if probes.is_none() {
+                        self.renderer.cube_light(frame.slot)
+                    } else {
+                        None
+                    },
                 },
                 taa_frame.color,
                 targets.depth,

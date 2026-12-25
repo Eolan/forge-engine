@@ -560,6 +560,16 @@ pub fn glass_sheers(default: bool) -> Spec<bool> {
     )
 }
 
+/// Without probes, the street cubes in the panes' mirror and in their cloths' colour (#464).
+pub fn glass_cubes(default: bool) -> Spec<bool> {
+    Spec::bool(
+        "r.glass.cubes",
+        default,
+        "Without rays: a pane seen from the street mirrors what the street cubes hold, and its \
+         cloths take their colour; off, the open sky's, a pale blue pane.",
+    )
+}
+
 /// The curtains households draw for the night behind the clear panes (D-080 step 2).
 pub fn glass_curtains(default: bool) -> Spec<bool> {
     Spec::bool(

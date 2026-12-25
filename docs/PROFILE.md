@@ -1838,6 +1838,9 @@ something stands out). Two things to watch:
       each frame does not show on the CPU (`cpu/declare passes` 3.41 and 3.34 ms).
     - *2026-12-13, the curtains (D-080 step 2):* the house front at 21:00, the laptop
       power-capped: `glass/draw` 0.107 ms with and without them, `glass/requests` 0.025.
+    - *2026-12-25, the street cubes in the panes' mirror without rays (#464):* the house front
+      at 15:00 on the laptop, the tier without rays, 800 x 450, one run each: `glass/draw`
+      0.023 ms without them (`r.glass.cubes 0`) and 0.043 ms with.
   - *2026-10-18, ReSTIR DI and the street lamps (D-065):* the village at 22:00 under DLAA, the
     serial frame (`FORGE_ASYNC=0`), best of three.
     - **`--lamp-restir`, every lamp by ReSTIR, in the hall:** `shadow/lamp restir` takes

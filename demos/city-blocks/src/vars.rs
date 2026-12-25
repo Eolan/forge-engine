@@ -71,6 +71,8 @@ pub(crate) struct RenderVars {
     glass_sheers: Var<bool>,
     /// The curtains drawn for the night (`r.glass.curtains`, D-080 step 2).
     glass_curtains: Var<bool>,
+    /// Without probes, the street cubes in the panes' mirror (`r.glass.cubes`, #464).
+    glass_cubes: Var<bool>,
     /// Rays meet fading instances by chance matching their drawn share (`r.rays.fade`, D-110).
     ray_fade: Var<bool>,
     /// The settings that are a bit of the culling flags: shadows, reflections, culling, LOD and
@@ -393,6 +395,7 @@ impl Gallery {
             ),
             glass_sheers: s.add(rs::glass_sheers(true)),
             glass_curtains: s.add(rs::glass_curtains(true)),
+            glass_cubes: s.add(rs::glass_cubes(true)),
             ray_fade: s.add_from(rs::ray_fade(false), false, self.renderer.fade_rays),
             pom: s.add(rs::pom(self.renderer.relief.enabled)),
             pom_steps: s.add(rs::pom_steps(i64::from(self.renderer.relief.steps))),
@@ -930,6 +933,7 @@ impl Gallery {
         if let Some(glass) = self.glass.as_mut() {
             glass.look.sheers = s.get(v.glass_sheers);
             glass.look.curtains = s.get(v.glass_curtains);
+            glass.look.cubes = s.get(v.glass_cubes);
         }
         self.renderer.relief = forge_render::parallax::ReliefSettings {
             enabled: s.get(v.pom),

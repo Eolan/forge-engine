@@ -1,0 +1,68 @@
+Without rays a pane seen from the street mirrors what the street cubes hold, and its cloths take their colour (#464).
+2026-12-25
+
+RTX 5060 Laptop, the serial frame (FORGE_ASYNC=0), the village at 600 m, `--set r.rays=0`, 800 x 450, linear light at one
+exposure (cd/m2), frame 560 of 600. The map check's house view: --view=77.2,1.7,-183.9,146.8,0, a front in the shade
+at 15:00 that faces a green with trees. In brackets: the blue over the luminance.
+
+THE FAULT
+  The windows of a house front seen from the street were flat pale blue panes, brighter than the rooms behind them.
+                                  without rays              with rays
+  two windows with their sheers   2482 (1.16)  2247 (1.20)   967 (0.99)   917 (0.98)
+  the same, bare (r.glass.sheers 0) 1517 (1.06)  1446 (1.12)   779 (0.85)   760 (0.85)
+  the fanlight over the door      1286 (1.28)                389 (0.88)
+  the wall between the windows    2785 (0.92)               2269 (1.03)
+
+THE CAUSE
+  Without probes a pane took the open sky along its mirror direction (D-109's recorded limit) and the open sky's light on
+  its cloths. From the street the mirror direction is level: it meets the trees and the houses across the way, not the
+  horizon's sky, the brightest of the dome, of which a double pane sends back a fifth. And a sheer was the sky's blue
+  in a wall that takes the street cubes' colour (#420).
+
+WHAT WAS TRIED FIRST
+  A level mirror direction given the open hemisphere's mean in place of the horizon's sky: a bare pane 1517 -> 1300, its
+  blue 1.06 -> 1.00. The right term, not enough: what the pane faces is darker than any mean of the open sky.
+
+THE CHANGE (shaders/glass.slang `draw_main`, `pane_cube_light`; crates/forge-render/src/glass.rs `GlassParams::cubes`)
+  The glass pass takes the reflection cubes as the particles' pass does. Without probes, a pane seen from the street:
+  - mirrors what the street cubes show along its mirror direction, at their level 2 of 4 (a cube sees the street from its
+    own point: sharp, a tree's image stands where it does not); the open sky where no cube covers it;
+  - the light on its cloths and its haze keeps the open sky's amount and goes three quarters of the way to the street
+    cubes' colour, as the wall round it (HEIGHT_COLOUR_SHARE).
+  `r.glass.cubes 0` gives the frame as it was: 0 pixels at tolerance 0.
+
+THE WINDOWS WITH THEIR SHEERS, BY THE HOUR (the two windows, the fanlight; before -> now, with rays)
+  noon             3207 (1.11) -> 2652 (0.86), 2162 (0.86)     2704 (1.18) -> 2179 (0.86), 1792 (0.87)     1830 -> 1370, 922
+  15:00            2482 (1.16) -> 1945 (0.90),  967 (0.99)     2247 (1.20) -> 1704 (0.90),  917 (0.98)     1286 ->  776, 389
+  the sun 7.6 up    726 (1.05) ->  503 (1.06),  232 (1.13)      650 (1.06) ->  423 (1.05),  219 (1.09)      508 ->  193,  85
+  19:00, lamps on   4.8 -> 4.8, 4.2                              0.3 -> 0.3, 0.1                             1.4 -> 1.4, 1.0
+  The wall between them, without rays and with: 5161 and 5698 at noon, 2785 and 2269 at 15:00, 911 and 580 at the low sun.
+
+BARE AT 15:00 (before -> the mirror alone -> with the colour, with rays)
+  1517 (1.06) -> 976 (0.82) -> 976 (0.81), 779 (0.85)      1446 (1.12) -> 903 (0.87) -> 903 (0.82), 760 (0.85)
+
+WHAT IS LEFT
+  - A window with its sheer is still 1.2 times the frame with rays at noon and 2 times at 15:00 and at the low sun
+    (it was 1.5, 2.5 and 3.1 times). What remains is the sheer's own light: 966 cd/m2 without rays at 15:00, 188 with.
+    By the pass's own constants (the reveal's share 0.6, the cloth's albedo 0.45, the glass) the light on the wall round
+    the window gives a cloth 650 to 800: the frame with rays may be the one that reads low. Not settled here; the path
+    reference draws the glass with the probes too, so it does not tell.
+  - A pane no street cube covers (past 40 m from where the camera has been) keeps the open sky.
+  - From its room a pane is as #459 and #463 left it.
+
+OTHER MEASURES
+  A still view, frames 560 and 563 (pixels of 360 000 apart by more than two levels): 701 with the switch off, 702 on.
+  `glass/draw`: 0.023 ms before, 0.043 now (one run each, 800 x 450).
+  With rays: this build against the last, the house view: 0 pixels at tolerance 0.
+  A walk along the street with a frame every twenty: no window changes its tone from one frame to the next.
+  Sharp (level 0) against soft (level 2): house-front-windows.png; with the sheers on they differ little.
+
+CHECKS
+  The gate: 65 suites. The map check with rays (FORGE_ASYNC=0 tools/map-check.sh): 13 of 13 views at 0.
+  The tier's own check (tools/map-check.sh --no-rays) against the set accepted with #463, LDR-FLIP means, the views
+  meant to change: house 0.0210, walk 0.0091, vault 0.0088, garden 0.0063, junction 0.0051, enter 0.0027, room 0.0005,
+  door 0.0004, green 0.0004; air, main, hall and landing at 0. The set is accepted anew.
+  tools/warm.sh: every demo starts on both tiers; the planet fails for its missing elevation map only.
+
+house-front-windows.png   the ground floor at the map check's size: before, the soft mirror (kept), the sharp one, with rays
+bare-and-sheers.png       the windows bare and with their sheers: before, the mirror alone, with rays
