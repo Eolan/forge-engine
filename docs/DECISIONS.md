@@ -14424,6 +14424,20 @@ where the hall's walls stand.
   - **With rays nothing changes, to the bit:** the house front over 210 frames with every stage hashed, old shader against new, parts in no hash; without temporal anti-aliasing the two frames are equal; and the map check's 13 views are at 0 against the laptop's accepted set. From the street without rays the house front changes in 165 pixels of 360 000, the room's far window seen through the near one. `reports/2026-12-23-cloths-without-rays/`.
   - **What the first form taught:** it moved three lines of the path both tiers share. That changed no meaning with rays and still one pixel in 1 440 000 (the compiler's rounding), which DLAA spread to one-level flips on up to 2.4 % of a view; a tolerance of two levels read it as 0 pixels. The new arithmetic stays inside the branch taken without probes, and such a change is checked by the stages' hashes or at a tolerance of 0.
   - **A trap met on the way (#437):** the first plain runs after a shader file changes part from the accepted frame by a level on scattered pixels under DLAA, for the old shader swapped back as for the new one (1 run of 3 and 3 of 5), then settle; the hashed runs and the runs without temporal anti-aliasing never did. A map check run right after a shader's change proves nothing either way: run it again.
+- **Without probes, a bare pane seen from its room too (2026-12-25, #463).** #459 left the bare panes with the open sky along their mirror direction and on their haze. From the room that direction points into the room: the pane laid a pale blue veil over the garden behind it. In the default frame it was the fanlight over the hall's garden door, a blue pane where the frame with rays shows the trees.
+  - **The change:** #459's branch takes every pane seen from behind its glass, not only one with a cloth. A cloth's pixels run the lines they ran; a bare pane's mirror and haze take the room's estimate.
+  - **Measured** (RTX 5060 Laptop, the living room with `r.glass.sheers 0`, the garden through its left and right windows, cd/m² at one exposure, frame 560):
+
+    | | Before | Now | With rays |
+    |---|---|---|---|
+    | Noon | 2 175, 1 386 | 1 077, 561 | 1 179, 891 |
+    | 15:00 | 1 800, 2 253 | 916, 1 555 | 970, 1 700 |
+    | The sun 7.6° up | 432, 344 | 197, 127 | 184, 149 |
+    | 19:00, the lamp on | 6.7, 7.4 | 8.0, 8.3 | 6.3, 5.3 |
+
+  - **By day** the garden goes from 1.3 to 2.4 times the frame with rays to 0.63 to 1.07 times, and its blue over its luminance from 0.72 to 0.95 to 0.65 to 0.77 (with rays 0.60 to 0.86). The right window at noon is as far under as it was over. By night the pane mirrors the lamp-lit room's estimate and reads 27 and 57 % over, where it was 6 and 40 % over.
+  - **The cloths' blue was not the cloths':** the survey of #461 read the sheers as bluer from inside without rays. A sheer keeps the colour of what is behind it in both tiers; what remains with the sheers on (their blue over their luminance 0.93 to 1.05 against 0.83 to 0.87 with rays) is #459's estimate, as recorded above.
+  - **With rays nothing changes:** the branch is the one without probes; the map check's 13 views are at 0. The tier's own set changes in `door`, `hall` and `enter` (the fanlight) and by 31 pixels from the air, and is accepted anew. Figures and pictures: `reports/2026-12-25-bare-pane/`.
   - **In the village's `room` view at 18:00** (RTX 5060 Laptop, linear light at one exposure): the two blinds go from 329 and 273 cd/m² to 852 and 799, where the wall between the windows is 557 and the garden through them 983. They glow with the daylight, a little under the view outside. The room's other pixels do not move.
   - **Unchanged:** without probes, 0 px; the `hall`, `landing` and `door` views within 2 px. In the `house` view, 79 px move: an inner pane seen through a window, whose camera side is a room, takes the light of the room beyond it. Image: `reports/2026-12-07-blinds/room-before-after.png`.
 

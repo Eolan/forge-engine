@@ -1,0 +1,45 @@
+Without rays a bare pane seen from its room mirrors the room, not the open sky (#463). 2026-12-25
+
+RTX 5060 Laptop, the serial frame (FORGE_ASYNC=0), the village at 600 m, `--set r.rays=0`, 800 x 450, linear light at one
+exposure (cd/m2), frame 560 of 600. The living room: --view=72.0,1.6,-173.6,56.0,-12.
+
+HOW IT WAS FOUND
+  The survey of #461 had the window's cloths bluer from inside without rays. With the sheers off (`r.glass.sheers 0`) the
+  windows were as blue: a sheer keeps the colour of what is behind it in both tiers. Behind it was a veil on the glass.
+    the sheers' blue over their luminance, 15:00: without rays 1.05 and 1.02 (upper), 0.96 and 0.93 (lower);
+    with rays 0.83 to 0.87; the path 0.82 to 0.86.
+
+THE CAUSE
+  Without probes the glass pass gave a pane the open sky along its mirror direction and the open sky's light on its haze.
+  From the room that direction points into the room. With probes a pane seen from a room mirrors the room (D-109); #459
+  gave the panes with a cloth an estimate of the room's light; a bare pane kept the sky.
+
+THE CHANGE (shaders/glass.slang, `draw_main`)
+  The branch #459 made for a cloth seen from behind its glass now takes every pane seen from behind its glass. A cloth's
+  pixels run the lines they ran; a bare pane's mirror and haze take the room's estimate (ROOM_BACK of the daylight on the
+  outer face, and the room's lamp).
+
+THE GARDEN THROUGH THE BARE PANES (the living room, `r.glass.sheers 0`; the left window, the right; in brackets the blue
+over the luminance)
+                      before                      now                         with rays
+  noon                2175 (0.89)  1386 (0.95)    1077 (0.65)   561 (0.77)    1179 (0.60)   891 (0.74)
+  15:00               1800 (0.90)  2253 (0.83)     916 (0.68)  1555 (0.72)     970 (0.65)  1700 (0.72)
+  the sun 7.6 deg up   432 (0.78)   344 (0.72)     197 (0.67)   127 (0.77)     184 (0.68)   149 (0.86)
+  19:00, the lamp on   6.7 (0.48)   7.4 (0.48)     8.0 (0.50)   8.3 (0.49)     6.3 (0.48)   5.3 (0.47)
+  By day the level goes from 1.3 to 2.4 times the frame with rays to 0.63 to 1.07 times, and the colour to within 0.05
+  but for the right window at the low sun. The right window at noon is as far under as it was over (0.63 against 1.56).
+  By night the pane mirrors the lamp-lit room's estimate and reads 27 and 57 % over (it was 6 and 40 % over).
+
+THE DEFAULT FRAME
+  The windows of the village's rooms have sheers, which #459 covered. What changes is the bare panes seen from inside:
+  the fanlight over the hall's garden door, a pale blue pane before, shows the trees behind it (hall-fanlight.png).
+  tools/map-check.sh --no-rays against the set accepted with #462, LDR-FLIP means: door 0.0088, hall 0.0048,
+  enter 0.0047, air 0.0006 (31 pixels: panes seen through a house from their rooms' side); the other nine at 0.
+
+living-room-bare-windows.png   the living room's windows with the sheers off: before, now, with rays
+hall-fanlight.png              the door's and the hall's views of the map check without rays: before, now, where they differ
+
+CHECKS
+  The gate: 65 suites. tools/warm.sh: every demo starts on both tiers (the planet fails for its missing elevation map
+  only). The map check with rays: 13 of 13 views at 0 (its first run right after the shader's change had the garden
+  parted by two different frames, the run's noise, and said to run it again: #437). The tier's own set is accepted anew.

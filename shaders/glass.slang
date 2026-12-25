@@ -424,7 +424,7 @@ float4 draw_main(GlassVaryings input) : SV_Target0
     // The light on a blind's far side, which its cloth lets through (#424): the probes' there,
     // the open sky's without them (#459).
     float3 far_pi = float3(0.0);
-    // Whether the pane is seen from its room: the probes' rooms tell; without them, a cloth seen
+    // Whether the pane is seen from its room: the probes' rooms tell; without them, a pane seen
     // from behind its glass is (the modules' glass faces the street, #459).
     bool from_room = false;
     // D-109: when probes are bound, panes facing an enclosed room take the room's probes for
@@ -453,11 +453,14 @@ float4 draw_main(GlassVaryings input) : SV_Target0
             far_pi = min(far_pi, 2.0 * max(open_far, float3(0.0)));
         }
     }
-    else if (l.inside && (l.blind > 0.0 || l.sheer > 0.0 || l.curtain > 0.0))
+    else if (l.inside)
     {
         // Without probes (#459): the daylight on the window's outer face comes through the cloth,
         // and its near face takes what the room sends back of it, not the open sky's light on a
-        // face that looks into a room.
+        // face that looks into a room. A bare pane too (#463): from its room its mirror direction
+        // points into the room, and with the open sky there it laid a pale blue veil over the
+        // garden (the living room's bare windows 1 800 and 2 253 cd/m2 where the frame with rays
+        // has 970 and 1 700; 916 and 1 555 now), and the hall's fanlight was a blue pane.
         from_room = true;
         far_pi = max(sh_irradiance(f[0].sky_light, -l.normal), float3(0.0));
         // The room's lamp too, as `lamp` below, in the sky's units. All of it stays in this
