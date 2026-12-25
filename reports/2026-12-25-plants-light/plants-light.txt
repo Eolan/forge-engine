@@ -1,0 +1,80 @@
+Without rays a plant's own leaves and bark take the heights' light, read as their crown's (#462). 2026-12-25
+
+RTX 5060 Laptop, the serial frame (FORGE_ASYNC=0), the village at 600 m, `--set r.rays=0`, 800 x 450, linear light at one
+exposure (`--capture-linear`, cd/m2), frame 560 of 600; the path: `--set r.gi.reference=4`, frame 80 of 90.
+Views: the main street --view=-79.8,1.7,-272.0,-98.3,0; the green 12.9,1.7,-226.0,176.1,-5; the garden
+222.7,1.7,-84.7,137.4,0; the junction 21.6,12,-36.5,-0.0,-30. Hours: 0.5 noon, 0.75 15:00, 0.95 the sun 7.6 degrees up.
+
+THE CAUSE
+  A plant stands in no column of the heights seen from above (#418), and its own pixels took the open sky's whole
+  amount in the street cubes' colour: nothing of its crown, or of the crowns round it, stood between a leaf and the sky.
+  The main street's tree at 15:00, with each term off (crown, trunk; the path 134, 209):
+    as it was 880, 1696      r.gi.heights=0 518, 831      r.gi.heights_cube_colour=0 540, 878
+    r.gi.heights_crowns=0 881, 1697      r.ao=0 1233, 1868      r.gi.screen=0 869, 1689      r.gi.cube_ambient=0 877, 1690
+
+THE CHANGE
+  A plant's pixel takes the heights' light as the rest of the scene does: the march from it goes through the crowns
+  over it (`OPTION_HEIGHT_PLANTS`, `r.gi.heights_plants`, on by default; off, the frame as it was, 0 pixels at tolerance
+  0). It reads that light as its crown's (`height_light_round`): the mean of the half-resolution texels within two of
+  its own that stand within a tenth of its depth and a metre.
+
+LEVELS (before -> now, the path)
+                                        noon                  15:00                 the sun 7.6 degrees up
+  main street: the crown in shade       1092 -> 380  (230)     880 -> 243  (134)     183 -> 53   (27)
+  main street: its trunk                1981 -> 621  (188)    1696 -> 515  (209)     441 -> 156  (36)
+  the green: a big crown's underside    1713 -> 752  (1049)   1370 -> 530  (790)     323 -> 165  (166)
+  the green: the trees in the middle    3550 -> 2906 (2919)   3411 -> 2799 (2829)   1433 -> 1304 (1256)
+  the garden: the row of trees           949 -> 389  (293)     775 -> 234  (179)     201 -> 109  (80)
+  the garden: the single tree           1234 -> 740  (1041)    919 -> 345  (442)     213 -> 105  (86)
+  the garden: the hedge                 1010 -> 564  (433)     932 -> 548  (523)     294 -> 201  (131)
+  the junction: a crown from above                            2286 -> 1748 (2054)
+  Nearer the path in 20 of the 22 cells by the ratio's logarithm, whose mean falls from a factor of 2.75 to 1.48.
+  The two that are not: the single tree at noon (19 % over before, 29 % under now) and the crown from above (11 % over,
+  15 % under). What is not a plant does not move (the lawns: 1026 -> 1026, 5662 -> 5662, 8552 -> 8552).
+  Still over: the leaves and the trunk right under a crown, 1.7 to 2 times and 2.5 to 4.3 times the path's.
+
+A STILL VIEW'S FLICKER (pixels of 360 000 that differ by more than two levels, frames 560 and 563)
+                                        main street   the green
+  before                                1551          1618
+  the texel nearest in depth (trial)    3290          1988
+  the mean within one texel (trial)     2563          1856
+  the mean within two (kept)            2568          1808     (the trial's run of the same: 2469, 1816)
+  the frame with rays                   2450          1897
+  A leaf's texel is another leaf's the next frame, as the picture's jitter moves: its history starts again and it
+  holds a few directions' answer. Read as the crown's, the view flickers as the frame with rays does, whose crowns
+  are as dark: the rise over "before" is the dark leaves against the bright gaps, not this light's noise.
+
+COST
+  The whole frame's GPU time on the main street, one run each: 6.42 ms before, 6.33 with the nearest texel,
+  6.34 and 6.32 with the means. Not measurable at this size; the pass marched these pixels already.
+
+THE FAR TREES AGAINST THE LEAF CARDS (from the air, 1280 x 720, no clouds; reports/2026-12-20-shell-tone's boxes,
+their plain means; air462.sh, air462.py)
+                                        mid_right  mid_left  far_left
+  noon,  before: default frame / cards  0.88       0.95      1.04
+  noon,  now                            0.92       0.97      1.08
+  15:00, before                         0.88       0.96      1.04
+  15:00, now                            0.92       0.99      1.08
+  noon,  before: shells / cards         0.91       0.97      1.06
+  noon,  now                            0.92       0.99      1.08
+  The shells are plants and take the same light; the steps of the ladder stay within 8 % of the cards.
+
+WITH RAYS
+  The main street with rays, this build against this morning's: 0 pixels at tolerance 0. The map check with rays
+  (FORGE_ASYNC=0 tools/map-check.sh): 13 of 13 views at 0; the room parted by 0.000466 on its first run and was equal
+  on a second (#437).
+
+THE TIER'S OWN CHECK (tools/map-check.sh --no-rays against this morning's set, LDR-FLIP means; the views meant to change)
+  main 0.249   walk 0.176   green 0.131   junction 0.126   garden 0.086   house 0.067   vault 0.064   air 0.061
+  door 0.026   enter 0.009  hall 0.008    room 0.006       landing 0.000
+  The outdoor views hold trees; indoors it is the plants seen through the door and the windows. The set is accepted
+  anew with this change (captures/map/accepted-no-rays).
+
+OTHER CHECKS
+  The gate: 65 suites. tools/warm.sh: every demo starts with rays and without; the planet fails for its missing
+  elevation map only, as before on this machine.
+
+main-street.png            the main street at 15:00 without rays before and now, with rays, and by the path
+green-garden-junction.png  the three other views: as it was, the trial (the nearest texel), the path
+from-the-air.png           noon from the air: leaf cards all the way and the default frame, before and now
+reach-trial.py             the trial of the two reaches (REACH 1 or 2) on the pushed shader of 5811d638

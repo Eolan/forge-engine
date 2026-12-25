@@ -151,6 +151,10 @@ pub struct HeightLightSettings {
     /// (`r.gi.heights_cube_colour`, #420): a blocked direction's guessed reflectance is grey, and
     /// the shade came out the sky's blue.
     pub cube_colour: bool,
+    /// Whether a plant's own leaves and bark take this light, read as their crown's
+    /// (`r.gi.heights_plants`, #462). Off, they take the open sky's whole amount, as #418 left
+    /// them: under a crown, six times a path tracer's.
+    pub plants: bool,
     /// Whether a march goes through the plants' crowns as half open (`r.gi.heights_crowns`,
     /// #418): a plant stands in no column of the heights, and the lawn under a tree had the whole
     /// sky. Off, the plants' tops are not drawn.
@@ -177,6 +181,7 @@ impl Default for HeightLightSettings {
             steps: 12,
             street_cubes: false,
             cube_colour: true,
+            plants: true,
             crowns: true,
             crown_density: 0.7,
             crown_clear: 0.4,

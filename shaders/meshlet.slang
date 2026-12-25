@@ -289,6 +289,7 @@ static const uint OPTION_RING_FAR = 1u << 18;
 static const float HEIGHT_COLOUR_SHARE = 0.75;
 static const uint OPTION_HEIGHT_COLOUR = 1u << 26; // the heights' light in the street cubes' colour where one stands (#420, `r.gi.heights_cube_colour`)
 static const uint OPTION_RING_HEIGHTS = 1u << 25; // a ring's draw that is the heights seen from above (D-108 step 6)
+static const uint OPTION_HEIGHT_PLANTS = 1u << 30; // a plant's own leaves and bark take the heights' light, read as their crown's (#462, `r.gi.heights_plants`)
 static const uint OPTION_RING_CROWNS = 1u << 27;  // a ring's draw that is the plants' tops seen from above (#418): what the heights leave out, and nothing else
 static const uint OPTION_RING_ORTHO = 1u << 19;
 public static const uint FLAG_FREEZE_CULLING = 1;
@@ -5205,11 +5206,17 @@ float3 sun_light(Frame* f, float3 albedo, float3 n, float3 geometric, float spec
             // step 6): the sky the buildings round the surface leave, and what they send back.
             // The sky's reflection dims by what its mirror direction meets there.
             float3 open_here = irradiance;
-            // A plant stands in no column of the heights: the open sky's light, and the street
-            // cubes' where they stand, which hold the lawn's green and the walls' colours round
-            // it (the sky's alone left a crown grey-blue where a path's is green).
+            // A plant stands in no column of the heights, and takes the street cubes' colour where
+            // they stand, which hold the lawn's green and the walls' colours round it (the sky's
+            // alone left a crown grey-blue where a path's is green). Its amount is the heights'
+            // too (#462), read as its crown's (`height_light_round`): the march from a leaf goes
+            // through the crowns over it. With the open sky's whole amount, as #418 left it, the
+            // leaves and the trunk under a crown were six and eight times a path's (880 and 1 696
+            // cd/m2 against 134 and 209 at 15:00; 240 and 528 now), pale and flat where the frame
+            // with rays is deep green.
             bool gathered = (f[0].options & OPTION_HEIGHT_LIGHT) != 0u && g_in_heights;
-            if (gathered)
+            bool plant_gathered = (f[0].options & (OPTION_HEIGHT_LIGHT | OPTION_HEIGHT_PLANTS)) == (OPTION_HEIGHT_LIGHT | OPTION_HEIGHT_PLANTS) && !g_in_heights;
+            if (gathered || plant_gathered)
             {
                 irradiance = open_here * max(g_height_light.rgb, float3(0.0));
                 if (reflects)
@@ -5222,8 +5229,8 @@ float3 sun_light(Frame* f, float3 albedo, float3 n, float3 geometric, float spec
                 // over it only where the scene asks (OPTION_HEIGHT_STREETS).
                 // One look through the cubes for both: the rooms' light, and all the cubes' where
                 // the street cubes' colour is wanted (below).
-                // A plant, which stands in no column of the heights, keeps the open sky's amount
-                // and takes the street cubes' colour as the rest does (#418). Their light whole
+                // A plant, which stands in no column of the heights, keeps its amount (the
+                // heights' since #462) and takes the street cubes' colour as the rest does (#418). Their light whole
                 // was one point's view: by a shaded wall it dimmed the trees round it, and what a
                 // room's openings see of them.
                 bool colour_on = (f[0].options & OPTION_HEIGHT_COLOUR) != 0u;
@@ -9535,6 +9542,35 @@ float3 screen_near_at(uint image, uint2 pixel, float z)
 // What the heights seen from above leave a pixel of view depth `z` (D-108 step 6): of the four
 // half-resolution texels round it, the one nearest in depth. `images`: the light's and its view
 // depth's sampled indices (`Frame::height_light`).
+// The same for a plant's own leaf or bark (#462): the mean of the half-resolution texels within
+// two of its own that stand within a tenth of its depth and a metre, its crown's. A leaf's own
+// texel is another leaf's the next frame, as the picture's jitter moves: the history starts again
+// there and the texel holds a few directions' answer. Read alone, a still view's frames three
+// apart differed on 0.91 % of their pixels by more than two levels (0.43 % before the plants took
+// this light); as a crown's, on 0.71 %, which is what the frame with rays has there (0.68 %).
+float4 height_light_round(uint2 images, uint2 pixel, float z)
+{
+    Texture2D<float4> light = g_sampled_images[NonUniformResourceIndex(images.x)];
+    Texture2D<float> depths = g_sampled_images_r[NonUniformResourceIndex(images.y)];
+    int2 last = int2(resolve_push.width / 2u, resolve_push.height / 2u) - int2(1);
+    int2 centre = clamp(int2(pixel >> 1u), int2(0), last);
+    float4 sum = float4(0.0);
+    float weight = 0.0;
+    for (int y = -2; y <= 2; y++)
+    {
+        for (int x = -2; x <= 2; x++)
+        {
+            int2 at = clamp(centre + int2(x, y), int2(0), last);
+            if (abs(depths.Load(int3(at, 0)) - z) <= 0.1 * z + 1.0)
+            {
+                sum += light.Load(int3(at, 0));
+                weight += 1.0;
+            }
+        }
+    }
+    return weight > 0.0 ? sum / weight : float4(1.0);
+}
+
 float4 height_light_at(uint2 images, uint2 pixel, float z)
 {
     Texture2D<float4> light = g_sampled_images[NonUniformResourceIndex(images.x)];
@@ -9683,12 +9719,14 @@ uint shade_pixel<let SHADOWS : int>(uint class_index, uint2 pixel, uint vis)
     if ((f[0].options & OPTION_SCREEN_GI) != 0u && bounce_image != 0xFFFFFFFFu && !grass)
         g_screen_near = screen_near_at(bounce_image, pixel, mul(f[0].view_proj, float4(surface_relative, 1.0)).w);
     g_height_light = float4(1.0);
-    // What the heights do not hold takes the open sky's light (#418): a plant stands in no column
-    // of theirs, and a march from one of its leaves met the lawn in the plant's own shadow, in
-    // place of the sky's light on a leaf that looks down, which holds the ground's.
+    // What the heights do not hold: a plant stands in no column of theirs (#418). It took the open
+    // sky's light whole; since #462 it takes the heights' as its crown holds it
+    // (`height_light_round`), where the scene asks (OPTION_HEIGHT_PLANTS).
     g_in_heights = grass || (f[0].instances[instance_index].flags & INSTANCE_NO_HEIGHTS) == 0u;
     if ((f[0].options & OPTION_HEIGHT_LIGHT) != 0u && f[0].height_light.x != 0xFFFFFFFFu && s.probes == nullptr && g_in_heights)
         g_height_light = height_light_at(f[0].height_light, pixel, mul(f[0].view_proj, float4(surface_relative, 1.0)).w);
+    if ((f[0].options & (OPTION_HEIGHT_LIGHT | OPTION_HEIGHT_PLANTS)) == (OPTION_HEIGHT_LIGHT | OPTION_HEIGHT_PLANTS) && f[0].height_light.x != 0xFFFFFFFFu && s.probes == nullptr && !g_in_heights)
+        g_height_light = height_light_round(f[0].height_light, pixel, mul(f[0].view_proj, float4(surface_relative, 1.0)).w);
     g_near_on = SHADOWS != 0 && f[0].gi_reference != 0u && (s.probes != nullptr || f[0].gi_reference >= GI_REFERENCE_PATH) && s.sky != nullptr && f[0].tlas != 0;
     // The entry's own switch in the test, so an entry without rays holds no ray query (D-108 step 5).
     if (SHADOWS != 0 && g_near_on)

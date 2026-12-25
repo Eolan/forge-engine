@@ -13765,6 +13765,31 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 - **Its level does not move** (the wall 3 274 cd/m² before, 3 273 now). With rays the pass does not run: the map check's 13 views are at 0.
 - **The tier now has a check of its own:** `tools/map-check.sh --no-rays`, its first accepted set made with this change (`docs/PROCESS.md`). The survey's pictures and what else it showed are in `reports/2026-12-25-no-rays-survey/`.
 
+**Amended 2026-12-25: a plant's own leaves and bark take the heights' light, read as their crown's (#462).** Found by the same survey: on the main street a tree in its own shade was pale and flat, its trunk light, where the frame with rays and a path have it deep green.
+- **The cause:** a plant stands in no column of the heights (#418), and its own pixels took the open sky's whole amount, in the street cubes' colour. Nothing of its crown, or of the crowns round it, stood between a leaf and the sky. This replaces "a plant keeps the open sky's amount" of the entries above.
+- **The change** (`shade`, `shaders/meshlet.slang`): a plant's pixel takes the heights' light as the rest of the scene does. The pass marched those pixels already, through the crowns over them. `r.gi.heights_plants 0` gives the frame as it was, to the pixel.
+- **Read as the crown's** (`height_light_round`): the mean of the half-resolution texels within two of the pixel's own that stand within a tenth of its depth and a metre. A leaf's texel is another leaf's the next frame, as the picture's jitter moves, so its history starts again and it holds a few directions' answer.
+- **Measured** (RTX 5060 Laptop, the village at 600 m, 800 x 450, cd/m² at one exposure, frame 560; before → now, the path in brackets):
+
+| | Noon | 15:00 | The sun 7.6° up |
+|---|---|---|---|
+| The main street: a crown in its own shade | 1 092 → 380 (230) | 880 → 243 (134) | 183 → 53 (27) |
+| Its trunk | 1 981 → 621 (188) | 1 696 → 515 (209) | 441 → 156 (36) |
+| The green: a big crown's underside | 1 713 → 752 (1 049) | 1 370 → 530 (790) | 323 → 165 (166) |
+| The green: the trees in the middle | 3 550 → 2 906 (2 919) | 3 411 → 2 799 (2 829) | 1 433 → 1 304 (1 256) |
+| The garden: its row of trees | 949 → 389 (293) | 775 → 234 (179) | 201 → 109 (80) |
+| The garden: its single tree | 1 234 → 740 (1 041) | 919 → 345 (442) | 213 → 105 (86) |
+| The garden: its hedge | 1 010 → 564 (433) | 932 → 548 (523) | 294 → 201 (131) |
+| The junction: a crown from above | | 2 286 → 1 748 (2 054) | |
+
+- **Nearer the path in 20 of the 22 cells** (by the ratio's logarithm, whose mean falls from a factor of 2.75 to 1.48). Not the single tree at noon (19 % over before, 29 % under now), nor the crown from above (11 % over, 15 % under). What is not a plant does not move.
+- **Still over:** the leaves and the trunk right under a crown, 1.7 to 2 times and 2.5 to 4.3 times the path's. The march sends back a crown's light (`crown_light`) for what a crown stops, fitted for the lawn under it (#418, #421).
+- **A still view's flicker** (pixels of 360 000 that differ by more than two levels three frames apart; the main street, the green): 1 551 and 1 618 before; 3 290 and 1 988 with the texel nearest in depth; 2 568 and 1 808 as kept; 2 450 and 1 897 in the frame with rays, whose crowns are as dark. The rise is the dark leaves against the bright gaps, not this light's noise.
+- **Cost:** not measurable (the frame's GPU time on the main street 6.42 ms before, 6.32 now, one run each).
+- **The far trees keep their step** (from the air, the default frame over leaf cards all the way, `reports/2026-12-20-shell-tone`'s boxes): 0.88, 0.95 and 1.04 before, 0.92, 0.97 and 1.08 now, at noon as at 15:00. The shells are plants and take the same light.
+- **With rays nothing changes:** the main street to the pixel at tolerance 0, the map check's 13 views at 0. The tier's own set (`tools/map-check.sh --no-rays`) is accepted anew with this change.
+- Pictures, tables and the trial's patch: `reports/2026-12-25-plants-light/`.
+
 **Tried 2026-12-24, not kept: a long room as more than one cube (#458).** The owner's "follow recommendations" that evening, on mine to measure before building anything for the walls beside doors. Settled figures (frame 560), each a share of the path's.
 - **A cube for each half of the hall** (a room three times longer than wide, 65 of the village's 475 room volumes): the walls beside its door onto the lawn go from 0.47 and 0.53 to 0.85 and 0.80 at 15:00 (0.83 and 0.56 at a low sun, 0.90 and 1.03 at noon). But the hall's whole frame falls from 0.96 to 0.71 at 15:00 (0.90 to 0.76 at noon, 0.77 to 0.64 at a low sun), its walls away from the door from 0.97 and 1.22 to 0.70 and 0.61, and a step of light shows across the hall where the halves meet.
 - **Why:** with one cube the far half has the whole hall's mean, which is about right there. With its own cube it has what that cube's middle sees of the bright half, less than what the hall's bounces bring to its walls.

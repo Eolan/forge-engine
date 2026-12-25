@@ -947,6 +947,9 @@ const OPTION_FULLER_CUTOUTS: u32 = 1 << 29;
 /// `options`, with the heights' light: it takes the street cubes' colour where one stands
 /// (`OPTION_HEIGHT_COLOUR`, #420).
 const OPTION_HEIGHT_COLOUR: u32 = 1 << 26;
+/// `options`, with the heights' light: a plant's own leaves and bark take it, read as their
+/// crown's (`OPTION_HEIGHT_PLANTS`, #462).
+const OPTION_HEIGHT_PLANTS: u32 = 1 << 30;
 /// `options` of a shadow ring's draw: orthographic, its LOD by its texels (`OPTION_RING`).
 const OPTION_RING: u32 = 1 << 16;
 /// With [`OPTION_RING`]: it draws the movers, not the casters that stay.
@@ -7024,6 +7027,11 @@ impl MeshletRenderer {
                     OPTION_HEIGHT_LIGHT
                         | if self.height_settings.cube_colour {
                             OPTION_HEIGHT_COLOUR
+                        } else {
+                            0
+                        }
+                        | if self.height_settings.plants {
+                            OPTION_HEIGHT_PLANTS
                         } else {
                             0
                         }
