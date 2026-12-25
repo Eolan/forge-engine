@@ -150,6 +150,12 @@ an old shader put back as for a new one (#437, #459). Equal the second time, it 
 check says so, keeps the first shot as `NAME.odd.png` and counts the view as equal. Parted
 twice, it is the change. A check read without that rule cost an hour on 2026-12-23: a fix that
 drew the same frame to the bit showed two views off, right after its shader was saved.
+`tools/map-check.sh --no-rays` (2026-12-25, #461) shoots the same views in the tier without rays
+(`--set r.rays=0`, what a first launch picks on an 8 GB laptop, D-111) against a set of its own,
+`captures/map/accepted-no-rays`, its still views at frame 560 once the rooms' cubes have settled.
+About five minutes. Run it after a change to what that tier draws with and the frame with rays
+does not: the rooms' cubes and their openings, the shadow rings, the heights' light, the glass
+without probes. Until it existed two faults of that tier's look were found by hand (#459, #460).
 
 **The light check** (2026-10-25, the audit's step 2): `tools/light-check.sh` shoots the
 village's named views (the house's street, the green, the hall, the door, the room, the

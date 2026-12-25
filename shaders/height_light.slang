@@ -228,9 +228,15 @@ void trace_main(uint3 id : SV_DispatchThreadID)
     float3 tangent = normalize(abs(n.y) < 0.99 ? cross(float3(0.0, 1.0, 0.0), n) : cross(float3(1.0, 0.0, 0.0), n));
     float3 bitangent = cross(n, tangent);
     // With one pixel in four marched a frame, the noise changes when the round is over and
-    // repeats after four rounds: sixteen frames, which the history's average spans four times,
-    // so a still view's light stands still.
-    uint cycle = g[0].spacing > 1u ? (g[0].frame >> 2u) & 3u : g[0].frame;
+    // repeats after sixteen rounds: sixty-four frames, the history's own span. It repeated
+    // after four (sixteen frames, which the history spans four times, so that a still view's
+    // light stands still): a pixel then had four sets of directions for good, and a flat wall
+    // in the shade showed them as blotches some ten pixels across, 1.75 % of its light where
+    // the frame with rays has 0.43 % (#461). Sixteen sets leave 0.79 %, at the same cost a
+    // frame, and a still view's frames differ as little as they did (0.17 % of its pixels by
+    // more than two levels, three frames apart or fifteen). Thirty-two, with a history twice
+    // as long, gain nothing more.
+    uint cycle = g[0].spacing > 1u ? (g[0].frame >> 2u) & 15u : g[0].frame;
     float turn = noise_at(pixel, cycle, float2(0.06711056, 0.00583715));
     float ring = noise_at(pixel, cycle, float2(0.00583715, 0.06711056));
     float start = noise_at(pixel, cycle, float2(0.0331, 0.0719));

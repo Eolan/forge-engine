@@ -13747,6 +13747,24 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 
 *Its check.* 0 pixels with rays against `main`; validation and sync validation without ray queries on both paths; the bar with its smoke and its fog against the rays' at one exposure; the cost of each part.
 
+**Amended 2026-12-25: the heights' light takes sixteen sets of directions a pixel, not four (#461).** Found by setting the map check's views without rays beside the same with rays: the house's shaded front was mottled, blotches some ten pixels across, where the frame with rays is smooth.
+- **The cause:** the pass marches four directions a pixel a round and repeated its noise after four rounds, so that the history's average holds still. A pixel then had four sets of directions for good, and the three by three filter spread each pixel's error over its neighbours.
+- **The change** (`trace_main`, `shaders/height_light.slang`): the noise repeats after sixteen rounds, sixty-four frames, the history's own span. The same directions a frame, the same cost.
+- **Measured** (RTX 5060 Laptop, the house front at 15:00, 800 x 450, frame 560; the blotches are the standard deviation of a flat stretch of wall's light blurred over 5 pixels less the same over 31, as a share of its mean):
+
+| | Blotches | A still view's pixels that differ by more than two levels, three frames apart |
+|---|---|---|
+| With rays | 0.43 % | |
+| Without rays, four sets (before) | 1.75 % | 0.17 % |
+| Sixteen sets (now) | 0.79 % | 0.17 % |
+| Eight sets | 1.18 % | 0.18 % |
+| Thirty-two sets, the history twice as long | 0.77 % | 0.17 % |
+| Four sets of 8 directions, of 16 | 1.18 %, 0.80 % | |
+
+- **Why not more directions:** eight cost 0.24 ms more in `gi/height trace` at 800 x 450 and sixteen 0.47, for what the sets give free. The sets of a pixel laid out together over one spiral gave nothing (1.60 % at four, 1.31 % at eight): the error is in what a direction meets, not in where the directions fall.
+- **Its level does not move** (the wall 3 274 cd/m² before, 3 273 now). With rays the pass does not run: the map check's 13 views are at 0.
+- **The tier now has a check of its own:** `tools/map-check.sh --no-rays`, its first accepted set made with this change (`docs/PROCESS.md`). The survey's pictures and what else it showed are in `reports/2026-12-25-no-rays-survey/`.
+
 **Tried 2026-12-24, not kept: a long room as more than one cube (#458).** The owner's "follow recommendations" that evening, on mine to measure before building anything for the walls beside doors. Settled figures (frame 560), each a share of the path's.
 - **A cube for each half of the hall** (a room three times longer than wide, 65 of the village's 475 room volumes): the walls beside its door onto the lawn go from 0.47 and 0.53 to 0.85 and 0.80 at 15:00 (0.83 and 0.56 at a low sun, 0.90 and 1.03 at noon). But the hall's whole frame falls from 0.96 to 0.71 at 15:00 (0.90 to 0.76 at noon, 0.77 to 0.64 at a low sun), its walls away from the door from 0.97 and 1.22 to 0.70 and 0.61, and a step of light shows across the hall where the halves meet.
 - **Why:** with one cube the far half has the whole hall's mean, which is about right there. With its own cube it has what that cube's middle sees of the bright half, less than what the hall's bounces bring to its walls.

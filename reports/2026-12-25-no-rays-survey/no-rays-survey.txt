@@ -1,0 +1,47 @@
+The tier without rays beside the frame with rays: a first survey, and a check of its own (#461). 2026-12-25
+
+RTX 5060 Laptop, the serial frame (FORGE_ASYNC=0), Rust 1.101, main at ccaf2e7c with the changes of this commit.
+`tools/map-check.sh --no-rays` shoots the map check's ten views and three walked paths with `--set r.rays=0`, the
+still views at frame 560 of 600 (once the rooms' cubes have settled), and compares them with
+captures/map/accepted-no-rays. The first accepted set was made with this commit; a second run repeats it on all 13.
+
+THE SURVEY: each view without rays against the accepted one with rays (LDR-FLIP, mean; every view differs, as two
+ways of lighting do; this ranks where to look, it is no measure of a fault)
+  main 0.285   walk 0.230   landing 0.208   enter 0.201   door 0.189   house 0.172   junction 0.167
+  vault 0.158  hall 0.153   garden 0.149    green 0.147   room 0.142   air 0.116
+
+WHAT THE PICTURES SHOWED
+  1. The house's shaded front is mottled without rays, smooth with (house-front.png, shaded-wall.png).
+     FIXED in this commit: the heights' light took four sets of directions a pixel for good; it takes sixteen.
+       blotches on a flat stretch of the wall (the deviation of its light blurred over 5 pixels less the same over 31,
+       a share of its mean; 800 x 450, frame 560):
+         with rays 0.43 %     without rays, before 1.75 %     now 0.79 %
+         eight sets 1.18 %    thirty-two sets with a history twice as long 0.77 %
+         8 directions a set 1.18 % (0.24 ms more a frame)     16 directions 0.80 % (0.47 ms more)
+         the sets laid out together over one spiral: 1.60 % at four sets, 1.31 % at eight
+       a still view's pixels that differ by more than two levels three frames apart: 0.17 % before and now
+       the wall's level: 3274 cd/m2 before, 3273 now; `gi/height trace` 0.36 ms before, 0.40 now (one run each)
+  2. A tree in its own shade is pale and flat, its trunk light (tree-in-shade.png, the main street).
+     FILED as #462, not fixed. At 15:00, cd/m2 at one exposure:
+                               without rays   with rays   the path
+       the crown, in shade     880            139         134
+       its trunk               1696           207         209
+       the lawn in its shade   1026           756         617
+       the sunlit paving       7882           7377        7667
+  3. A window's sheer and blind seen from inside are bluer than with rays (indoors-with-and-without-rays.png, the
+     room). KNOWN: #459's estimate takes the open sky's light on the pane's outer face. Not looked into further.
+  4. The windows of a shaded front seen from the street are blue without rays, neutral with (house-front.png).
+     KNOWN: without probes a pane mirrors the open sky (D-109).
+  5. Indoors the two tiers are near each other at this hour (the hall, the door, the room, the landing).
+
+THE MAP CHECK'S RULE FOR A VIEW THAT PARTS, TIGHTENED
+  With rays, right after the shader's change, the garden parted from the accepted frame on both of its runs, by
+  0.000753 and 0.000659: two different frames, so the run's noise both times (#437), where yesterday's rule read
+  "parted twice" as the change. The check now compares the two runs: the same frame twice is the change; two
+  different frames are noise, and it says to run the check again. Run again, all 13 views were at 0.
+
+outdoors-with-and-without-rays.png   the house, the green, the main street, the junction: with rays left, without right
+indoors-with-and-without-rays.png    the hall, the door, the room, the landing
+house-front.png                      the shaded front and its windows, before the fix
+shaded-wall.png                      a flat stretch of that wall without rays before, now, and with rays
+tree-in-shade.png                    the tree on the main street

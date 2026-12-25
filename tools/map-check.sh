@@ -8,11 +8,19 @@
 #
 #   tools/map-check.sh            shoot, compare with captures/map/accepted, keep the run
 #   tools/map-check.sh --accept   the same, then make this run the accepted set
+#   tools/map-check.sh --no-rays  the same views in the tier without rays (`--set r.rays=0`, what a
+#                                 first launch picks on an 8 GB laptop, D-111), against a set of its
+#                                 own, captures/map/accepted-no-rays; with --accept, that set (#461)
+#
+# Without rays a still view is shot at frame 560 of 600, not 200 of 240: the rooms' cubes settle
+# over rounds 240 frames apart, and a room reads 10 to 40 % low before (D-108, 2026-12-24). About
+# five minutes. The walked paths keep their frames: they show the tier as a scripted walk-in does.
 #
 # A view that parts from the accepted one by a hair (a mean under FORGE_MAP_AGAIN, 0.005) is shot
 # a second time: on the laptop a run in a few parts by a level on scattered pixels under DLAA,
 # and the first runs after a shader's change nearly always do (#437, #459). Equal the second
-# time, it was the run and counts as equal; parted twice, it is the change.
+# time, it was the run and counts as equal. Parted twice by the same frame, it is the change;
+# by two different frames, it was the run both times and the check is to be run again.
 #
 # FORGE_MAP_ARGS: more arguments for every shot (`--probe-rooms` to see a change behind a switch).
 #
@@ -23,7 +31,25 @@ export FORGE_CFG=none
 set -uo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 accept=0
-[ "${1:-}" = "--accept" ] && accept=1
+tier=
+tier_args=()
+still_frames=240
+still_frame=200
+for arg in "$@"; do
+  case $arg in
+    --accept) accept=1 ;;
+    --no-rays)
+      tier=-no-rays
+      tier_args=(--set r.rays=0)
+      still_frames=600
+      still_frame=560
+      ;;
+    *)
+      echo "usage: tools/map-check.sh [--no-rays] [--accept]" >&2
+      exit 2
+      ;;
+  esac
+done
 if [ -n "${FORGE_GPU_LOCK:-}" ]; then
   lock=$FORGE_GPU_LOCK
 elif [ -n "${LOCALAPPDATA:-}" ] && command -v cygpath > /dev/null; then
@@ -32,8 +58,8 @@ else
   lock=${TMPDIR:-/tmp}/forge-gpu.lock
 fi
 stamp=$(date +%Y%m%d-%H%M%S)
-out=$root/captures/map/$stamp
-accepted=$root/captures/map/accepted
+out=$root/captures/map/$stamp$tier
+accepted=$root/captures/map/accepted$tier
 mkdir -p "$out"
 size=600
 
@@ -56,18 +82,18 @@ run_shot() {
   shift 3
   FORGE_MONITOR=${FORGE_MONITOR:-secondary} timeout 300 target/release/city-plan.exe \
     --village "$size" --time-of-day 0.75 --fixed-step --frames "$frames" \
-    --capture "$to.png" --capture-frame "$frame" --no-fauna "$@" ${FORGE_MAP_ARGS:-} > "$to.log" 2>&1
+    --capture "$to.png" --capture-frame "$frame" --no-fauna "$@" "${tier_args[@]}" ${FORGE_MAP_ARGS:-} > "$to.log" 2>&1
 }
-# A shot of `name` with the demo's arguments after it: `frames` (240) at a fixed step, the
-# capture at `frame` (200).
+# A shot of `name` with the demo's arguments after it: `frames` (240, or 600 without rays) at a
+# fixed step, the capture at `frame` (200, or 560).
 shoot() {
   local name=$1
   shift
   shot_args[$name]="$*"
-  shot_frames[$name]=${frames:-240}
-  shot_frame[$name]=${frame:-200}
+  shot_frames[$name]=${frames:-$still_frames}
+  shot_frame[$name]=${frame:-$still_frame}
   # shellcheck disable=SC2086
-  run_shot "$out/$name" "${frames:-240}" "${frame:-200}" "$@"
+  run_shot "$out/$name" "${frames:-$still_frames}" "${frame:-$still_frame}" "$@"
   local status=$?
   local gpu
   gpu=$(sed 's/\x1b\[[0-9;]*m//g' "$out/$name.log" | grep -oE 'gpu: [0-9.]+ ms' | head -1)
@@ -116,6 +142,7 @@ if [ -d "$accepted" ]; then
   skipped=0
   worst=0
   noise=0
+  unsettled=0
   for shot in "${shots[@]}"; do
     name=$(basename "$shot")
     if [ -f "$accepted/$name" ]; then
@@ -148,7 +175,15 @@ if [ -d "$accepted" ]; then
             mean=0
             flip="mean $second"
           else
-            echo "$name: mean $mean, and ${second:-not compared} on a second run: parted twice"
+            # Parted twice. A change gives the same frame both times; the run's noise does not.
+            same=$(target/release/imgdiff "$shot" "$out/$view.again.png" 2>&1 | grep -oE 'mean [0-9.]+' | head -1)
+            same=${same#mean }
+            if awk -v m="${same:-1}" 'BEGIN { exit !(m + 0 == 0) }'; then
+              echo "$name: mean $mean, and the same frame on a second run: the change"
+            else
+              echo "$name: mean $mean, then ${second:-not compared} on a second run, the two runs apart by ${same:-?}: the run twice (#437), not settled: run the check again"
+              unsettled=$((unsettled + 1))
+            fi
           fi
         else
           echo "$name: ${flip:-identical}"
@@ -165,6 +200,10 @@ if [ -d "$accepted" ]; then
   echo "== $compared of ${#shots[@]} views compared, the largest mean $worst"
   if [ "$noise" -gt 0 ]; then
     echo "== $noise parted on the first run and were equal on a second: the laptop's run-to-run noise (#437)"
+  fi
+  if [ "$unsettled" -gt 0 ]; then
+    echo "== $unsettled parted twice by two different frames: noise both times, most likely right after a"
+    echo "   shader's change. Run the check again before reading it."
   fi
   if [ "$skipped" -gt 0 ]; then
     echo "== $skipped NOT COMPARED: the accepted set is of another window size or missing a view. To check"
