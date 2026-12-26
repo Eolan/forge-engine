@@ -90,4 +90,6 @@ hall-at-night.png               the hall and the door views at 21:00: before, no
 indoors-by-day.png              the map check's indoor views at 15:00, before and now (metered pictures)
 survey-indoors-at-night.png     the survey: four views indoors at 21:00, without rays and with (before the change)
 survey-outdoors-at-night.png    five views outdoors
+lit-window-glow.png             the survey's other find outdoors (#468, not fixed): a lit window's glow on its own wall
+                                at 21:00, the same crop now, with r.gi.screen 0, r.gi.heights 0 and r.gi.cube_ambient 0
 night.sh, err466.py             the night's capture script; the table of errors
