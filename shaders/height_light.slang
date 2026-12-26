@@ -36,6 +36,11 @@ struct Gather
     uint spacing;                   // half-resolution pixels between two marched ones, each way: 1 all, 2 one in four
     uint2 first;                    // the first marched pixel: it goes round with the frames
     uint pad;
+    // The panes' pass alone (`panes_main`, #465):
+    float4* panes;                  // each pane's middle and its outward normal as given, two float4 (glass.rs, `pane_places`)
+    float4* pane_rows;              // each pane's transform, three rows of a 3 x 4 matrix; all zero: hidden
+    float4* pane_light;             // out, a float4 a pane: rgb the share of the open sky's irradiance its outer face takes, a the frames it is the mean of
+    float4 pane_origin;             // xyz: where the heights' camera stands in the scene's frame, the panes'
 };
 
 struct Push
@@ -271,6 +276,74 @@ void trace_main(uint3 id : SV_DispatchThreadID)
     if (any(isnan(written)) || any(isinf(written)))
         written = float4(1.0);
     result[id.xy] = written;
+}
+
+// Directions a pane's march takes a frame: a pane is one point, with no neighbours to share with.
+static const uint PANE_DIRECTIONS = 16u;
+
+// One thread a pane of the glass (#465): the share of the open sky's irradiance the heights leave
+// its outer face, gathered as `trace_main` gathers it for the wall round it, and averaged over
+// the frames in the pane's own entry (a pane stands in the scene: nothing to reproject). The
+// glass pass lit a pane's cloths with the open sky's whole amount, 1.15 to 1.6 times the light of
+// the wall round them on a front that faces a green, and more in a narrow street.
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void panes_main(uint3 id : SV_DispatchThreadID)
+{
+    Gather* g = push.gather;
+    uint i = id.x;
+    if (i >= push.width)
+        return;
+    float4 r0 = g[0].pane_rows[3u * i];
+    float4 r1 = g[0].pane_rows[3u * i + 1u];
+    float4 r2 = g[0].pane_rows[3u * i + 2u];
+    float3 outward = g[0].panes[2u * i + 1u].xyz;
+    // A hidden pane, or none.
+    if (!(any(r0 != 0.0) || any(r1 != 0.0) || any(r2 != 0.0)) || dot(outward, outward) < 1e-6)
+        return;
+    float4 middle = float4(g[0].panes[2u * i].xyz, 1.0);
+    float3 p = float3(dot(r0, middle), dot(r1, middle), dot(r2, middle));
+    float3 n = normalize(float3(dot(r0.xyz, outward), dot(r1.xyz, outward), dot(r2.xyz, outward)));
+    HeightSet* set = g[0].heights;
+    float3 origin = p - g[0].pane_origin.xyz;
+    float top;
+    float texel;
+    // Past what the levels hold: the open sky's light, as before.
+    if (!height_over(set, origin, 0u, top, texel))
+    {
+        g[0].pane_light[i] = float4(1.0);
+        return;
+    }
+    // Clear of its house's column.
+    origin += n * (1.5 * texel);
+    float reach = g[0].sun_dir.w;
+    float3 open = sh_irradiance(g[0].sky, n);
+    float3 tangent = normalize(abs(n.y) < 0.99 ? cross(float3(0.0, 1.0, 0.0), n) : cross(float3(1.0, 0.0, 0.0), n));
+    float3 bitangent = cross(n, tangent);
+    uint2 seed = uint2(i & 1023u, i >> 10u);
+    float turn = noise_at(seed, g[0].frame, float2(0.06711056, 0.00583715));
+    float ring = noise_at(seed, g[0].frame, float2(0.00583715, 0.06711056));
+    float start = noise_at(seed, g[0].frame, float2(0.0331, 0.0719));
+    float3 change = float3(0.0);
+    for (uint k = 0u; k < PANE_DIRECTIONS; k++)
+    {
+        // Cosine-weighted round the normal, as `trace_main`'s.
+        float u = (float(k) + ring) / float(PANE_DIRECTIONS);
+        float phi = 2.0 * PI * frac(turn + float(k) * 0.61803399);
+        float r = sqrt(u);
+        float3 d = normalize(tangent * (r * cos(phi)) + bitangent * (r * sin(phi)) + n * sqrt(max(1.0 - u, 0.0)));
+        HeightHit hit = height_march(set, origin, d, reach, g[0].steps, frac(start + float(k) * 0.75487767));
+        float3 open_d;
+        float3 light;
+        change += change_along(g, hit, d, turn, open_d, light);
+    }
+    float3 share = clamp((open + change / float(PANE_DIRECTIONS)) / max(open, float3(1e-5)), float3(0.0), float3(MOST_SHARE));
+    if (any(isnan(share)) || any(isinf(share)))
+        share = float3(1.0);
+    float4 kept = g[0].pane_light[i];
+    float frames = any(isnan(kept)) || any(isinf(kept)) ? 0.0 : max(kept.a, 0.0);
+    float held = min(frames + 1.0, HISTORY_FRAMES);
+    g[0].pane_light[i] = float4(lerp(frames > 0.0 ? kept.rgb : share, share, 1.0 / held), held);
 }
 
 // One spatial pass of a fixed radius: the three by three marched pixels round each half-resolution

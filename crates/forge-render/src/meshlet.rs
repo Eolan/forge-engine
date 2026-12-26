@@ -8826,6 +8826,44 @@ impl MeshletRenderer {
         )));
     }
 
+    /// Declares the pass that gathers, for each pane of a glass, the light the heights seen from
+    /// above leave its outer face (#465), where [`Self::gather_height_light`] gathers the
+    /// camera's view's: the glass pass then lights a pane's cloths as the wall round it
+    /// ([`crate::GlassParams::pane_light`]). `None` where the heights' light is off, under
+    /// probes, without a sky, or with `r.gi.heights_panes` off.
+    pub fn gather_pane_light<'f>(
+        &'f self,
+        graph: &mut FrameGraph<'f>,
+        slot: FrameSlot,
+        targets: DrawTargets,
+        ambient: &AmbientLight,
+        view: crate::height_light::HeightLightView,
+        panes: crate::height_light::PaneLightSource<'f>,
+    ) -> Option<forge_gpu::BufferHandle> {
+        let gpu = self
+            .heights
+            .as_ref()
+            .filter(|_| self.height_light_live() && self.height_settings.panes)?;
+        let (Some(rings), Some(sky), None) = (targets.rings, ambient.sky, ambient.probes) else {
+            return None;
+        };
+        let heights = rings.heights?;
+        let scene = crate::height_light::HeightLightScene {
+            heights,
+            rings: Some(rings.sun()),
+            sky,
+            sun_dir: self.sun_dir,
+            sun_color: self.sun_color,
+            offset: Vec3::ZERO,
+            clouds: ambient.clouds,
+            camera: view.camera,
+        };
+        Some(
+            gpu.light
+                .panes(graph, slot, view.frame, &scene, self.height_settings, panes),
+        )
+    }
+
     /// Tells the rings that what stands within `radius` metres of `center` (the coordinates of
     /// [`forge_world::CellPos::to_f64`]) has changed: its tiles are drawn again.
     pub fn shadow_rings_changed(&self, center: DVec3, radius: f64) {

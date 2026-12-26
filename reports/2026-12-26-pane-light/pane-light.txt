@@ -1,0 +1,64 @@
+Without rays the cloths behind a window's glass take the light the heights leave the wall round them (#465). 2026-12-26
+
+RTX 5060 Laptop, the serial frame (FORGE_ASYNC=0), the village at 600 m, `--set r.rays=0`, 800 x 450, linear light at one
+exposure (cd/m2), frame 560 of 600. The map check's house view, --view=77.2,1.7,-183.9,146.8,0: a front that faces a
+green with trees. Hours: 0.3 is 09:36, 0.5 noon, 0.75 15:00, 0.95 the sun 7.6 degrees up.
+
+THE FAULT
+  From the street, the glass pass lit a pane's cloths (its sheer, its blind, its haze) with the open sky's whole
+  irradiance on that face. The wall the window is set in takes what the heights seen from above leave of it (D-108
+  step 6): 0.45 to 0.68 of it on this front, by the hour. A sheer was lit 1.5 to 2.2 times as the wall it hangs in.
+
+THE CHANGE
+  A pass of the heights' light, `gi/height panes` (height_light.slang `panes_main`): one thread a pane. From the pane's
+  middle, along its outward normal, it marches 16 directions against the heights as `trace_main` does for the wall's
+  pixels (the same hits, crowns, rings and clouds), and averages the share of the open sky's irradiance over the frames
+  in the pane's own entry (64 at most: a pane stands in the scene, nothing to reproject). The glass keeps each pane's
+  middle and normal (`pane_places`) and its light (`Glass::pane_light`); the glass pass multiplies the light on a
+  pane's cloths by its share, then takes the street cubes' colour as before (#464).
+  `r.gi.heights_panes 0` gives the frame as it was: 0 pixels at tolerance 0.
+  Only from the street: seen from its room a pane is as #459 and #463 left it.
+
+IS A PANE'S SHARE THE WALL'S? (the low sun, no direct light on the front; the march shortened with r.gi.heights_reach;
+the panes drawn as a white surface would show their light, terms-trial.py "white"; the wall as drawn)
+                           the two windows' panes     the wall between them
+  reach 8 m                1391, 1128                 1604
+  reach 32 m               1126,  868                 1253
+  reach 256 m (default)     808,  642                  911
+  default over 8 m         0.58, 0.57                 0.57
+  32 m over 8 m            0.81, 0.77                 0.78
+  The same share at every reach: the pass gives a pane what the wall round it takes. (No albedo is assumed: at 8 m
+  nothing is met on this front, and both take the open sky's whole.)
+  The panes' share by the hour (their light with the pass over without it): 09:36 0.68, 0.63; 15:00 0.45, 0.44; the
+  low sun 0.58, 0.54. Pushing the march's start 0.3 m and 0.8 m further out of the wall moves it by 1 to 6 %.
+
+THE WINDOWS WITH THEIR SHEERS (two ground-floor windows; before, which is after #464 -> now; with rays)
+  noon              2652, 2179 -> 2052, 1553     2162, 1792
+  15:00             1945, 1704 -> 1212,  972      967,  917
+  the sun 7.6 up     503,  423 ->  368,  279      232,  219
+  Over the frame with rays: 1.23 and 1.22 -> 0.95 and 0.87 at noon; 2.01 and 1.86 -> 1.25 and 1.06 at 15:00;
+  2.17 and 1.93 -> 1.59 and 1.27 at the low sun. The fanlight (bare) and the wall do not move.
+
+AND WITH RAYS? (#465's other half, read again with this measure)
+  The light on the panes over the wall's, in the frame with rays, over the same in the tier without rays as it is now
+  (where it is the wall's share): 1.02 and 1.02 at 09:36, 0.80 and 0.93 at 15:00, 0.68 and 0.75 at the low sun. With
+  rays a pane's cloths take 0.7 to 1.0 of the wall's light.
+  Two earlier readings were wrong and are withdrawn (2026-12-25, D-109 and #465): "five times less with rays" read the
+  sheer's light from windows with and without their sheers; "half the wall's with rays, 1.15 to 1.6 times it without"
+  divided the wall's luminance by a guessed albedo. Neither measured the wall's share. Shortening the march does.
+
+OTHER MEASURES
+  `gi/height panes`: 0.022 ms; `glass/draw` 0.044 ms (800 x 450, one run).
+  A still view, frames 560 and 563 (pixels of 360 000 apart by more than two levels): 702 before, 703 now.
+  The Vulkan validation: no message in the runs.
+
+CHECKS
+  The gate: 65 suites, with a new test of a pane's place. The map check with rays: 13 of 13 views at 0 (its first
+  run after the shaders' change had the room parted by two different frames, the run's noise, #437; the second was at 0). The tier's own check (tools/map-check.sh --no-rays) against the set accepted with #464, LDR-FLIP means,
+  the views meant to change: house 0.0232, vault 0.0115, walk 0.0070, junction 0.0047, enter 0.0038, garden 0.0037,
+  green 0.0033, air 0.0020, main 0.0008; the hall, the door, the room and the landing at 0 (from its room a pane does
+  not change). The set is accepted anew. tools/warm.sh: every demo starts on both tiers; the planet fails for its
+  missing elevation map only.
+
+house-front-windows.png   the ground floor's windows at 15:00: before, now, with rays
+terms-trial.py            the trial that draws one of the glass pass's terms alone

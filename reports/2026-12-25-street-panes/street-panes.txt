@@ -54,6 +54,9 @@ WHAT IS LEFT
     So with rays a pane's cloths take about half the light of the wall round them (0.47 to 0.58), and without rays
     1.15 to 1.6 times it: the open sky's whole amount, where the wall takes what the heights leave of it. Both part
     from the wall, opposite ways. The path reference draws the glass with the probes, so it does not tell.
+    WITHDRAWN 2026-12-26: the two sentences above divide the wall's luminance by a guessed albedo. Measured by
+    shortening the march (reports/2026-12-26-pane-light/pane-light.txt), the wall takes 0.45 to 0.68 of the open sky's
+    light on this front; without rays the cloths took 1.5 to 2.2 times the wall's, and with rays 0.7 to 1.0 of it.
     (A first reading, in the commit's message: "the sheer's own light, 966 against 188". Those are what a sheer adds
     to its bare window, less the three quarters of the room it hides: not the cloth's light.)
   - A pane no street cube covers (past 40 m from where the camera has been) keeps the open sky.

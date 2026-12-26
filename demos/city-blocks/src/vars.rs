@@ -117,6 +117,7 @@ pub(crate) struct RenderVars {
     height_street_cubes: Var<bool>,
     height_cube_colour: Var<bool>,
     height_plants: Var<bool>,
+    height_panes: Var<bool>,
     height_crowns: Var<bool>,
     /// The rings' filter and cost (`r.shadows.*`, D-108).
     ring_search_taps: Var<i64>,
@@ -515,6 +516,12 @@ impl Gallery {
                  stands (what the shade faces, the sunlit paving and the lawn), not the grey of \
                  a blocked direction's guessed reflectance (#420).",
             )),
+            height_panes: s.add(Spec::bool(
+                "r.gi.heights_panes",
+                self.renderer.height_settings.panes,
+                "Light from the heights: the cloths behind a window's glass take it, gathered at \
+                 each pane, as the wall round them does (#465). Off, the open sky's whole amount.",
+            )),
             height_plants: s.add(Spec::bool(
                 "r.gi.heights_plants",
                 self.renderer.height_settings.plants,
@@ -718,6 +725,7 @@ impl Gallery {
             street_cubes: s.get(v.height_street_cubes),
             cube_colour: s.get(v.height_cube_colour),
             plants: s.get(v.height_plants),
+            panes: s.get(v.height_panes),
             crowns: s.get(v.height_crowns),
             ..self.renderer.height_settings
         };

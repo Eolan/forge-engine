@@ -4727,19 +4727,35 @@ impl Demo for Gallery {
         };
         // The light the heights seen from above leave each surface (D-108 step 6), which the
         // resolve reads in the open sky's place; nothing where it is off or under probes.
+        let height_view = forge_render::height_light::HeightLightView {
+            view_proj: taa_frame.jittered_projection * self.camera.view_rotation(),
+            previous_from_current: taa_frame.previous_from_current,
+            frame: (self.taa.frame_index() % 64) as u32,
+            reset: taa_frame.reset,
+            camera: camera_in_scene,
+        };
         self.renderer.gather_height_light(
             &mut frame.graph,
             frame.slot,
             targets,
             &ambient,
-            forge_render::height_light::HeightLightView {
-                view_proj: taa_frame.jittered_projection * self.camera.view_rotation(),
-                previous_from_current: taa_frame.previous_from_current,
-                frame: (self.taa.frame_index() % 64) as u32,
-                reset: taa_frame.reset,
-                camera: camera_in_scene,
-            },
+            height_view,
         );
+        // And each pane of the glass (#465): its cloths take it as the wall round them does.
+        let pane_light = self
+            .glass
+            .as_ref()
+            .and_then(|glass| glass.pane_light(frame.slot))
+            .and_then(|panes| {
+                self.renderer.gather_pane_light(
+                    &mut frame.graph,
+                    frame.slot,
+                    targets,
+                    &ambient,
+                    height_view,
+                    panes,
+                )
+            });
         self.renderer.capture_reflection_cubes(
             &mut frame.graph,
             frame.slot,
@@ -5064,6 +5080,7 @@ impl Demo for Gallery {
                     } else {
                         None
                     },
+                    pane_light,
                 },
                 taa_frame.color,
                 targets.depth,

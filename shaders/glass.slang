@@ -253,6 +253,9 @@ struct GlassFrame
                           // over those behind it (glass.rs, `back_to_front`)
     CubeSet* cubes;       // without probes, the reflection cubes a pane seen from the street
                           // mirrors (D-108, #464); null: none
+    float4* pane_light;   // without probes, each pane's share of the open sky's irradiance on its
+                          // outer face (rgb) and the frames it is the mean of (a): what the
+                          // heights leave it (#465, height_light.slang `panes_main`); null: none
 };
 
 struct GlassPush
@@ -517,24 +520,36 @@ float4 draw_main(GlassVaryings input) : SV_Target0
         // And the glass mirrors its room, as with the probes (D-109), not the sky at the horizon.
         mirror_pi = diffuse_pi;
     }
-    else if (f[0].cubes != nullptr)
+    else if (f[0].cubes != nullptr || f[0].pane_light != nullptr)
     {
-        // Without probes, from the street (#464): the pane mirrors what it faces, which the
-        // street cubes hold where one stands, as with probes it takes the probes' light toward
-        // its mirror direction; the open sky where none covers it. From the street that
-        // direction is level and meets the trees and the houses across the way, not the
-        // horizon's sky, the brightest of the dome, of which a double pane sends back a fifth:
-        // the windows of a shaded front were flat pale blue panes, brighter than their rooms.
-        float3 world = input.rel + f[0].camera.xyz;
-        float4 faced = pane_cube_light(f[0].cubes, world, l.mirror);
-        mirror_pi = lerp(sky_pi, faced.rgb, faced.a);
-        // And the light on its cloths and its haze keeps the open sky's amount and takes the
-        // street cubes' colour, as the wall round it does (#420, `HEIGHT_COLOUR_SHARE` in
-        // meshlet.slang): a sheer in a shaded front was the sky's blue in a wall that is not.
-        float4 round = cube_ambient_among(f[0].cubes, world, l.normal, false, false);
-        float amount = dot(round.rgb, float3(0.2126, 0.7152, 0.0722));
-        if (round.a > 0.0 && amount > 1e-5)
-            diffuse_pi = lerp(diffuse_pi, round.rgb * (dot(diffuse_pi, float3(0.2126, 0.7152, 0.0722)) / amount), PANE_CUBE_COLOUR * round.a);
+        // Without probes, from the street. The light on its cloths and its haze is what the
+        // heights leave its outer face (#465), as the wall round it takes it: with the open
+        // sky's whole amount a sheer was lit 1.15 to 1.6 times as the wall it hangs in.
+        if (f[0].pane_light != nullptr)
+        {
+            float4 left = f[0].pane_light[input.pane];
+            if (left.a > 0.0)
+                diffuse_pi *= max(left.rgb, float3(0.0));
+        }
+        if (f[0].cubes != nullptr)
+        {
+            // Without probes, from the street (#464): the pane mirrors what it faces, which the
+            // street cubes hold where one stands, as with probes it takes the probes' light toward
+            // its mirror direction; the open sky where none covers it. From the street that
+            // direction is level and meets the trees and the houses across the way, not the
+            // horizon's sky, the brightest of the dome, of which a double pane sends back a fifth:
+            // the windows of a shaded front were flat pale blue panes, brighter than their rooms.
+            float3 world = input.rel + f[0].camera.xyz;
+            float4 faced = pane_cube_light(f[0].cubes, world, l.mirror);
+            mirror_pi = lerp(sky_pi, faced.rgb, faced.a);
+            // And the light on its cloths and its haze keeps the open sky's amount and takes the
+            // street cubes' colour, as the wall round it does (#420, `HEIGHT_COLOUR_SHARE` in
+            // meshlet.slang): a sheer in a shaded front was the sky's blue in a wall that is not.
+            float4 round = cube_ambient_among(f[0].cubes, world, l.normal, false, false);
+            float amount = dot(round.rgb, float3(0.2126, 0.7152, 0.0722));
+            if (round.a > 0.0 && amount > 1e-5)
+                diffuse_pi = lerp(diffuse_pi, round.rgb * (dot(diffuse_pi, float3(0.2126, 0.7152, 0.0722)) / amount), PANE_CUBE_COLOUR * round.a);
+        }
     }
     float3 sky = mirror_pi * (f[0].sky_scale / PI);
     // The pane's haze (#339): what it scatters of what passes is taken from the room behind and

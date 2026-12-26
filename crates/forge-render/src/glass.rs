@@ -26,9 +26,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use bytemuck::{Pod, Zeroable};
 use forge_gpu::{
-    Buffer, BufferAccess, BufferDesc, Device, FRAMES_IN_FLIGHT, FrameGraph, FrameSlot, GpuError,
-    ImageAccess, ImageHandle, MemoryCategory, MemoryLocation, Pipeline, Result, ShaderCompiler,
-    ShaderStage, TransientDesc, VertexPipelineDesc, vk,
+    Buffer, BufferAccess, BufferDesc, BufferHandle, Device, FRAMES_IN_FLIGHT, FrameGraph,
+    FrameSlot, GpuError, GraphBuffer, ImageAccess, ImageHandle, MemoryCategory, MemoryLocation,
+    Pipeline, Result, ShaderCompiler, ShaderStage, TransientDesc, VertexPipelineDesc, vk,
 };
 use glam::{Mat4, Vec3, Vec4};
 
@@ -171,6 +171,10 @@ pub struct GlassParams {
     /// a pane seen from the street mirrors what the street cubes hold along its mirror direction,
     /// not the open sky (#464).
     pub cubes: Option<crate::CubeLight>,
+    /// Without probes, the panes' light as the heights leave it (#465): what
+    /// [`crate::MeshletRenderer::gather_pane_light`] returned for [`Glass::pane_light`] this
+    /// frame. A pane's cloths take that share of the open sky's light, as the wall round it.
+    pub pane_light: Option<BufferHandle>,
 }
 
 /// Must match `GlassVertex` in `glass.slang`.
@@ -206,9 +210,10 @@ struct GpuGlassFrame {
     probes: u64,
     order: u64,
     cubes: u64,
+    pane_light: u64,
 }
 
-const _: () = assert!(std::mem::size_of::<GpuGlassFrame>() == 224);
+const _: () = assert!(std::mem::size_of::<GpuGlassFrame>() == 232);
 
 /// The panes and their passes (D-065's part 4).
 pub struct Glass {
@@ -237,6 +242,11 @@ pub struct Glass {
     /// Each pane's lowest and highest corner as given (#339's blinds) and its sheer (D-080), when
     /// the panes have ids.
     heights: Option<Buffer>,
+    /// Each pane's middle and outward normal as given (#465), when the panes have ids.
+    places: Option<Buffer>,
+    /// Each pane's share of the open sky's light, which the heights' pass averages into
+    /// ([`Self::pane_light`], #465).
+    light: Option<GraphBuffer>,
     /// The panes' edits so far, and per frame slot how many its buffer holds.
     edits: u64,
     written: Vec<AtomicU64>,
@@ -286,6 +296,10 @@ const NO_SPAN: [f32; 4] = [-1e30, -1e30, 0.0, 0.0];
 
 /// Bytes of a pane's entry in the heights' table: its span, its sheer and a spare.
 const SPAN_BYTES: u64 = 16;
+/// Bytes of a pane's place: its middle and its outward normal, a `float4` each.
+const PLACE_BYTES: u64 = 32;
+/// Bytes of a pane's light.
+const LIGHT_BYTES: u64 = 16;
 
 /// `panes`' corners as the shader reads them: pane `i` moved by transform `first + i`, its
 /// condition that of key `key + i`.
@@ -370,6 +384,33 @@ fn pane_spans(panes: &GlassPanes, count: usize) -> Vec<[f32; 4]> {
     spans
 }
 
+/// Each of `panes`' `count` panes' middle and outward normal as given (#465): the mean of its
+/// corners and of their normals, a `float4` each; zero for a pane with no corner.
+fn pane_places(panes: &GlassPanes, count: usize) -> Vec<[f32; 8]> {
+    let mut sums = vec![(Vec3::ZERO, Vec3::ZERO, 0u32); count];
+    for (i, (p, n)) in panes.positions.iter().zip(&panes.normals).enumerate() {
+        let id = panes.pane.get(i).copied().unwrap_or(0) as usize;
+        if let Some(sum) = sums.get_mut(id) {
+            sum.0 += *p;
+            sum.1 += *n;
+            sum.2 += 1;
+        }
+    }
+    sums.into_iter()
+        .map(|(p, n, corners)| {
+            let middle = if corners > 0 {
+                p / corners as f32
+            } else {
+                Vec3::ZERO
+            };
+            let outward = n.normalize_or_zero();
+            [
+                middle.x, middle.y, middle.z, 0.0, outward.x, outward.y, outward.z, 0.0,
+            ]
+        })
+        .collect()
+}
+
 impl Glass {
     /// Compiles the passes and uploads `panes`.
     pub fn new(device: &Arc<Device>, shaders: &ShaderCompiler, panes: &GlassPanes) -> Result<Self> {
@@ -399,6 +440,25 @@ impl Glass {
                 )
             })
             .transpose()?;
+        // Each pane's place and its light as the heights leave it (#465), with the ids too.
+        let (places, light) = if pane_count > 1 {
+            (
+                Some(device.create_buffer_with_data(
+                    &pane_places(panes, pane_count),
+                    vk::BufferUsageFlags::STORAGE_BUFFER,
+                    MemoryCategory::Geometry,
+                    "glass pane places",
+                )?),
+                Some(device.create_buffer_with_data(
+                    &vec![[0.0f32; 4]; pane_count],
+                    vk::BufferUsageFlags::STORAGE_BUFFER,
+                    MemoryCategory::Geometry,
+                    "glass pane light",
+                )?),
+            )
+        } else {
+            (None, None)
+        };
         Self::build(
             device,
             shaders,
@@ -407,6 +467,8 @@ impl Glass {
             vec![PANE_IDENTITY; pane_count],
             triangle_centres(panes, 0),
             heights,
+            places,
+            light,
             unlit_count,
             None,
         )
@@ -433,6 +495,14 @@ impl Glass {
             "glass panes",
         )?;
         let heights = gpu(u64::from(capacity.panes) * SPAN_BYTES, "glass pane heights")?;
+        let places = gpu(u64::from(capacity.panes) * PLACE_BYTES, "glass pane places")?;
+        // No frame yet in any pane's light.
+        let light = device.create_buffer_with_data(
+            &vec![[0.0f32; 4]; capacity.panes.max(1) as usize],
+            vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST,
+            MemoryCategory::Geometry,
+            "glass pane light",
+        )?;
         Self::build(
             device,
             shaders,
@@ -442,6 +512,8 @@ impl Glass {
             vec![[0.0; 12]; capacity.panes as usize + 1],
             vec![(Vec3::ZERO, capacity.panes); capacity.corners as usize / 3],
             Some(heights),
+            Some(places),
+            Some(light),
             capacity.lamps,
             Some(PaneSets {
                 corners: Ranges::new(capacity.corners, 0),
@@ -463,6 +535,8 @@ impl Glass {
         pane_rows: Vec<[f32; 12]>,
         centres: Vec<(Vec3, u32)>,
         heights: Option<Buffer>,
+        places: Option<Buffer>,
+        light: Option<Buffer>,
         unlit_count: u32,
         sets: Option<PaneSets>,
     ) -> Result<Self> {
@@ -566,6 +640,8 @@ impl Glass {
             centres,
             orders,
             heights,
+            places,
+            light: light.map(GraphBuffer::new),
             edits: 0,
             written: (0..FRAMES_IN_FLIGHT).map(|_| AtomicU64::new(0)).collect(),
             sets,
@@ -620,7 +696,28 @@ impl Glass {
             .heights
             .as_ref()
             .expect("a glass with room has its heights");
+        let places = self
+            .places
+            .as_ref()
+            .expect("a glass with room has its panes' places");
+        let light = self
+            .light
+            .as_ref()
+            .expect("a glass with room has its panes' light");
+        let placed = pane_places(panes, pane_count as usize);
+        // No frame yet in these panes' light: a pane id given again starts afresh.
+        let unlit_yet = vec![[0.0f32; 4]; pane_count as usize];
         if let Err(e) = device.write_buffers_staged(&[
+            (
+                places,
+                u64::from(first_pane) * PLACE_BYTES,
+                bytemuck::cast_slice(&placed),
+            ),
+            (
+                light,
+                u64::from(first_pane) * LIGHT_BYTES,
+                bytemuck::cast_slice(&unlit_yet),
+            ),
             (
                 &self.vertices,
                 u64::from(first_corner) * std::mem::size_of::<GpuGlassVertex>() as u64,
@@ -785,6 +882,30 @@ impl Glass {
         self.vertices.size() + self.heights.as_ref().map_or(0, Buffer::size)
     }
 
+    /// The panes' transforms as this slot's frames read them: this slot's copy, written when
+    /// edits came since it was.
+    fn rows(&self, slot: FrameSlot) -> &Buffer {
+        let panes = &self.pane_buffers[slot.index];
+        if self.written[slot.index].load(Ordering::Relaxed) != self.edits {
+            panes.write(0, &self.panes);
+            self.written[slot.index].store(self.edits, Ordering::Relaxed);
+        }
+        panes
+    }
+
+    /// The panes as the heights' pass reads them and lights them this frame (#465,
+    /// [`crate::MeshletRenderer::gather_pane_light`]); none without pane ids.
+    pub fn pane_light(&self, slot: FrameSlot) -> Option<crate::height_light::PaneLightSource<'_>> {
+        let (places, light) = (self.places.as_ref()?, self.light.as_ref()?);
+        let count = (places.size() / PLACE_BYTES).min(light.size() / LIGHT_BYTES) as u32;
+        (count > 0).then(|| crate::height_light::PaneLightSource {
+            places: places.address(),
+            rows: self.rows(slot).address(),
+            light,
+            count: count.min(self.panes.len() as u32),
+        })
+    }
+
     /// Declares the passes over `color` (the frame's HDR image, after the sky's compose and the
     /// water) against `depth` (the frame's): the nearest panes' mirror rays asked for, then
     /// every pane drawn. Returns the requests for
@@ -827,12 +948,7 @@ impl Glass {
         ));
         self.drawn.fetch_add(1, Ordering::Relaxed);
         let frame_buffer = &self.frames[slot.index];
-        // The panes' transforms, into this slot's copy when edits came since it was written.
-        let panes = &self.pane_buffers[slot.index];
-        if self.written[slot.index].load(Ordering::Relaxed) != self.edits {
-            panes.write(0, &self.panes);
-            self.written[slot.index].store(self.edits, Ordering::Relaxed);
-        }
+        let panes = self.rows(slot);
         // The triangles farthest first, for the blend.
         let order = &self.orders[slot.index];
         let farthest_first = back_to_front(
@@ -877,6 +993,10 @@ impl Glass {
             probes: params.probes.map_or(0, |p| p.address),
             order: order.address(),
             cubes: cubes.map_or(0, |c| c.set),
+            pane_light: match (params.pane_light, self.light.as_ref()) {
+                (Some(_), Some(light)) => light.address(),
+                _ => 0,
+            },
         };
         frame_buffer.write(0, &[gpu]);
         // The frame's depth by its sampled handle, known once the graph runs.
@@ -943,6 +1063,9 @@ impl Glass {
         if let Some(c) = cubes {
             draw_pass = draw_pass.image(c.atlas, ImageAccess::Sampled(fragment));
         }
+        if let Some(light) = params.pane_light {
+            draw_pass = draw_pass.buffer(light, BufferAccess::ShaderRead(fragment));
+        }
         if let Some(p) = params.probes {
             draw_pass = draw_pass
                 .buffer(p.data, BufferAccess::ShaderRead(fragment))
@@ -986,6 +1109,29 @@ impl Glass {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #465: a pane's place is the mean of its corners and of their normals; a pane with no
+    /// corner has none.
+    #[test]
+    fn a_pane_has_its_middle_and_its_outward_normal() {
+        let panes = GlassPanes {
+            positions: vec![
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(2.0, 1.0, 0.0),
+                Vec3::new(1.0, 4.0, 0.0),
+                Vec3::new(5.0, 0.0, 3.0),
+                Vec3::new(5.0, 2.0, 3.0),
+                Vec3::new(5.0, 1.0, 6.0),
+            ],
+            normals: vec![Vec3::Z, Vec3::Z, Vec3::Z, Vec3::X, Vec3::X, Vec3::X],
+            pane: vec![0, 0, 0, 2, 2, 2],
+            ..GlassPanes::default()
+        };
+        let places = pane_places(&panes, 3);
+        assert_eq!(places[0], [1.0, 2.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+        assert_eq!(places[1], [0.0; 8]);
+        assert_eq!(places[2], [5.0, 1.0, 4.0, 0.0, 1.0, 0.0, 0.0, 0.0]);
+    }
 
     /// D-080 step 2: a pane's entry holds its span, its sheer and its curtain, the greatest of
     /// its corners'; panes without ids have none.

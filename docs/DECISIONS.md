@@ -14449,10 +14449,33 @@ where the hall's walls stand.
     | The sun 7.6° up | 726 (1.05), 650 (1.06); 508 | 503 (1.06), 423 (1.05); 193 | 232 (1.13), 219 (1.09); 85 |
     | 15:00, bare (`r.glass.sheers 0`) | 1 517 (1.06), 1 446 (1.12) | 976 (0.81), 903 (0.82) | 779 (0.85), 760 (0.85) |
 
-  - **What is left:** a window with its sheer is 1.2 times the frame with rays at noon and 2 times at 15:00 and at the low sun (it was 1.5, 2.5 and 3.1 times). That is the light the two tiers give a pane's cloths (#465), drawn alone by a trial at 15:00: as a white surface shows it, 1 658 and 1 651 cd/m² with rays and 5 679 and 4 919 without, where the wall between the windows, as white, would show 2 840 to 3 490 with rays and 3 480 to 4 290 without (its albedo 0.8 to 0.65). With rays the cloths take about half the wall's light; without rays 1.15 to 1.6 times it, the open sky's whole amount where the wall takes what the heights leave. The path reference draws the glass with the probes and does not tell. A pane no street cube covers keeps the open sky. By night nothing moves.
+  - **What is left:** a window with its sheer is 1.2 times the frame with rays at noon and 2 times at 15:00 and at the low sun (it was 1.5, 2.5 and 3.1 times). That is the light the two tiers give a pane's cloths (#465): without rays the open sky's whole amount, where the wall takes what the heights leave of it; fixed the next day (the entry below, which also withdraws the figures first written here: they divided the wall's luminance by a guessed albedo). A pane no street cube covers keeps the open sky. By night nothing moves.
   - **Tried first, not kept:** a level mirror direction given the open hemisphere's mean took 215 cd/m² off a bare pane (1 517 → 1 300). What a pane faces is darker than any mean of the open sky.
   - **Cost and stability:** `glass/draw` 0.023 ms before and 0.043 now at 800 x 450; a still view's frames three apart differ on 701 pixels of 360 000 before and 702 now; along the map check's walk no window changes its tone from one frame to the next.
   - **With rays nothing changes:** the cubes reach the pass only without probes; the house view to the pixel at tolerance 0 and the map check's 13 views at 0. Figures and pictures: `reports/2026-12-25-street-panes/`.
+- **Without probes, a pane's cloths take the light the heights leave the wall round them (2026-12-26, #465).** From the street the glass pass lit a pane's sheer, blind and haze with the open sky's whole irradiance on that face. The wall the window is set in takes what the heights seen from above leave of it (D-108 step 6): 0.45 to 0.68 of it on the village's house front, by the hour. A sheer was lit 1.5 to 2.2 times as the wall it hangs in.
+  - **The change:** a pass of the heights' light, `gi/height panes` (`panes_main`), one thread a pane. From the pane's middle, along its outward normal, it marches 16 directions against the heights as the wall's pixels do, and averages the share of the open sky's irradiance over the frames in the pane's own entry (a pane stands in the scene: nothing to reproject). The glass keeps each pane's place and light (`Glass::pane_light`), and the glass pass multiplies the light on a pane's cloths by its share. `r.gi.heights_panes 0` gives the frame as it was, to the pixel. Seen from its room a pane is as #459 and #463 left it.
+  - **A pane's share is the wall's** (RTX 5060 Laptop, the house view at the low sun, no direct light on the front; the march shortened with `r.gi.heights_reach`, the panes drawn as a white surface shows their light, the wall as drawn; cd/m² at one exposure):
+
+    | Reach | Two windows' panes | The wall between them |
+    |---|---|---|
+    | 8 m | 1 391, 1 128 | 1 604 |
+    | 32 m | 1 126, 868 | 1 253 |
+    | 256 m (the default) | 808, 642 | 911 |
+    | The default over 8 m | 0.58, 0.57 | 0.57 |
+
+  - **The windows with their sheers** (before, which is after #464 → now; with rays):
+
+    | | Before | Now | With rays |
+    |---|---|---|---|
+    | Noon | 2 652, 2 179 | 2 052, 1 553 | 2 162, 1 792 |
+    | 15:00 | 1 945, 1 704 | 1 212, 972 | 967, 917 |
+    | The sun 7.6° up | 503, 423 | 368, 279 | 232, 219 |
+
+  - **Against the frame with rays** a window with its sheer goes from 1.2 times to 0.9 at noon, from 1.9 to 2 times to 1.06 to 1.25 at 15:00, and from 1.9 to 2.2 times to 1.3 to 1.6 at the low sun.
+  - **And with rays** (#465's other half): the light on a pane over the wall's, against the same in this tier as it is now, is 1.02 at 09:36, 0.80 and 0.93 at 15:00, 0.68 and 0.75 at the low sun. With rays a pane's cloths take 0.7 to 1.0 of the wall's light: no fault found there. Two readings of 2026-12-25 are withdrawn: "five times less with rays" (from windows with and without their sheers) and "half the wall's with rays, 1.15 to 1.6 times it without" (the wall's luminance over a guessed albedo). Neither measured the wall's share; shortening the march does, with no albedo assumed.
+  - **Cost and stability:** `gi/height panes` 0.022 ms for the village's panes; a still view's frames three apart differ on 702 pixels of 360 000 before and 703 now.
+  - **With rays nothing changes:** the pass runs and the glass reads it only without probes; the map check's 13 views are at 0. Figures and the picture: `reports/2026-12-26-pane-light/`.
   - **In the village's `room` view at 18:00** (RTX 5060 Laptop, linear light at one exposure): the two blinds go from 329 and 273 cd/m² to 852 and 799, where the wall between the windows is 557 and the garden through them 983. They glow with the daylight, a little under the view outside. The room's other pixels do not move.
   - **Unchanged:** without probes, 0 px; the `hall`, `landing` and `door` views within 2 px. In the `house` view, 79 px move: an inner pane seen through a window, whose camera side is a room, takes the light of the room beyond it. Image: `reports/2026-12-07-blinds/room-before-after.png`.
 

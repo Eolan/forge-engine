@@ -15,9 +15,9 @@ use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable};
 use forge_gpu::{
-    Buffer, BufferAccess, BufferDesc, ComputePipelineDesc, Device, FrameGraph, FrameSlot,
-    GraphImage, ImageAccess, ImageDesc, ImageHandle, MemoryCategory, MemoryLocation, Pipeline,
-    Result, ShaderCompiler, ShaderStage, TransientDesc, vk,
+    Buffer, BufferAccess, BufferDesc, BufferHandle, ComputePipelineDesc, Device, FrameGraph,
+    FrameSlot, GraphBuffer, GraphImage, ImageAccess, ImageDesc, ImageHandle, MemoryCategory,
+    MemoryLocation, Pipeline, Result, ShaderCompiler, ShaderStage, TransientDesc, vk,
 };
 use glam::{Mat4, Vec3};
 
@@ -36,6 +36,10 @@ const FACE_DIRECTIONS: u32 = 32;
 const CAMERA_SPACING: u32 = 2;
 /// A view's block in a frame slot's buffer, bytes.
 const BLOCK_STRIDE: u64 = 512;
+/// The panes' block (#465), after the camera's and the faces'.
+const PANE_BLOCK: u64 = 1 + FACE_VIEWS as u64;
+/// `PANE_DIRECTIONS` in `height_light.slang`: the block's count is not read by the panes' pass.
+const PANE_DIRECTIONS: u32 = 16;
 
 /// Mirrors `Gather` in `height_light.slang`.
 #[repr(C)]
@@ -58,6 +62,17 @@ struct GpuGather {
     spacing: u32,
     first: [u32; 2],
     pad: u32,
+    panes: GpuPanes,
+}
+
+/// The end of `Gather`, which the panes' pass alone reads (#465).
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct GpuPanes {
+    panes: u64,
+    pane_rows: u64,
+    pane_light: u64,
+    pane_origin: [f32; 4],
 }
 
 const _: () = assert!(std::mem::size_of::<GpuGather>() as u64 <= BLOCK_STRIDE);
@@ -131,6 +146,20 @@ pub struct HeightLightScene {
     pub camera: Vec3,
 }
 
+/// A glass's panes as the panes' pass reads and writes them (#465, [`crate::Glass::pane_light`]).
+#[derive(Clone, Copy)]
+pub struct PaneLightSource<'f> {
+    /// Each pane's middle and its outward normal as given: two `float4` a pane.
+    pub places: u64,
+    /// Each pane's transform this frame: three rows of a 3 x 4 matrix, all zero for a hidden one.
+    pub rows: u64,
+    /// Each pane's share of the open sky's irradiance and the frames it is the mean of: a
+    /// `float4` a pane, which the pass averages into.
+    pub light: &'f GraphBuffer,
+    /// How many panes.
+    pub count: u32,
+}
+
 /// The settings (`r.gi.heights_*`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HeightLightSettings {
@@ -155,6 +184,10 @@ pub struct HeightLightSettings {
     /// (`r.gi.heights_plants`, #462). Off, they take the open sky's whole amount, as #418 left
     /// them: under a crown, six times a path tracer's.
     pub plants: bool,
+    /// Whether the glass's panes take it on their cloths (`r.gi.heights_panes`, #465): each
+    /// pane's share gathered at its middle, which the glass pass reads. Off, a pane's cloths
+    /// take the open sky's whole amount, more than the wall they hang in.
+    pub panes: bool,
     /// Whether a march goes through the plants' crowns as half open (`r.gi.heights_crowns`,
     /// #418): a plant stands in no column of the heights, and the lawn under a tree had the whole
     /// sky. Off, the plants' tops are not drawn.
@@ -182,6 +215,7 @@ impl Default for HeightLightSettings {
             street_cubes: false,
             cube_colour: true,
             plants: true,
+            panes: true,
             crowns: true,
             crown_density: 0.7,
             crown_clear: 0.4,
@@ -207,6 +241,7 @@ pub struct HeightLight {
     trace: Pipeline,
     filter: Pipeline,
     temporal: Pipeline,
+    panes: Pipeline,
     /// The camera's light of the frames before, written in turn, and their view depths.
     history: [GraphImage; 2],
     depths: [GraphImage; 2],
@@ -279,7 +314,7 @@ impl HeightLight {
         let blocks = (0..forge_gpu::FRAMES_IN_FLIGHT)
             .map(|i| {
                 device.create_buffer(BufferDesc {
-                    size: (1 + FACE_VIEWS as u64) * BLOCK_STRIDE,
+                    size: (PANE_BLOCK + 1) * BLOCK_STRIDE,
                     usage: vk::BufferUsageFlags::STORAGE_BUFFER,
                     location: MemoryLocation::CpuToGpu,
                     category: MemoryCategory::Frame,
@@ -292,6 +327,7 @@ impl HeightLight {
             trace: make("trace_main", "height light")?,
             filter: make("filter_main", "height light filter")?,
             temporal: make("temporal_main", "height light history")?,
+            panes: make("panes_main", "height light of the panes")?,
             history: [
                 image(size, light, "height light history 0")?,
                 image(size, light, "height light history 1")?,
@@ -392,6 +428,7 @@ impl HeightLight {
                 [0; 2]
             },
             pad: 0,
+            panes: GpuPanes::zeroed(),
         };
         let buffer = &self.blocks[slot.index];
         buffer.write(index * BLOCK_STRIDE, &[block]);
@@ -480,6 +517,86 @@ impl HeightLight {
             commands.dispatch(marched.0, marched.1, 1);
             Ok(())
         });
+    }
+
+    /// Declares the pass that gathers, for each of a glass's panes, the share of the open sky's
+    /// irradiance the heights leave its outer face (#465): what the wall round it takes, which
+    /// the glass pass then gives its cloths in the open sky's place. `frame` turns the noise;
+    /// `scene.camera` is where the heights' camera stands in the panes' frame. Returns the panes'
+    /// light as the glass pass declares it read.
+    pub fn panes<'f>(
+        &'f self,
+        graph: &mut FrameGraph<'f>,
+        slot: FrameSlot,
+        frame: u32,
+        scene: &HeightLightScene,
+        settings: HeightLightSettings,
+        source: PaneLightSource<'f>,
+    ) -> BufferHandle {
+        let compute = vk::PipelineStageFlags2::COMPUTE_SHADER;
+        let block = self.block(
+            slot,
+            PANE_BLOCK,
+            Mat4::IDENTITY,
+            Mat4::IDENTITY,
+            scene,
+            settings,
+            PANE_DIRECTIONS,
+            frame,
+            false,
+            1,
+        );
+        self.blocks[slot.index].write(
+            PANE_BLOCK * BLOCK_STRIDE + std::mem::offset_of!(GpuGather, panes) as u64,
+            &[GpuPanes {
+                panes: source.places,
+                pane_rows: source.rows,
+                pane_light: source.light.address(),
+                pane_origin: scene.camera.extend(0.0).to_array(),
+            }],
+        );
+        let light = graph.import_buffer(source.light);
+        let clouds = scene.clouds;
+        let count = source.count;
+        let pipeline = &self.panes;
+        let mut builder = graph
+            .pass("gi/height panes")
+            .buffer(light, BufferAccess::ShaderReadWrite(compute))
+            .buffer(scene.sky.buffer, BufferAccess::ShaderRead(compute))
+            .image(scene.sky.table, ImageAccess::Sampled(compute));
+        for layer in scene
+            .heights
+            .layers
+            .into_iter()
+            .chain(scene.heights.crowns)
+            .chain(clouds.map(|c| c.image))
+        {
+            builder = builder.image(layer, ImageAccess::Sampled(compute));
+        }
+        SunRings::declare(scene.rings, builder, compute).run(move |resources, commands| {
+            commands.bind_pipeline(pipeline);
+            commands.push_constants(
+                pipeline,
+                &Push {
+                    gather: block,
+                    depth_image: 0,
+                    z_image: 0,
+                    last_z_image: 0,
+                    input_image: 0,
+                    last_image: 0,
+                    output_image: 0,
+                    width: count,
+                    height: 1,
+                    last_count_image: 0,
+                    count_image: 0,
+                    cloud_shadow: clouds.map_or(u32::MAX, |c| resources.sampled(c.image).0),
+                    pad: 0,
+                },
+            );
+            commands.dispatch(count.div_ceil(64), 1, 1);
+            Ok(())
+        });
+        light
     }
 
     /// The spatial pass: `raw` into `filtered`, by `z`.

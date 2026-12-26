@@ -1841,6 +1841,9 @@ something stands out). Two things to watch:
     - *2026-12-25, the street cubes in the panes' mirror without rays (#464):* the house front
       at 15:00 on the laptop, the tier without rays, 800 x 450, one run each: `glass/draw`
       0.023 ms without them (`r.glass.cubes 0`) and 0.043 ms with.
+    - *2026-12-26, the panes' light without rays (#465):* the same view. A new pass,
+      `gi/height panes`, marches the heights for each pane of the glass (16 directions a pane a
+      frame): 0.022 ms for the village's panes; `glass/draw` 0.044 ms.
   - *2026-10-18, ReSTIR DI and the street lamps (D-065):* the village at 22:00 under DLAA, the
     serial frame (`FORGE_ASYNC=0`), best of three.
     - **`--lamp-restir`, every lamp by ReSTIR, in the hall:** `shadow/lamp restir` takes
