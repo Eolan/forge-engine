@@ -1,0 +1,93 @@
+Without rays a room keeps eight of its openings, and the four that bring the most light stand (#466). 2026-12-26
+
+RTX 5060 Laptop, the serial frame (FORGE_ASYNC=0), the village at 600 m, `--set r.rays=0`, 800 x 450, linear light at one
+exposure (cd/m2), frame 560 of 600. By night: 21:00 (--time-of-day 1.25, --ev100 1; night.sh). By day: EV100 11; hours
+0.5 noon, 0.75 15:00, 0.95 the sun 7.6 degrees up. The path: `--set r.gi.reference=4`. The map check's views.
+
+HOW IT WAS FOUND
+  A second survey of the tier against the frame with rays, by night (survey-outdoors-at-night.png,
+  survey-indoors-at-night.png). Outdoors the two are close. Indoors the hall, lit through the open doorway of the lit
+  living room, was flat grey with one hard-edged patch of lamp light on its floor.
+
+THE CAUSE
+  A room's cube lit its room from its four largest openings (CUBE_PORTALS, `CubeVolume::lit_through`); the others went
+  into the cube's even light, as its point sees them. A hall has more doorways than four, all of one size: which four
+  it kept was the order they came in. The lit room's doorway was not one of them, and the hall's cube sees it from the
+  hall's middle at a grazing angle, mostly its jamb.
+  - Every interior doorway's patch forced bright red: the red lands on the wall the lit room's doorway is in, not on the
+    wall across from it. That doorway had no patch.
+  - `r.gi.portals 0` moved the hall's regions by under 2 %: the doorway's light was small either way.
+  - Frames 560, 1200 and 2400 read the same: not the cubes still settling.
+  - A doorway's light taken as the greater of what the cube sees through it and what the room beyond holds towards it
+    (that room's cube): nothing, since the doorway had no patch to carry it. Not tried again after the fix.
+  - The doorways to other rooms ranked before the outdoor openings (a trial): the night's figures below, to the third
+    digit. By day it would drop the doors that lead outdoors.
+
+THE CHANGE
+  A room keeps eight openings (CUBE_PORTALS 8; sixteen patches with the sun's). At each round of its cube
+  (`cube_diffuse_main`), the four that bring the most light stand (CUBE_STANDING): what the cube sees through each times
+  its area. One that stood the round before counts half as much again (CUBE_STAND_HOLD), so that two near equals do not
+  swap. The others' light is in the cube's even light, as before. Which stand is kept in two texels' alpha (a half float
+  holds no sixteen bits). A patch's 128 points are now four threads of 32, the same points.
+  `r.gi.portals_by_light 0` gives a room its four largest alone, which all stand: the frame as it was, 0 pixels at
+  tolerance 0 (the door view at night).
+
+BY NIGHT (before -> now, the path; with rays on this laptop, the probes alone, in brackets)
+  the door view
+    the wall across from the doorway   2.90 -> 4.95   5.96   [9.49]
+    the floor                          3.34 -> 4.66   5.18   [6.20]
+    the ceiling                        1.61 -> 2.34   2.57   [4.17]
+    the wall the doorway is in         0.19 -> 0.21   1.90   [3.00]
+  the hall view
+    the wall across from the doorway   1.23 -> 2.04   1.82   [2.82]
+    the wall beside it                 0.88 -> 1.02   1.22   [1.84]
+    the floor near the camera          0.38 -> 0.70   1.61   [2.35]
+    the floor further on               0.44 -> 0.52   0.69   [1.30]
+    the ceiling                        0.75 -> 1.13   1.54   [4.03]
+
+EVERY VIEW AND HOUR (err466.py: the regions' mean error against the path as a factor, before -> now; then the whole
+frame over the path's)
+  the hall, noon         x1.19 -> x1.15      0.90 -> 0.95
+  the hall, 15:00        x1.34 -> x1.29      0.92 -> 1.01
+  the hall, low sun      x1.56 -> x1.50      0.75 -> 0.78
+  the hall, 21:00        x1.95 -> x1.41      0.68 -> 0.93
+  the door, noon         x1.19 -> x1.14      0.89 -> 0.92
+  the door, 15:00        x1.24 -> x1.20      0.86 -> 0.91
+  the door, low sun      x1.50 -> x1.34      0.80 -> 0.89
+  the door, 21:00        x2.69 -> x1.90      0.67 -> 0.91
+  the room, 15:00        x1.18 -> x1.22      1.09 -> 1.14
+  the landing, 15:00     x3.82 -> x4.09      2.52 -> 2.69
+  All but the landing: x1.48 -> x1.34.
+  The living room (its wall between the windows, its floor; the path): noon 359, 324 -> 418, 321 (395, 339);
+  15:00 376, 348 -> 427, 346 (307, 268); the low sun 81, 82 -> 88, 79 (60, 53). Nearer the path at noon, further at
+  15:00 and at the low sun, where the room was over already. Its windows are smaller than its doorways: before, not
+  all of them stood; now they do by day (a debug that paints red the light of a standing opening past the first four
+  floods the room and the hall).
+
+WHAT IS LEFT
+  - The wall a lit room's doorway is in stays at a tenth of the path's by night: it takes the hall's own bounce alone,
+    one level for the whole hall (D-108's limit of a long room).
+  - The floor near the camera in the hall, 0.43 of the path's by night.
+  - The landing by day is 2.5 times the path's, before and after: a fault of its own (#467).
+  - With rays on this laptop (the probes alone, no NRD) the hall by night is 1.2 to 2.7 times the path's.
+
+STABILITY AND COST
+  The hall at frames 560, 800, 1040 and 1280: the same to the third digit by night, to the fourth by day at 15:00.
+  A still view at night, frames 1280 and 1283: 2 pixels of 360 000 apart by more than two levels.
+  The frame's GPU time in the hall at 15:00: 6.98 ms with the switch off and on; `reflections/cube diffuse` 0.007 ms both.
+
+CHECKS
+  The gate: 65 suites (the cubes' tests updated for the eight openings and the record's size). The map check with rays:
+  13 of 13 views at 0 (the walk parted on its first run and was equal on a second, #437). The tier's own check
+  (tools/map-check.sh --no-rays, at 15:00) against the set accepted with #465, LDR-FLIP means, the views meant to
+  change: enter 0.097, landing 0.082, hall 0.074, door 0.070, room 0.069; house 0.003, walk 0.003, junction 0.001,
+  green and garden under 0.001 (rooms seen through windows and doors); air, main and vault at 0. Its pictures are
+  metered, so a brighter room also shows as a change of exposure (indoors-by-day.png). The set is accepted anew.
+  tools/warm.sh: every demo starts on both tiers, 673 s with their shaders compiled again (the cubes' module is the
+  resolve's too); the planet fails for its missing elevation map only.
+
+hall-at-night.png               the hall and the door views at 21:00: before, now, the path
+indoors-by-day.png              the map check's indoor views at 15:00, before and now (metered pictures)
+survey-indoors-at-night.png     the survey: four views indoors at 21:00, without rays and with (before the change)
+survey-outdoors-at-night.png    five views outdoors
+night.sh, err466.py             the night's capture script; the table of errors

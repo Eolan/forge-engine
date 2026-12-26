@@ -97,6 +97,7 @@ pub(crate) struct RenderVars {
     /// Whether, with no probes, a room's ambient comes from its cube.
     cube_ambient: Var<bool>,
     cube_portals: Var<bool>,
+    cube_portals_by_light: Var<bool>,
     cube_sky: Var<bool>,
     /// The near light from the screen.
     screen_gi: Var<bool>,
@@ -472,6 +473,13 @@ impl Gallery {
                  a doorway lets in lands on what stands by it, from the opening's rectangle, in \
                  place of the even light its cube sees from the room's middle (#417).",
             )),
+            cube_portals_by_light: s.add(Spec::bool(
+                "r.gi.portals_by_light",
+                self.renderer.cube_portals_by_light,
+                "With no probes, a room keeps eight of its openings and the four that bring the \
+                 most light stand, measured at each round: by day the doors that lead outdoors, \
+                 by night the lit rooms' doorways (#466). Off, its four largest, as before.",
+            )),
             cube_sky: s.add(Spec::bool(
                 "r.gi.portals_sky",
                 self.renderer.cube_sky_mean,
@@ -694,6 +702,8 @@ impl Gallery {
         self.renderer.cube_budget = s.get(v.cube_budget) as usize;
         self.renderer.cube_ambient = s.get(v.cube_ambient);
         self.renderer.set_cube_portals(s.get(v.cube_portals));
+        self.renderer
+            .set_cube_portals_by_light(s.get(v.cube_portals_by_light));
         self.renderer.set_cube_sky_mean(s.get(v.cube_sky));
         self.screen_gi_on = s.get(v.screen_gi);
         self.renderer.screen_gi_on = self.screen_gi_on && self.scene.rays().is_none();

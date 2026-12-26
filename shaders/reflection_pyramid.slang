@@ -244,13 +244,18 @@ void cube_prefilter_main(uint3 id : SV_DispatchThreadID)
 }
 
 static const uint CUBE_DIFFUSE_TEXELS = CUBE_DIFFUSE_SIDE * CUBE_DIFFUSE_SIDE;
+// How many of a room's openings light it from where they are (`reflection_cubes::CUBE_STANDING`,
+// #466); the others' light is in the cube's even light, as its point sees them.
+static const uint CUBE_STANDING = 4u;
+// What an opening that stood the round before counts for, against one that did not.
+static const float CUBE_STAND_HOLD = 1.5;
 groupshared float3 s_round[CUBE_DIFFUSE_TEXELS]; // the round's diffuse light as its faces give it
 groupshared float4 s_under[CUBE_DIFFUSE_TEXELS]; // the light its faces were drawn under; a: a gain
-groupshared float3 s_comes_in[CUBE_DIFFUSE_TEXELS]; // an eighth of a patch's light, by thread
+groupshared float3 s_comes_in[CUBE_DIFFUSE_TEXELS]; // a quarter of a patch's light, by thread
 groupshared float4 s_sky_in[CUBE_DIFFUSE_TEXELS];   // of that, the light of the points that show the sky; a: how many
 
-// What cube `cube` sees at an eighth of its patch `k` from its own point `eye` (#417): cell `cell`
-// of a grid over the patch, sixteen points of it, from the tile's level 0. The eight threads of a
+// What cube `cube` sees at a quarter of its patch `k` from its own point `eye` (#417): cell `cell`
+// of a grid over the patch, thirty-two points of it, from the tile's level 0. The four threads of a
 // patch make its mean over 128 points: the frame and the bars of a window are in it, as much as
 // they are of the opening, and the part of the sun's patch the sun does not reach. The grid is 8
 // points by 16, the 16 along the patch's longer side: 16 by 8 over a tall window stood four
@@ -272,11 +277,11 @@ float3 cube_comes_in(CubePush p, uint cube, float3 eye, uint k, uint cell, out f
     Texture2D<float4> source = g_sampled_images[NonUniformResourceIndex(p.src_image)];
     float inset = 1.0 / float(CUBE_TILE_TEXELS);
     float3 sum = float3(0.0);
-    for (uint s = 0u; s < 16u; s++)
+    for (uint s = 0u; s < 32u; s++)
     {
-        // The point's place across the patch, -1 to 1 along each half side: two cells by four,
-        // four points by four in each, the four cells along the longer side.
-        float2 at = float2(cell % 2u, cell / 2u) * float2(1.0, 0.5) + (float2(s % 4u, s / 4u) + float2(0.5)) * float2(0.25, 0.125) - float2(1.0);
+        // The point's place across the patch, -1 to 1 along each half side: two cells by two,
+        // four points by eight in each, the eight along the longer side.
+        float2 at = float2(cell % 2u, cell / 2u) + (float2(s % 4u, s / 4u) + float2(0.5)) * float2(0.25, 0.125) - float2(1.0);
         if (half.x > half.y)
             at = at.yx;
         float3 d = normalize(middle + along * (at.x * half.x) + up * (at.y * half.y) - eye);
@@ -321,7 +326,7 @@ void cube_diffuse_main(uint3 id : SV_GroupThreadID)
         under = float4(0.0);
     s_under[k] = under;
     // The light at the cube's patches (its openings, the sun's patches): patch `k % CUBE_PATCHES`'s,
-    // an eighth of it by thread.
+    // a quarter of it by thread.
     uint own = 0u;
     float3 eye = float3(0.0);
     bool listed = false;
@@ -345,12 +350,16 @@ void cube_diffuse_main(uint3 id : SV_GroupThreadID)
     s_comes_in[k] = comes;
     s_sky_in[k] = sky_seen;
     GroupMemoryBarrierWithGroupSync();
-    // Each patch's light, and which of them stand: an opening always; the sun's patch where the
-    // floor there is lit by the sun, as bright as what comes in through its opening.
+    // Each patch's light, and which of them stand: of the openings, those that bring the most
+    // light (below); the sun's patch where the floor there is lit by the sun, as bright as what
+    // comes in through its opening.
     float3 comes_in[CUBE_PATCHES];
+    float brings[CUBE_PATCHES];
+    uint stood = uint(max(s_under[CUBE_KEPT_STANDS].a, 0.0) + 0.5) | (uint(max(s_under[CUBE_KEPT_STANDS + 1u].a, 0.0) + 0.5) << 8u);
     uint stands = 0u;
     for (uint j = 0u; j < CUBE_PATCHES; j++)
     {
+        brings[j] = -1.0;
         comes_in[j] = float3(0.0);
         for (uint i = j; i < CUBE_DIFFUSE_TEXELS; i += CUBE_PATCHES)
             comes_in[j] += s_comes_in[i];
@@ -383,8 +392,39 @@ void cube_diffuse_main(uint3 id : SV_GroupThreadID)
             uint opening = min(uint(what - CUBE_PATCH_SUN + 0.5), CUBE_PATCHES - 1u);
             on = dot(comes_in[j], float3(0.2126, 0.7152, 0.0722)) > CUBE_SUNLIT * dot(comes_in[opening], float3(0.2126, 0.7152, 0.0722));
         }
-        if (on)
-            stands |= 1u << j;
+        if (what >= CUBE_PATCH_SUN)
+        {
+            if (on)
+                stands |= 1u << j;
+        }
+        else if (on)
+        {
+            // An opening: the light it brings, what the cube sees through it times its area.
+            float area = p.cubes[0].patches[(own * CUBE_PATCHES + j) * 4u + 1u].w * p.cubes[0].patches[(own * CUBE_PATCHES + j) * 4u + 2u].w;
+            brings[j] = dot(max(comes_in[j], float3(0.0)), float3(0.2126, 0.7152, 0.0722)) * area * ((stood >> j & 1u) != 0u ? CUBE_STAND_HOLD : 1.0);
+        }
+    }
+    // Of a room's openings, CUBE_STANDING stand (#466): those that bring the most light, as the
+    // cube measures it this round. A room kept its four largest, and a hall's doorways are all of
+    // one size: which four was the order they came in, and by night the hall of the village's
+    // house was lit at half a path tracer's, the lit room's doorway not among them. By day the
+    // doors that lead outdoors bring the most, by night the lit rooms' doorways. One that stood
+    // the round before counts half as much again, so that two near equals do not swap.
+    for (uint n = 0u; n < CUBE_STANDING; n++)
+    {
+        uint best = CUBE_PATCHES;
+        float most = -1.0;
+        for (uint j = 0u; j < CUBE_PATCHES; j++)
+        {
+            if (brings[j] > most && (stands >> j & 1u) == 0u)
+            {
+                most = brings[j];
+                best = j;
+            }
+        }
+        if (best == CUBE_PATCHES)
+            break;
+        stands |= 1u << best;
     }
     float3 round = cube_filtered(p, id.xy, own, eye, stands);
     s_round[k] = round;
@@ -432,6 +472,8 @@ void cube_diffuse_main(uint3 id : SV_GroupThreadID)
         kept = (stands >> patch & 1u) != 0u ? comes_in[patch][(k - CUBE_KEPT_PORTAL) % 3u] : 0.0;
     }
     else if (k == CUBE_KEPT_STANDS)
-        kept = float(stands);
+        kept = float(stands & 0xFFu);
+    else if (k == CUBE_KEPT_STANDS + 1u)
+        kept = float(stands >> 8u);
     level[texel] = float4(settled, kept);
 }

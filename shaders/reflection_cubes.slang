@@ -30,7 +30,7 @@ public struct CubeSet
     // length; its second side's; the way it lights and, an opening's, how far it stands back in
     // its wall. Beside the cubes, not in them: a cube's record is copied by every pixel that
     // looks through the list.
-    public float4 patches[2048]; // 64 cubes, CUBE_PATCHES each, four records
+    public float4 patches[4096]; // 64 cubes, CUBE_PATCHES each, four records
     // The grid over the listed cubes (`GpuCubeSet::cells`): its first cell's corner (x, z), 1 / a
     // cell's side, 1 where it is laid; per cell two words, the cubes whose reach meets it, a byte
     // each in the list's order, 0xFF after the last, a first byte of 0xFE for the whole list.
@@ -51,7 +51,7 @@ public static const float CUBE_ROUGHEST = 0.42;  // where a row stops asking for
 public static const float CUBE_PAST_ITS_WALLS = 1.0; // metres a cube is read beyond its volume
 public static const uint CUBE_PICKED = 3u;        // cubes blended at a point
 public static const float CUBE_STREET_BLEND = 8.0; // metres over which a street cube's weight rises from its walls
-public static const uint CUBE_PATCHES = 8u;       // `reflection_cubes::CUBE_PATCHES`: a cube's openings and the sun's patches inside them
+public static const uint CUBE_PATCHES = 16u;      // `reflection_cubes::CUBE_PATCHES`: a cube's openings (eight at most) and the sun's patches inside them
 public static const float CUBE_PATCH_OPENING = 1.0;
 public static const float CUBE_PATCH_OUTDOORS = 1.5; // an opening that leads outdoors (#460): its sky is held to its half-space's mean
 public static const float CUBE_PATCH_SUN = 2.0;   // and the opening it lies inside, added
@@ -62,8 +62,9 @@ public static const float CUBE_PATCH_SUN = 2.0;   // and the opening it lies ins
 public static const uint CUBE_KEPT_GAIN = 0u;
 public static const uint CUBE_KEPT_BOUNCE = 3u;
 public static const uint CUBE_KEPT_PORTAL = 6u;
-// After the patches' light, which of them stand, a bit each: an opening always, the sun's patch
-// where the cube sees the floor there lit by the sun (`cube_diffuse_main`).
+// After the patches' light, which of them stand, a bit each, eight to a texel (a half float holds
+// no sixteen): the openings that bring the most light (#466), the sun's patch where the cube sees
+// the floor there lit by the sun (`cube_diffuse_main`).
 public static const uint CUBE_KEPT_STANDS = CUBE_KEPT_PORTAL + 3u * CUBE_PATCHES;
 public static const uint CUBE_DIFFUSE_SIDE = 8u;   // texels along a side of a tile's diffuse level
 // The least of the half-space over a surface an opening fills for its light to be read: under it
@@ -427,7 +428,8 @@ public float3 cube_portal_light(CubeSet* set, uint cube, Cube c, float3 p, float
         return float3(0.0);
     Texture2D<float4> atlas = g_sampled_images[NonUniformResourceIndex(set[0].image)];
     uint2 kept_at = c.tile.xy * CUBE_DIFFUSE_SIDE;
-    uint stands = uint(atlas.Load(int3(kept_at + uint2(CUBE_KEPT_STANDS % CUBE_DIFFUSE_SIDE, CUBE_KEPT_STANDS / CUBE_DIFFUSE_SIDE), CUBE_DIFFUSE_LEVEL)).a + 0.5);
+    uint stands = uint(atlas.Load(int3(kept_at + uint2(CUBE_KEPT_STANDS % CUBE_DIFFUSE_SIDE, CUBE_KEPT_STANDS / CUBE_DIFFUSE_SIDE), CUBE_DIFFUSE_LEVEL)).a + 0.5)
+        | (uint(atlas.Load(int3(kept_at + uint2((CUBE_KEPT_STANDS + 1u) % CUBE_DIFFUSE_SIDE, (CUBE_KEPT_STANDS + 1u) / CUBE_DIFFUSE_SIDE), CUBE_DIFFUSE_LEVEL)).a + 0.5) << 8u);
     float3 light = float3(0.0);
     for (uint k = 0u; k < CUBE_PATCHES; k++)
     {

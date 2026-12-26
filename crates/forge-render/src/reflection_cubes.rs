@@ -42,8 +42,14 @@ const CUBE_CELL_MOST: usize = 8;
 /// How far the shading reads a cube beyond its walls, metres (`CUBE_PAST_ITS_WALLS` in
 /// `reflection_cubes.slang`): what its grid cells cover round its box.
 const CUBE_PAST_ITS_WALLS: f32 = 1.0;
-/// The most openings a cube lights its room through ([`CubeVolume::portals`]).
-pub const CUBE_PORTALS: usize = 4;
+/// The most openings a cube keeps for its room ([`CubeVolume::portals`]): [`CUBE_STANDING`] of
+/// them light it from where they are, those that bring the most light as the cube measures it at
+/// each round (`cube_diffuse_main`, #466); the others' light is in the cube's even light.
+pub const CUBE_PORTALS: usize = 8;
+/// How many of a room's openings light it from where they are (`CUBE_STANDING` in
+/// `reflection_pyramid.slang`). Until #466 a room kept this many, its largest: a hall's doorways
+/// are all of one size, and which four it kept was the order they came in.
+pub const CUBE_STANDING: usize = 4;
 /// The flat patches of light a cube's record holds (`Cube::patches` in `reflection_cubes.slang`):
 /// its openings, and the sun's patch on the floor inside each.
 pub const CUBE_PATCHES: usize = 2 * CUBE_PORTALS;
@@ -782,6 +788,12 @@ impl CubeSet {
 
     /// The table the shading reads: the nearest cubes, each saying if it has been drawn whole.
     pub fn table(&self, image: u32) -> GpuCubeSet {
+        self.table_of(image, CUBE_PORTALS)
+    }
+
+    /// [`Self::table`] with each room's `openings` largest openings alone: [`CUBE_STANDING`] gives
+    /// a room the four it had before #466, which then all stand.
+    pub fn table_of(&self, image: u32, openings: usize) -> GpuCubeSet {
         let mut set = GpuCubeSet {
             image,
             count: 0,
@@ -802,7 +814,11 @@ impl CubeSet {
             }
             // Its openings, then the sun's patch inside each, under the sun it was last drawn
             // under: the light kept for a patch is what the cube saw there.
-            let openings = v.portals.iter().filter(|p| p.half.min_element() > 0.0);
+            let openings = v
+                .portals
+                .iter()
+                .filter(|p| p.half.min_element() > 0.0)
+                .take(openings);
             let sunlit = openings.clone().enumerate().filter_map(|(k, p)| {
                 let patch = v.sun_patch(p, slot.sun)?;
                 Some(LightPatch {
@@ -1290,7 +1306,8 @@ mod tests {
         let lit = v.lit_through(vec![slit, door, slit, window, slit, slit]);
         assert_eq!(lit.portals[0], door);
         assert_eq!(lit.portals[1], window);
-        assert_eq!(lit.portals[CUBE_PORTALS - 1], slit);
+        assert_eq!(lit.portals[5], slit);
+        assert_eq!(lit.portals[CUBE_PORTALS - 1], CubePortal::default());
         let mut c = CubeSet::new();
         c.set_volumes(vec![lit]);
         c.plan(Vec3::ZERO, Vec3::Y, &[], 6, false);
@@ -1306,7 +1323,11 @@ mod tests {
             record[4],
             window.center.extend(CUBE_PATCH_OPENING).to_array()
         );
-        assert_eq!(record[4 * CUBE_PORTALS][3], 0.0, "no sun's patch indoors");
+        assert_eq!(record[4 * 6][3], 0.0, "no sun's patch indoors");
+        // The four largest alone, as before #466.
+        let four = c.table_of(0, CUBE_STANDING);
+        assert_eq!(four.patches_of(0)[4 * 3][3], CUBE_PATCH_OPENING);
+        assert_eq!(four.patches_of(0)[4 * 4][3], 0.0);
         assert_eq!(set.patches_of(1)[0][3], 0.0, "the next cube's are its own");
     }
 
@@ -1496,7 +1517,7 @@ mod tests {
         // The record the shading reads, as `CubeSet` in `reflection_cubes.slang`.
         assert_eq!(
             std::mem::size_of::<GpuCubeSet>(),
-            16 + 64 * 64 + 2048 * 16 + 32 + 8192 * 4
+            16 + 64 * 64 + 4096 * 16 + 32 + 8192 * 4
         );
     }
 

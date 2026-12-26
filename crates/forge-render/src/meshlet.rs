@@ -5619,6 +5619,10 @@ pub struct MeshletRenderer {
     /// daylight a window or a door lets in lands on what stands by it. Off: the cube spreads it
     /// evenly, as it sees it from the room's middle. A change redraws the cubes.
     pub cube_portals: bool,
+    /// Whether a room keeps eight openings, of which the four that bring the most light stand
+    /// (`r.gi.portals_by_light`, #466). Off: its four largest, as before. A change redraws the
+    /// cubes.
+    pub cube_portals_by_light: bool,
     /// Whether, in the tier the cubes light ([`Self::cube_streets`]), the sky an opening that
     /// leads outdoors lets in is held to the mean of the sky over the half-space the opening faces
     /// (`r.gi.portals_sky`, #460). A cube's point can look through a window straight at the glow
@@ -6369,6 +6373,7 @@ impl MeshletRenderer {
             cube_budget: 1,
             cube_ambient: true,
             cube_portals: true,
+            cube_portals_by_light: true,
             cube_sky_mean: true,
             cube_streets: false,
             screen_gi_on: false,
@@ -8034,6 +8039,14 @@ impl MeshletRenderer {
         }
     }
 
+    /// Sets [`Self::cube_portals_by_light`]; on a change every cube is drawn again.
+    pub fn set_cube_portals_by_light(&mut self, on: bool) {
+        if self.cube_portals_by_light != on {
+            self.cube_portals_by_light = on;
+            self.cube_set.borrow_mut().invalidate();
+        }
+    }
+
     /// Sets [`Self::cube_sky_mean`]; on a change every cube is drawn again.
     pub fn set_cube_sky_mean(&mut self, on: bool) {
         if self.cube_sky_mean != on {
@@ -8119,7 +8132,14 @@ impl MeshletRenderer {
         );
         let atlas = graph.import(&cubes.atlas);
         self.cube_atlas.set(Some(atlas));
-        let mut table = set.table(cubes.atlas.sampled().0);
+        let mut table = set.table_of(
+            cubes.atlas.sampled().0,
+            if self.cube_portals_by_light {
+                crate::reflection_cubes::CUBE_PORTALS
+            } else {
+                crate::reflection_cubes::CUBE_STANDING
+            },
+        );
         if !self.cube_portals {
             table.patches = Zeroable::zeroed();
         }

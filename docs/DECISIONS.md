@@ -13790,6 +13790,25 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 - **With rays nothing changes:** the main street to the pixel at tolerance 0, the map check's 13 views at 0. The tier's own set (`tools/map-check.sh --no-rays`) is accepted anew with this change.
 - Pictures, tables and the trial's patch: `reports/2026-12-25-plants-light/`.
 
+**Amended 2026-12-26: a room keeps eight openings, and the four that bring the most light stand (#466).** Found by a second survey of the tier against the frame with rays, by night: the hall, lit through the open doorway of the lit living room, was flat grey with one hard-edged patch of lamp light on its floor.
+- **The cause:** a room's cube lit its room from its four largest openings (#417; "a room with more than four openings gives the smallest to its cube's even light"). A hall has more doorways than four, all of one size, and which four it kept was the order they came in. The lit room's doorway was not one; the hall's cube sees it from the hall's middle at a grazing angle, mostly its jamb. And a living room's windows are smaller than its doorways: not all of them stood by day.
+- **The change:** a room keeps eight openings (`CUBE_PORTALS`; sixteen patches with the sun's). At each round of its cube (`cube_diffuse_main`) the four that bring the most light stand (`CUBE_STANDING`): what the cube sees through each times its area. One that stood the round before counts half as much again, so that two near equals do not swap. The others' light is in the cube's even light, as before. `r.gi.portals_by_light 0` gives a room its four largest alone: the frame as it was, to the pixel.
+- **By night** (RTX 5060 Laptop, the village at 21:00, cd/m² at one exposure, frame 560; before → now, the path in brackets):
+
+| | The `door` view | The `hall` view |
+|---|---|---|
+| The wall across from the lit room's doorway | 2.90 → 4.95 (5.96) | 1.23 → 2.04 (1.82) |
+| The floor | 3.34 → 4.66 (5.18) | 0.38 → 0.70 (1.61) |
+| The ceiling | 1.61 → 2.34 (2.57) | 0.75 → 1.13 (1.54) |
+| The wall the doorway is in | 0.19 → 0.21 (1.90) | |
+| The whole frame over the path's | 0.67 → 0.91 | 0.68 → 0.93 |
+
+- **By day the hall moves the same way, a little** (the whole frame over the path's): 0.90 → 0.95 at noon, 0.92 → 1.01 at 15:00, 0.75 → 0.78 at the low sun; the `door` view 0.89 → 0.92, 0.86 → 0.91, 0.80 → 0.89. Over the hall's and the door's regions and the living room's, the mean error against the path goes from a factor of 1.48 to 1.34.
+- **Not better everywhere:** the living room's wall between its windows is nearer the path at noon (359 → 418 against 395) and further at 15:00 (376 → 427 against 307) and at the low sun (81 → 88 against 60), where the room was over already. The landing by day is 2.5 times the path's before and 2.7 after: a fault of its own (#467).
+- **Left:** the wall a lit room's doorway is in stays at a tenth of the path's by night. It takes the hall's own bounce, one level for the whole hall (the limit of a long room, below).
+- **Stability and cost:** the hall at frames 560, 800, 1 040 and 1 280 reads the same to the third digit by night and the fourth by day; a still view at night differs on 2 pixels of 360 000 three frames apart; the frame's GPU time in the hall is 6.98 ms before and after.
+- **With rays nothing changes:** the map check's 13 views are at 0. Figures, the survey's pictures and the trials: `reports/2026-12-26-openings-by-light/`.
+
 **Tried 2026-12-24, not kept: a long room as more than one cube (#458).** The owner's "follow recommendations" that evening, on mine to measure before building anything for the walls beside doors. Settled figures (frame 560), each a share of the path's.
 - **A cube for each half of the hall** (a room three times longer than wide, 65 of the village's 475 room volumes): the walls beside its door onto the lawn go from 0.47 and 0.53 to 0.85 and 0.80 at 15:00 (0.83 and 0.56 at a low sun, 0.90 and 1.03 at noon). But the hall's whole frame falls from 0.96 to 0.71 at 15:00 (0.90 to 0.76 at noon, 0.77 to 0.64 at a low sun), its walls away from the door from 0.97 and 1.22 to 0.70 and 0.61, and a step of light shows across the hall where the halves meet.
 - **Why:** with one cube the far half has the whole hall's mean, which is about right there. With its own cube it has what that cube's middle sees of the bright half, less than what the hall's bounces bring to its walls.
