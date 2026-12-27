@@ -59,9 +59,23 @@ pub const CUBE_PATCH_OPENING: f32 = 1.0;
 /// sees through it is held to the mean of the sky over the half-space it faces
 /// (`cube_diffuse_main`).
 pub const CUBE_PATCH_OUTDOORS: f32 = 1.5;
-/// [`GpuCube::patches`]: an opening a curtain is drawn across ([`CubePortal::shut`], #469). The
-/// room's cube lights nothing on the street's side of it (`cube_past_its_opening`).
+/// [`GpuCube::patches`]: an opening a curtain is drawn across ([`CubePortal::shut`], #469): no
+/// sky is held through it and no sun's patch laid inside it. Where its room's cube stops is the
+/// outlines' ([`CUBE_OUTLINE_SHUT`]).
 pub const CUBE_PATCH_SHUT: f32 = 1.25;
+/// The most openings a room's cube says the outlines of ([`CubeVolume::outlines`],
+/// `CUBE_OUTLINES` in `reflection_cubes.slang`): past its box the cube lights what stands in one
+/// of them and nothing else (#471). The village's rooms have twelve at most.
+pub const CUBE_OUTLINES: usize = 16;
+/// [`GpuCubeSet::outlines`]: an opening of the room's.
+pub const CUBE_OUTLINE_OPEN: f32 = 1.0;
+/// [`GpuCubeSet::outlines`]: an opening a curtain is drawn across ([`CubePortal::shut`]). The
+/// room's cube lights nothing on the street's side of it (`cube_reaches_out`, #469).
+pub const CUBE_OUTLINE_SHUT: f32 = 2.0;
+/// [`GpuCubeSet::outlines`], added to a room's first: the room has more openings than
+/// [`CUBE_OUTLINES`], and its cube reaches past its walls all round, as every cube did before
+/// #471.
+pub const CUBE_OUTLINE_MORE: f32 = 4.0;
 /// How far from an opening's plane a pane of its glass stands at most, metres, and how far past
 /// its sides ([`CubePortal::holds`]).
 const PANE_REACH: f32 = 0.1;
@@ -203,6 +217,12 @@ pub struct CubeVolume {
     pub axis: Vec2,
     /// The openings its room is lit through ([`CubeVolume::lit_through`]); none by default.
     pub portals: [CubePortal; CUBE_PORTALS],
+    /// Every opening of its room, the largest first, up to [`CUBE_OUTLINES`]
+    /// ([`CubeVolume::lit_through`]): where its cube lights past its box (#471). None by default:
+    /// a cube whose room's openings are not said reaches past its walls all round.
+    pub outlines: [CubePortal; CUBE_OUTLINES],
+    /// Whether its room has more openings than `outlines` holds.
+    pub more_openings: bool,
     /// Its room's region (D-068, [`CubeVolume::in_region`]), whose lamps light a point in its box
     /// without probes (#427); `u32::MAX`: not known.
     pub region: u32,
@@ -217,6 +237,8 @@ impl CubeVolume {
             max,
             axis: Vec2::X,
             portals: [CubePortal::default(); CUBE_PORTALS],
+            outlines: [CubePortal::default(); CUBE_OUTLINES],
+            more_openings: false,
             region: u32::MAX,
         }
     }
@@ -235,6 +257,11 @@ impl CubeVolume {
         portals.retain(|p| p.half.min_element() > 0.0);
         portals.sort_by(|a, b| (b.half.x * b.half.y).total_cmp(&(a.half.x * a.half.y)));
         self.portals = [CubePortal::default(); CUBE_PORTALS];
+        self.outlines = [CubePortal::default(); CUBE_OUTLINES];
+        self.more_openings = portals.len() > CUBE_OUTLINES;
+        for (slot, portal) in self.outlines.iter_mut().zip(&portals) {
+            *slot = *portal;
+        }
         for (slot, portal) in self.portals.iter_mut().zip(portals) {
             *slot = portal;
         }
@@ -327,6 +354,8 @@ impl CubeVolume {
             max: Vec3::ZERO,
             axis,
             portals: [CubePortal::default(); CUBE_PORTALS],
+            outlines: [CubePortal::default(); CUBE_OUTLINES],
+            more_openings: false,
             region: u32::MAX,
         };
         let turned = corners.map(|c| v.turned(Vec3::new(c.x, 0.0, c.y)));
@@ -453,12 +482,24 @@ pub struct GpuCubeSet {
     /// list). A point in the room it stands in loops over a cube or two, not the 32 nearest: in a
     /// village room at 1600 x 900 the 24 furthest cost the resolve 0.8 ms and lit nothing there.
     pub cells: [[u32; 4]; CUBE_GRID * CUBE_GRID / 2],
+    /// Every opening of each listed cube's room ([`CubeVolume::outlines`]), [`CUBE_OUTLINES`] a
+    /// cube in the list's order, two records each: its middle and what it is
+    /// ([`CUBE_OUTLINE_OPEN`] or [`CUBE_OUTLINE_SHUT`], a room's first with
+    /// [`CUBE_OUTLINE_MORE`] added; 0: none, and none after it); the way in (x, z), its half
+    /// width and its half height. Past its box a room's cube lights what stands in one of them
+    /// (`cube_reaches_out`, #471).
+    pub outlines: [[f32; 4]; 2 * CUBE_OUTLINES * CUBE_LIST],
 }
 
 impl GpuCubeSet {
     /// Cube `cube`'s patches' records.
     pub fn patches_of(&self, cube: usize) -> &[[f32; 4]] {
         &self.patches[4 * CUBE_PATCHES * cube..4 * CUBE_PATCHES * (cube + 1)]
+    }
+
+    /// Listed cube `cube`'s room's openings' outlines, two records each.
+    pub fn outlines_of(&self, cube: usize) -> &[[f32; 4]] {
+        &self.outlines[2 * CUBE_OUTLINES * cube..2 * CUBE_OUTLINES * (cube + 1)]
     }
 }
 
@@ -836,12 +877,30 @@ impl CubeSet {
             grid: [0.0; 4],
             reach: [0.0; 4],
             cells: [[u32::MAX; 4]; CUBE_GRID * CUBE_GRID / 2],
+            outlines: [[0.0; 4]; 2 * CUBE_OUTLINES * CUBE_LIST],
         };
         let mut listed = Vec::with_capacity(CUBE_LIST);
         let held = self.near.iter().filter_map(|&i| Some((i, self.slots[i]?)));
         for (i, slot) in held.take(CUBE_CAPACITY) {
             let v = &self.volumes[i];
             if listed.len() < CUBE_LIST {
+                // Its room's openings' outlines, by its place in the list (#471).
+                let first = 2 * CUBE_OUTLINES * listed.len();
+                let said = v.outlines.iter().filter(|p| p.half.min_element() > 0.0);
+                for (k, p) in said.enumerate() {
+                    let kind = if p.shut {
+                        CUBE_OUTLINE_SHUT
+                    } else {
+                        CUBE_OUTLINE_OPEN
+                    };
+                    let more = if k == 0 && v.more_openings {
+                        CUBE_OUTLINE_MORE
+                    } else {
+                        0.0
+                    };
+                    set.outlines[first + 2 * k] = p.center.extend(kind + more).to_array();
+                    set.outlines[first + 2 * k + 1] = [p.inward.x, p.inward.y, p.half.x, p.half.y];
+                }
                 listed.push(v);
             }
             // Its openings, then the sun's patch inside each, under the sun it was last drawn
@@ -1495,7 +1554,63 @@ mod tests {
         let mut c = CubeSet::new();
         c.set_volumes(vec![v.lit_through(vec![shut])]);
         c.plan(Vec3::ZERO, sun, &[], 6, false);
-        assert_eq!(c.table(0).patches_of(0)[0][3], CUBE_PATCH_SHUT);
+        let set = c.table(0);
+        assert_eq!(set.patches_of(0)[0][3], CUBE_PATCH_SHUT);
+        // And its outline, which is where the room's cube stops.
+        assert_eq!(
+            set.outlines_of(0)[0],
+            window.center.extend(CUBE_OUTLINE_SHUT).to_array()
+        );
+        assert_eq!(set.outlines_of(0)[1], [-1.0, 0.0, 0.6, 0.7]);
+        assert_eq!(set.outlines_of(0)[2], [0.0; 4], "none after it");
+    }
+
+    #[test]
+    fn a_room_says_the_outline_of_every_opening_it_has() {
+        // Ten windows in a row, each narrower than the one before: more than a cube keeps to
+        // light its room, fewer than it says the outlines of.
+        let window = |k: usize| CubePortal {
+            center: Vec3::new(3.4, 1.6, k as f32),
+            inward: Vec2::new(-1.0, 0.0),
+            half: Vec2::new(0.6 - 0.01 * k as f32, 0.7),
+            depth: 0.4,
+            outside: true,
+            shut: false,
+        };
+        let ten = room(0.0).lit_through((0..10).map(window).collect());
+        assert_eq!(ten.portals[CUBE_PORTALS - 1], window(7));
+        assert_eq!(ten.outlines[9], window(9));
+        assert_eq!(ten.outlines[10], CubePortal::default());
+        assert!(!ten.more_openings);
+        // A cube given no openings says none: its reach is all round, as before.
+        assert_eq!(room(0.0).outlines, [CubePortal::default(); CUBE_OUTLINES]);
+        let mut c = CubeSet::new();
+        c.set_volumes(vec![ten, room(10.0)]);
+        c.plan(Vec3::ZERO, Vec3::Y, &[], 12, false);
+        let set = c.table(0);
+        assert_eq!(set.count, 2);
+        assert_eq!(
+            set.outlines_of(0)[2 * 9],
+            window(9).center.extend(CUBE_OUTLINE_OPEN).to_array()
+        );
+        assert_eq!(
+            set.outlines_of(0)[2 * 9 + 1],
+            [-1.0, 0.0, window(9).half.x, 0.7]
+        );
+        assert_eq!(set.outlines_of(0)[2 * 10], [0.0; 4]);
+        assert_eq!(set.outlines_of(1)[0], [0.0; 4], "the room with none");
+        // Seventeen: the table holds sixteen and says there are more.
+        let many = room(0.0).lit_through((0..17).map(window).collect());
+        assert!(many.more_openings);
+        let mut c = CubeSet::new();
+        c.set_volumes(vec![many]);
+        c.plan(Vec3::ZERO, Vec3::Y, &[], 6, false);
+        let set = c.table(0);
+        assert_eq!(
+            set.outlines_of(0)[0][3],
+            CUBE_OUTLINE_OPEN + CUBE_OUTLINE_MORE
+        );
+        assert_eq!(set.outlines_of(0)[2 * 15][3], CUBE_OUTLINE_OPEN);
     }
 
     #[test]
@@ -1585,7 +1700,7 @@ mod tests {
         // The record the shading reads, as `CubeSet` in `reflection_cubes.slang`.
         assert_eq!(
             std::mem::size_of::<GpuCubeSet>(),
-            16 + 64 * 64 + 4096 * 16 + 32 + 8192 * 4
+            16 + 64 * 64 + 4096 * 16 + 32 + 8192 * 4 + 1024 * 16
         );
     }
 

@@ -1,0 +1,66 @@
+Past its box a room's cube lights its openings alone (#471), 2026-12-27
+RTX 5060 Laptop, the serial frame, the village at 600 m, 800 x 450, linear captures at one
+exposure (EV100 1 by night, 11 by day), frame 560 of 600 without rays, 200 of 240 by the path.
+Night regions by their median (reports/2026-12-27-lit-window-glow/med.py).
+
+What was wrong
+  Past its box a room's cube lit whatever looked back into the room within a metre, or
+  sideways to it within a wall's thickness, whatever stood between. By night: a bright patch
+  on a house's wall above its lean-to's roof (the wall looks down into the lean-to's lit room
+  through the roof), another under an eave, a door's frame lit by the room beside it. By day:
+  the same surfaces took a dim room's light, a dark band on the wall above the lean-to.
+
+The change
+  A room says the outline of every opening it has, sixteen at most (CubeVolume::outlines,
+  GpuCubeSet::outlines: two records an opening, 16 KB more in the cubes' table). The village's
+  475 rooms have twelve at most; 31 have more than the eight a cube keeps to light its room.
+  Past its box by more than its skin (5 cm) a room's cube lights what stands in one of those
+  outlines, carried along the way in (10 cm past its sides, 0.7 m in from its far side), and
+  nothing else (cube_reaches_out). A cube whose room's openings are not said, or with more
+  than the table holds, keeps its reach all round. #469's rule for a drawn curtain reads the
+  same table.
+
+By night, 21:00, cd/m2                          before   now      cubes off   the path
+  junction view, the wall over the lean-to roof 0.120    0.012    0.012       0.018
+  The build is not the cubes switched off: the trial that came before it differed from that
+  frame on 13,111 pixels of the junction view, the living room's wall read 22.8 cd/m2 with it
+  (5.5 with the cubes off), and the build differs from the trial on 43 pixels.
+  The house view, as #469 left it:              before   now      the path
+  the curtained window, a bar of its frame      0.026    0.027    0.0063
+  the sheered window's reveal                   0.288    0.300    0.517
+  junction-at-night.png: before, now, the path.
+
+By day, 15:00, cd/m2, over the pixels the change moves by more than 3 % (moved.py)
+                               pixels   before   now     the path   nearer the path on
+  junction, lighter            1,036    1,374    3,059   3,061      90 %
+  junction, darker             52       2,154    1,982   1,899      44 %
+  the room, lighter            1,290    544      642     692        70 %
+  garden, lighter              1,442    2,409    3,124   2,437      23 %
+  garden, darker               27       2,734    2,623   2,916      40 %
+  (medians.) The junction's are the wall over the lean-to (lean-to-by-day.png: a dark band
+  before, none now, none by the path). The room's are the heads of its window frames, seen
+  through their glass. The garden's are the cornices under the eaves: over the path, as their
+  wall is in that view without rays (3,814 before and now, the path 3,024), and in the path's
+  ratio to that wall: 0.82 now, 0.81 by the path, 0.63 before, when the mouldings' undersides
+  were dark dashes (cornice-by-day.png).
+
+The other moves, all leaks of the same kind gone (none is in the frame with rays or the path's)
+  By night: the left part of the fanlight's frame over the hall's garden door, lit by the
+  living room's cube through the wall beside it, is at the hall's level as the rest of it
+  (fanlight-at-night.png: before, now, with rays); a lit line on the wall beside the hall's
+  street door; lit slats of an upstairs shutter; the head of a window's frame, darkened from
+  the room by the unlit room above.
+  Pixels of 1600 x 900 that move by more than two levels (the map check's views):
+  by night: door 3,594, hall 281, landing 2,810, room 5,907, house 8,759, junction 5,075
+  by day:   room 4,607, junction 3,894, garden 4,939, house 5,939, walk 6,462, hall 271,
+            door 497, landing 0
+
+Cost (two runs each by turns, 800 x 450, ms of GPU time): within the runs' spread
+                                         as pushed        the build
+  the room at 15:00, shading/standard    1.462, 1.466     1.459, 1.463
+  the house at 21:00, shading/standard   1.564, 1.503     1.575, 1.576
+  The cubes' table grows by 16 KB.
+
+A trial came first (reports/2026-12-27-night-survey-2/trial-471.patch): the same rule read
+from the eight openings a cube keeps to light its room. The village has 31 rooms with more
+than eight, so the build gives the table every opening's outline.

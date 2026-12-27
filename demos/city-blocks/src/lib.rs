@@ -1828,6 +1828,11 @@ impl Gallery {
                 tracing::info!(
                     rooms = rooms.len(),
                     openings = openings.iter().map(Vec::len).sum::<usize>(),
+                    most = openings.iter().map(Vec::len).max().unwrap_or(0),
+                    more_than_said = openings
+                        .iter()
+                        .filter(|o| o.len() > forge_render::reflection_cubes::CUBE_OUTLINES)
+                        .count(),
                     "the rooms' cubes and the openings they are lit through"
                 );
                 rooms

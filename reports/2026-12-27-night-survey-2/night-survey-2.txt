@@ -30,6 +30,8 @@ Found by laying the map check's two accepted night sets side by side (#470's --n
    heights' light are what the tier has there).
    garden-at-night.png: without rays, with rays, the path.
 
+Built the same evening, with every opening of a room in the table: reports/2026-12-27-cube-reach/.
+
 A trial for 1 (#471), measured, not built (trial-471.patch applies to 993caf93)
    A room's cube past its box by more than its skin (5 cm) only inside the outline of one of
    its openings, carried along the way in (10 cm past its sides): cube_at_an_opening, read
