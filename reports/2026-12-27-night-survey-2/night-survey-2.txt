@@ -1,0 +1,31 @@
+The village at 21:00 without rays, set beside the frame with rays and the path: two more finds
+2026-12-27, RTX 5060 Laptop, the serial frame, the village at 600 m, 800 x 450, one exposure
+(EV100 1), frame 560 of 600 (the path: 200 of 240), linear captures, regions by their median
+(reports/2026-12-27-lit-window-glow/med.py). After #466, #468 and #469. Nothing is fixed here.
+
+Found by laying the map check's two accepted night sets side by side (#470's --night).
+
+1. A lit room's cube lights the outside of its house through a roof (#471)
+   The junction view (--view=21.6,12,-36.5,-0.0,-30): a bright patch on the main house's wall
+   above the lean-to's roof, another under an eave. Neither is in the frame with rays or the
+   path's, and both go with r.gi.cube_ambient 0.
+   cd/m2                            without rays   cube ambient off   with rays   the path
+   the wall over the lean-to roof   0.120          0.012              0.016       0.018
+   The cause as read in cube_pick_among (not tested by a trial): outside a room's box its
+   cube lights what looks back into the room within a metre of the box, whatever stands
+   between. The wall above the lean-to looks down into the lean-to's lit room, through its
+   roof. #469 shut that reach at a drawn curtain; a roof or a solid wall does not.
+   junction-at-night.png: without rays, the cubes' ambient off, with rays, the path.
+
+2. Walls no lamp lights directly are three to seven times darker than the path's (#472)
+   cd/m2                                    without rays   with rays   the path
+   garden view, the low house's side wall   0.021          0.044       0.063
+   garden view, the far house               0.019          0.019       0.077
+   junction view, the left house's wall     0.0096         0.030       0.067
+   junction view, a front under a lamp      0.33           0.32        0.56
+   (garden: --view=222.7,1.7,-84.7,137.4,0). What a lamp lights directly agrees within a
+   factor of two; what is lit by the lamps' light off the paving and the fronts is low
+   without rays, and low with rays too on this laptop (the probes alone, no NRD or SHaRC).
+   Which term is missing was not split (the street cubes, the screen's near light and the
+   heights' light are what the tier has there).
+   garden-at-night.png: without rays, with rays, the path.
