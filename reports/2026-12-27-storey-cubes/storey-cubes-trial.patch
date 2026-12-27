@@ -1,0 +1,90 @@
+diff --git a/demos/city-blocks/src/lib.rs b/demos/city-blocks/src/lib.rs
+index a192b6d0..73bb9d1c 100644
+--- a/demos/city-blocks/src/lib.rs
++++ b/demos/city-blocks/src/lib.rs
+@@ -447,6 +447,10 @@ pub struct Args {
+     /// the regions (their A/B; #291).
+     #[arg(long)]
+     pub no_regions: bool,
++    /// Without rays, a room more than a storey tall (a hall with its stairwell) keeps one cube for
++    /// its whole height, as before #467: its A/B. By default it has a cube a storey.
++    #[arg(long)]
++    pub tall_rooms_one_cube: bool,
+     /// Rays per probe and frame (64 to 256): 128, and 256 in the models lab's rooms,
+     /// whose probes, lit through a few openings and seen at an indoor exposure, shimmered with
+     /// 128 (#171: 7.5 % of a still view's pixels changed over the jitter's cycle, 2.6 % with
+@@ -1766,13 +1770,45 @@ impl Gallery {
+                         at(v.corners[0], v.ceiling).y,
+                     )
+                 };
+-                // The rooms' own boxes, turned with them (#415).
++                // The rooms' own boxes, turned with them (#415). A room more than a storey tall (a
++                // hall, its stairwell and its landings: one region from the ground floor to the
++                // roof) has a box a storey (#467): one cube from its middle gave the landing the
++                // ground floor's light, two and a half times a path tracer's by day. The boxes
++                // overlap by `STOREYS_OVERLAP` each way, so that a point between two takes both
++                // (`cube_pick`) and the stairwell's walls show no step.
++                const TALL_ROOM: f32 = 4.5;
++                const STOREY: f32 = 3.0;
++                const STOREYS_OVERLAP: f32 = 0.5;
++                let one_cube = args.tall_rooms_one_cube;
+                 let rooms: Vec<(u32, CubeVolume)> = regions
+                     .iter()
+                     .filter(|v| v.kind == RegionKind::Room)
+-                    .map(|v| {
++                    .flat_map(|v| {
+                         let (corners, floor, ceiling) = prism(v);
+-                        (v.region, CubeVolume::of_room(corners, floor, ceiling))
++                        let height = ceiling - floor;
++                        let storeys = if one_cube || height <= TALL_ROOM {
++                            1
++                        } else {
++                            (height / STOREY).round().max(2.0) as usize
++                        };
++                        let region = v.region;
++                        (0..storeys).map(move |k| {
++                            let step = height / storeys as f32;
++                            let low = floor + step * k as f32;
++                            let high = low + step;
++                            let below = if k > 0 { STOREYS_OVERLAP } else { 0.0 };
++                            let above = if k + 1 < storeys {
++                                STOREYS_OVERLAP
++                            } else {
++                                0.0
++                            };
++                            let mut room = CubeVolume::of_room(corners, low - below, high + above);
++                            // TRIAL467: the lowest storey's cube keeps the point the room's one cube had.
++                            if k == 0 && storeys > 1 {
++                                room.center.y = (floor + ceiling) * 0.5;
++                            }
++                            (region, room)
++                        })
+                     })
+                     .collect();
+                 // The openings each room is lit through (#417): its windows' recesses and its
+@@ -1789,15 +1825,22 @@ impl Gallery {
+                     let (corners, floor, ceiling) = prism(v);
+                     let middle = (corners[0] + corners[1] + corners[2] + corners[3]) * 0.25;
+                     let middle = Vec3::new(middle.x, 0.0, middle.y);
++                    // Of a room's boxes, one that holds the opening's height (#467).
++                    let height = (floor + ceiling) * 0.5;
+                     for side in sides.into_iter().filter(|side| *side != 0) {
+                         let nearest = rooms
+                             .iter()
+                             .enumerate()
+                             .filter(|(_, (region, _))| *region == side)
+                             .min_by(|a, b| {
+-                                let (a, b) =
+-                                    (a.1.1.ground_distance(middle), b.1.1.ground_distance(middle));
+-                                a.total_cmp(&b)
++                                let key = |room: &CubeVolume| {
++                                    (
++                                        !(room.min.y..=room.max.y).contains(&height),
++                                        room.ground_distance(middle),
++                                    )
++                                };
++                                let (a, b) = (key(&a.1.1), key(&b.1.1));
++                                a.0.cmp(&b.0).then(a.1.total_cmp(&b.1))
+                             });
+                         if let Some((k, (_, room))) = nearest
+                             && let Some(portal) = room.portal_of(corners, floor, ceiling)

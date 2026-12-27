@@ -1,0 +1,48 @@
+The landing without rays (#467): a cube a storey for a tall room, tried and not kept. 2026-12-27
+
+RTX 5060 Laptop, the serial frame (FORGE_ASYNC=0), the village at 600 m, `--set r.rays=0`, 15:00, 800 x 450, linear light
+at one exposure (cd/m2), frame 560 of 600. The path: `--set r.gi.reference=4`, frame 80 of 90. The map check's
+`landing`, `hall` and `door` views. On main at 09b942a9.
+
+THE CAUSE OF THE LANDING'S EXCESS
+  The village gives a house's hall one region from the ground floor to the top of the house (its stairwell and its
+  landings with it; demos/city-plan `regions`), and the tier gives a region one cube, from its middle. The landing
+  takes the ground-floor hall's light: 272 to 306 cd/m2 on its walls where the hall's are 344 and 359, and a path
+  tracer's landing has 63.
+
+THE TRIAL (storey-cubes-trial.patch, on demos/city-blocks/src/lib.rs)
+  A room over 4.5 m tall gets a box a storey (its height over 3 m, rounded), each reaching 0.5 m into the next so that
+  a point between two takes both; an opening goes to the box that holds its height. 565 volumes where there were 475.
+  A second form keeps the lowest box's cube at the point the one cube had (the room's mid-height, 2.9 m here).
+
+                             one cube      a cube a storey   the lowest at the old point   the path
+  the landing: whole frame   271           80                64                            101
+    the wall on the left     296           52                38                            63
+    the stairs               181           68                35                            60
+    the wall on the right    306           59                45                            64
+  the hall: whole frame      317           195               157                           313
+    the wall on the left     344           227               169                           313
+    the wall on the right    359           198               161                           282
+    the floor near           250           150               89                            266
+    the ceiling              408           151               143                           452
+  the door: whole frame      335           252               198                           368
+    the wall on the left     289           164               126                           406
+    the wall on the right    313           270               175                           365
+    the floor                250           219               138                           270
+    the ceiling              393           230               195                           339
+
+WHAT IT SHOWS
+  - The landing comes right: 2.7 times the path's frame -> 0.80 (its walls and stairs within 18 %).
+  - The ground-floor hall loses a third to a half of its light: 1.01 of the path's frame -> 0.62 (0.50 with the lowest
+    cube at the old point); the `door` view 0.91 -> 0.68 (0.54).
+  - So the hall's good figures (D-108, #417, #458, #466) rest in part on the landing's excess. The one cube sees both
+    storeys, lights both at one level, and is drawn again under its own light: the over-lit upper storey comes back
+    into it. Each storey lit by its own cube, the ground floor stands at what one cube gives a long room lit from its
+    two ends: about 0.6 of the path's.
+  - The lowest cube at the old point does not bring the old hall back: it was not the point, it was the upper storey.
+
+NOT KEPT: it trades the landing's excess for a hall a third too dark, the room a player enters by. Nothing changed in
+the code. What would make it a gain is the hall's own bounce (D-108's limit of a long room), not this.
+
+landing-and-hall.png        the landing and the hall: one cube, a cube a storey, the path
+storey-cubes-trial.patch    the trial, second form (remove the three lines marked TRIAL467 for the first)
