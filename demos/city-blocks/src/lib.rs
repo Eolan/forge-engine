@@ -1746,6 +1746,19 @@ impl Gallery {
             volumes.extend(rooms.into_iter().flat_map(|running| {
                 use forge_render::RegionKind;
                 let regions = running.probe_regions();
+                // The panes a curtain is drawn across for the night (D-080 step 2), their corners
+                // in the scene frame: the opening one lies in is shut, and its room's cube lights
+                // nothing on the street's side of it (#469).
+                let curtained: Vec<glam::Vec3> = {
+                    let panes = running.glass();
+                    panes
+                        .positions
+                        .iter()
+                        .zip(&panes.curtain)
+                        .filter(|(_, curtain)| **curtain > 0.0)
+                        .map(|(p, _)| to_scene(p.as_dvec3()))
+                        .collect()
+                };
                 // A region's prism in the scene frame: its outline on the ground, its floor and
                 // its ceiling.
                 let prism = |v: &forge_render::RegionVolume| {
@@ -1806,6 +1819,7 @@ impl Gallery {
                             // in through it.
                             openings[k].push(forge_render::reflection_cubes::CubePortal {
                                 outside: v.kind == RegionKind::Recess || sides.contains(&0),
+                                shut: curtained.iter().any(|p| portal.holds(*p)),
                                 ..portal
                             });
                         }

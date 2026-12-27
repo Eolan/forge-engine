@@ -4080,8 +4080,15 @@ bool cutout_kept(Frame* f, uint id, float2 uv, bool front, float2 ground, float2
             return false;
     }
     Material mat = f[0].materials[inst.material + triangle_section(m, id & ((1u << VISIBILITY_TRIANGLE_BITS) - 1u))];
-    // Drawn after the resolve, over what this pass finds behind it (D-065's glass).
-    if ((mat.flags & MATERIAL_FLAG_DRAWN_AFTER) != 0)
+    // Drawn after the resolve, over what this pass finds behind it (D-065's glass): not in the
+    // camera's picture. The glass of a window whose curtain is drawn is no clear glass, and the
+    // rays stop at it (D-080 step 2): it stands in the draws that stand for the rays where there
+    // are none (#469), the lamps' atlas, a ring and a cube's face. Left out of them, the room's
+    // lamp lit the window's reveal, its frame and the bushes before it through the curtain (the
+    // reveal 0.42 cd/m2 by night where a path tracer has 0.008), and the room's cube saw the
+    // night where the cloth hangs.
+    if ((mat.flags & MATERIAL_FLAG_DRAWN_AFTER) != 0
+        && (clear_glass(mat) || (f[0].options & (OPTION_RING | OPTION_CUBE_FACE)) == 0u))
         return false;
     if (!front && (mat.flags & MATERIAL_FLAG_DOUBLE_SIDED) == 0)
         return false;

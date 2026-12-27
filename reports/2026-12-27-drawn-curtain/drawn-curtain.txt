@@ -1,0 +1,75 @@
+A drawn curtain stops its room's light without rays (#469), 2026-12-27
+RTX 5060 Laptop, the serial frame, the village at 600 m, the house view
+(--view=77.2,1.7,-183.9,146.8,0) at 21:00 (--time-of-day 1.25), 800 x 450, one exposure
+(EV100 1), frame 560 of 600, linear captures. Regions read by their median (med.py in
+reports/2026-12-27-lit-window-glow/): the path's night frame is speckled.
+
+What was wrong
+  From the street, a lit room's window with its curtain drawn had a lit frame and reveal
+  round the cloth, and lit leaves on the bush before it. With rays and by the path they
+  are dark: the curtain's glass is a lined curtain for the rays (D-080 step 2), which stop
+  at it. Without rays two things stood for those rays and neither knew the curtain:
+  1. the lamps' atlas, the shadow rings and the cubes' faces left the curtain's glass out
+     of their draws (it is drawn after the resolve, like clear glass), so the room's lamp
+     lit the reveal through it and the room's cube saw the night where the cloth hangs;
+  2. a room's cube lights what stands within a wall's thickness of its box and looks
+     sideways to it (a jamb, a reveal), and what looks back into it within a metre: the
+     frame's bars, the outer reveal and the bush took the room's light through the cloth.
+
+The change
+  1. shaders/meshlet.slang, cutout_kept: a row drawn after the resolve that is no clear
+     glass (the drawn curtain's, the only one) stands in a ring's and a cube face's draws.
+  2. A room's opening is shut when a pane with a drawn curtain lies in it
+     (CubePortal::shut, set by the demos' setup from the glass panes' curtains;
+     CUBE_PATCH_SHUT in the cubes' table). cube_pick_among gives a room's cube no weight
+     for a point past a shut opening of its, on the street's side, inside its outline
+     (10 cm past its sides), unless it is the curtain's own inner face (within 3 cm of the
+     opening's plane and looking back in). No sun's patch is laid inside a shut opening.
+
+cd/m2, the curtained window                 before   1 alone   1 and 2   with rays   the path
+  its outer reveal (the right jamb)         0.420    0.084     0.016     0.0065      0.0076
+  a bar of its frame                        4.28     4.18      0.026     0.0063      0.0063
+  its frame's top bar                       1.62     1.60      0.021     0.0073      0.0091
+  the curtain's cloth                       0.113    0.113     0.109     0.110       0.110
+  the bush before it                        0.109    0.085     0.0026    0.0025      0.014 (speckled)
+cd/m2, the window with sheers, no curtain
+  its outer reveal                          0.299    -         0.288     0.0079      0.517
+  its frame's top bar                       0.998    -         0.989     0.053       0.767
+  the wall between the two windows          0.0075   -         0.0073    0.0070      0.0141
+
+  With 1 alone and the cubes' ambient off (r.gi.cube_ambient 0) the reveal, the bar and the
+  top bar read 0.0082, 0.0114 and 0.0105: what was left after 1 was the room's cube.
+
+Tried first, not kept: the rule for every opening that leads outdoors, curtain or not
+  (what the regions say where there are probes: the outer reveal is the street's). The
+  window with sheers lost its reveal's light, 0.299 -> 0.008, where the path has 0.517: a
+  room's light does pass a pane and a sheer, and the frame with rays is the one that is
+  low there. Kept for shut openings alone.
+
+What is left
+  Round the curtain the reveal and the frame read 0.016 to 0.026 where the path has 0.006
+  to 0.009: two to four times, at a hundredth of what it was. Not looked into (the street
+  cubes' light on a surface that looks along the front is the likely part).
+
+Pictures
+  curtained-and-sheer-windows.png  the two windows: before, now, with rays, the path
+  house-front-at-night.png         the whole front, the same four
+
+Indoors by night
+  A room with a drawn curtain sees its cloth where it saw the night, and its light moves by
+  a level or two: of the map check's night views without rays, 0 pixels of the landing, the
+  hall and the door view differ by more than two levels, 24 of the room's.
+
+Cost (the house view at 21:00, 800 x 450, two runs each by turns, ms of GPU time)
+                         before            now
+  shading/standard       1.542, 1.527      1.575, 1.568
+  shadow/ring draw       0.388, 0.389      0.421, 0.396
+  the frame              7.67, 7.59        7.75, 7.67
+
+Checks
+  The map check (FORGE_ASYNC=0): with rays by day and by night 13 of 13 views at 0 (three
+  views parted on a first shot and were equal on a second, the laptop's run-to-run noise,
+  #437); without rays by day 13 of 13 at 0; without rays by night ten views change (the
+  house 0.0093, the landing 0.0148 by a level or two all over, the others under 0.006) and
+  the set is accepted anew. The gate, 65 suites. Every demo started on both tiers
+  (tools/warm.sh; the planet fails for its assets, which are not on the laptop).

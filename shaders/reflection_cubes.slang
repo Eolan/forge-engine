@@ -25,7 +25,8 @@ public struct CubeSet
     public Cube cubes[64]; // `CUBE_CAPACITY`, the nearest first
     // The flat patches each cube lights its room from (#417), CUBE_PATCHES a cube in the cubes'
     // order, four records each: the middle (scene frame) and what it is (0 none, and none after
-    // it; CUBE_PATCH_OPENING an opening of the room's, `CubePortal`; CUBE_PATCH_SUN + k the sun's
+    // it; CUBE_PATCH_OPENING an opening of the room's, `CubePortal`, CUBE_PATCH_OUTDOORS one
+    // that leads outdoors, CUBE_PATCH_SHUT one a curtain is drawn across; CUBE_PATCH_SUN + k the sun's
     // patch on the floor inside opening k); the way its first side runs and that side's half
     // length; its second side's; the way it lights and, an opening's, how far it stands back in
     // its wall. Beside the cubes, not in them: a cube's record is copied by every pixel that
@@ -54,6 +55,7 @@ public static const float CUBE_STREET_BLEND = 8.0; // metres over which a street
 public static const uint CUBE_PATCHES = 16u;      // `reflection_cubes::CUBE_PATCHES`: a cube's openings (eight at most) and the sun's patches inside them
 public static const float CUBE_PATCH_OPENING = 1.0;
 public static const float CUBE_PATCH_OUTDOORS = 1.5; // an opening that leads outdoors (#460): its sky is held to its half-space's mean
+public static const float CUBE_PATCH_SHUT = 1.25; // an opening a curtain is drawn across (#469): its room's light stops at it
 public static const float CUBE_PATCH_SUN = 2.0;   // and the opening it lies inside, added
 // Where a tile's diffuse level keeps what is not its light, in its texels' alpha (the shading reads
 // the colour alone): texel CUBE_KEPT_GAIN and the two after, the room's gain per channel; CUBE_KEPT_BOUNCE
@@ -174,6 +176,46 @@ public void cube_pick(CubeSet* set, float3 p, float3 facing, bool face, out uint
     cube_pick_among(set, p, facing, face, false, found, weight, cover);
 }
 
+// How far past a shut opening's sides a point still stands before it, metres: its reveal's faces
+// are at its sides.
+static const float CUBE_OPENING_EDGE = 0.1;
+// How far past an opening its pane stands, metres (a window's glass: its inner face 5 mm past the
+// room's side of its recess, its outer 25 mm, `city-plan`'s regions), and how much a surface
+// there looks back in through the opening, the cosine, to keep the room's light: the curtain's
+// inner face does, a frame's bar looking across the opening does not.
+static const float CUBE_PANE_SKIN = 0.03;
+static const float CUBE_LOOKS_IN = 0.2;
+
+// Whether `p`, outside the room of cube `cube`, stands past one of its openings a curtain is
+// drawn across (CUBE_PATCH_SHUT), on the street's side of it, and is not the curtain's own inner
+// face (`facing`, the scene frame): the window's frame bars and their sides, its outer reveal and
+// its sill, the bush before it. The room's light does not pass the curtain. Within a wall's
+// thickness of the room they looked sideways to it, and within its reach back into it, and took
+// its cube's light: by night a lit frame round the curtain, 4.3 cd/m2 where a path tracer has
+// 0.006, and lit leaves before it (#469). Past a window with no curtain drawn they keep it: there
+// the path tracer's reveal is lit by the room too (0.52 cd/m2, 0.30 here).
+bool cube_past_its_opening(CubeSet* set, uint cube, float3 p, float3 facing)
+{
+    for (uint k = 0u; k < CUBE_PATCHES; k++)
+    {
+        uint at = (cube * CUBE_PATCHES + k) * 4u;
+        float4 a = set[0].patches[at];
+        if (a.w <= 0.0)
+            break;
+        if (a.w != CUBE_PATCH_SHUT)
+            continue;
+        float4 b = set[0].patches[at + 1u];
+        float4 d = set[0].patches[at + 2u];
+        float3 inward = set[0].patches[at + 3u].xyz;
+        float3 off = p - a.xyz;
+        float past = -dot(off, inward);
+        if (past > 0.0 && (past > CUBE_PANE_SKIN || dot(facing, inward) < CUBE_LOOKS_IN)
+            && abs(dot(off, b.xyz)) < b.w + CUBE_OPENING_EDGE && abs(dot(off, d.xyz)) < d.w + CUBE_OPENING_EDGE)
+            return true;
+    }
+    return false;
+}
+
 // `cube_pick`, with `rooms_only` among the rooms' cubes alone: the street cubes left out, where
 // the open sky's light comes as the heights seen from above leave it (D-108 step 6).
 // `facing`: the way the surface at `p` looks (its normal, or a ray leaving it); zero for a point
@@ -234,6 +276,8 @@ public void cube_pick_among(CubeSet* set, float3 p, float3 facing, bool face, bo
         float keep = 1.0;
         if (room && any(within < 0.0) && any(facing != 0.0))
         {
+            if (cube_past_its_opening(set, i, p, facing))
+                continue;
             // Outside the room: the way from the box's nearest point to `p`, and how much the
             // surface looks along it.
             float3 off = q - clamp(q, c.lo.xyz, c.hi.xyz);

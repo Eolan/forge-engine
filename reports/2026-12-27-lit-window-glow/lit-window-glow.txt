@@ -75,6 +75,7 @@ ANOTHER FAULT SEEN AT THE SAME WINDOWS, NOT FIXED (#469): a window whose curtain
 every rendering (0.113 cd/m2 without rays, 0.110 with, 0.110 by the path, medians), but its reveal glows without rays:
 0.420 where the path has 0.0076 and the frame with rays 0.0065; 0.255 with r.gi.cube_ambient 0. The drawn curtain stops
 neither the room's lamp nor its cube's light on the way out (curtained-window.png).
+Fixed later the same day: reports/2026-12-27-drawn-curtain/.
 
 lit-window.png     a lit window at 21:00: before, now, with rays
 curtained-window.png   the curtained window: without rays, r.gi.cube_ambient 0, with rays

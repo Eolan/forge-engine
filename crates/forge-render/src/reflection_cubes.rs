@@ -59,6 +59,13 @@ pub const CUBE_PATCH_OPENING: f32 = 1.0;
 /// sees through it is held to the mean of the sky over the half-space it faces
 /// (`cube_diffuse_main`).
 pub const CUBE_PATCH_OUTDOORS: f32 = 1.5;
+/// [`GpuCube::patches`]: an opening a curtain is drawn across ([`CubePortal::shut`], #469). The
+/// room's cube lights nothing on the street's side of it (`cube_past_its_opening`).
+pub const CUBE_PATCH_SHUT: f32 = 1.25;
+/// How far from an opening's plane a pane of its glass stands at most, metres, and how far past
+/// its sides ([`CubePortal::holds`]).
+const PANE_REACH: f32 = 0.1;
+const PANE_PAST_SIDES: f32 = 0.05;
 /// [`GpuCube::patches`]: the sun's patch on the floor inside an opening, and that opening's place
 /// among the patches added.
 pub const CUBE_PATCH_SUN: f32 = 2.0;
@@ -126,6 +133,10 @@ pub struct CubePortal {
     pub depth: f32,
     /// Whether it leads outdoors (a window, an outside door): the sun may come in through it.
     pub outside: bool,
+    /// Whether a curtain is drawn across it (D-080 step 2): the room's light does not pass, and
+    /// what stands on the street's side of it (the window's frame, its outer reveal, the bush
+    /// before it) takes none of the room's cube (#469). No sun comes in through it.
+    pub shut: bool,
 }
 
 /// A flat patch a cube lights its room from, as its record holds it: an opening, or the sun's
@@ -139,11 +150,24 @@ struct LightPatch {
     v: Vec3,
     /// An opening's depth in its wall.
     depth: f32,
-    /// [`CUBE_PATCH_OPENING`], [`CUBE_PATCH_OUTDOORS`] or [`CUBE_PATCH_SUN`].
+    /// [`CUBE_PATCH_OPENING`], [`CUBE_PATCH_OUTDOORS`], [`CUBE_PATCH_SHUT`] or
+    /// [`CUBE_PATCH_SUN`].
     kind: f32,
 }
 
 impl CubePortal {
+    /// Whether `p` (the scene frame) lies in the opening: within a pane's reach of its plane, on
+    /// either side, and inside its outline. A corner of the glass that closes it does.
+    pub fn holds(&self, p: Vec3) -> bool {
+        let off = p - self.center;
+        let inward = Vec3::new(self.inward.x, 0.0, self.inward.y);
+        let along = Vec3::new(-self.inward.y, 0.0, self.inward.x);
+        self.half.min_element() > 0.0
+            && off.dot(inward).abs() < PANE_REACH
+            && off.dot(along).abs() <= self.half.x + PANE_PAST_SIDES
+            && off.y.abs() <= self.half.y + PANE_PAST_SIDES
+    }
+
     /// The opening as a patch that lights the room's side.
     fn patch(&self) -> LightPatch {
         LightPatch {
@@ -151,7 +175,9 @@ impl CubePortal {
             u: Vec3::new(-self.inward.y, 0.0, self.inward.x) * self.half.x,
             v: Vec3::Y * self.half.y,
             depth: self.depth,
-            kind: if self.outside {
+            kind: if self.shut {
+                CUBE_PATCH_SHUT
+            } else if self.outside {
                 CUBE_PATCH_OUTDOORS
             } else {
                 CUBE_PATCH_OPENING
@@ -246,6 +272,7 @@ impl CubeVolume {
             half,
             depth: (near - mid).dot(inward).max(0.0),
             outside: false,
+            shut: false,
         })
     }
 
@@ -257,7 +284,11 @@ impl CubeVolume {
     /// shade is dark, and lights nothing.
     fn sun_patch(&self, portal: &CubePortal, sun: Vec3) -> Option<LightPatch> {
         let inward = Vec3::new(portal.inward.x, 0.0, portal.inward.y);
-        if !portal.outside || sun.y < SUN_PATCH_LEAST_HEIGHT || sun.dot(inward) > -0.05 {
+        if !portal.outside
+            || portal.shut
+            || sun.y < SUN_PATCH_LEAST_HEIGHT
+            || sun.dot(inward) > -0.05
+        {
             return None;
         }
         let down = (portal.center.y - self.min.y) / sun.y;
@@ -402,7 +433,8 @@ pub struct GpuCubeSet {
     pub cubes: [GpuCube; CUBE_CAPACITY],
     /// The flat patches each cube lights its room from, [`CUBE_PATCHES`] a cube in the cubes'
     /// order (its openings, [`CubePortal`], then the sun's patches inside them), four records
-    /// each: the middle and what it is ([`CUBE_PATCH_OPENING`] or [`CUBE_PATCH_OUTDOORS`];
+    /// each: the middle and what it is ([`CUBE_PATCH_OPENING`], [`CUBE_PATCH_OUTDOORS`] or
+    /// [`CUBE_PATCH_SHUT`];
     /// [`CUBE_PATCH_SUN`] and its
     /// opening's place; 0: none, and none after it); the way its first side runs and that side's
     /// half length; its second side's; the way it lights and an opening's depth. Beside the
@@ -1341,6 +1373,7 @@ mod tests {
             half: Vec2::new(0.6, 0.7),
             depth: 0.4,
             outside: true,
+            shut: false,
         };
         // The sun 45 degrees up in the east, straight through it: the patch lies as far in as the
         // window's middle is high, as long as the window is tall, and looks up.
@@ -1432,6 +1465,40 @@ mod tests {
     }
 
     #[test]
+    fn a_drawn_curtain_shuts_its_opening() {
+        // A window in the room's +x wall, its glass a few centimetres on the street's side of it.
+        let window = CubePortal {
+            center: Vec3::new(3.4, 1.6, 0.0),
+            inward: Vec2::new(-1.0, 0.0),
+            half: Vec2::new(0.6, 0.7),
+            depth: 0.4,
+            outside: true,
+            shut: false,
+        };
+        assert!(window.holds(Vec3::new(3.425, 2.2, 0.55)), "a pane's corner");
+        assert!(!window.holds(Vec3::new(3.425, 2.2, 0.9)), "past its side");
+        assert!(!window.holds(Vec3::new(3.425, 2.6, 0.0)), "over its head");
+        assert!(
+            !window.holds(Vec3::new(3.7, 1.6, 0.0)),
+            "the wall's outer face"
+        );
+        assert!(!CubePortal::default().holds(Vec3::ZERO), "no opening");
+        // Shut, no sun comes in through it, and the table says so to the shading.
+        let shut = CubePortal {
+            shut: true,
+            ..window
+        };
+        let v = room(0.0);
+        let sun = Vec3::new(1.0, 1.0, 0.0).normalize();
+        assert!(v.sun_patch(&window, sun).is_some());
+        assert!(v.sun_patch(&shut, sun).is_none());
+        let mut c = CubeSet::new();
+        c.set_volumes(vec![v.lit_through(vec![shut])]);
+        c.plan(Vec3::ZERO, sun, &[], 6, false);
+        assert_eq!(c.table(0).patches_of(0)[0][3], CUBE_PATCH_SHUT);
+    }
+
+    #[test]
     fn from_inside_a_room_the_street_cube_stands_outside_its_opening() {
         let door = CubePortal {
             center: Vec3::new(3.0, 1.0, 0.0),
@@ -1439,6 +1506,7 @@ mod tests {
             half: Vec2::new(0.5, 1.0),
             depth: 0.2,
             outside: true,
+            shut: false,
         };
         // A room with no way out: its own cube stands for it, in the room and on its floor.
         let mut c = CubeSet::new();

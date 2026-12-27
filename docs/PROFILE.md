@@ -3427,6 +3427,8 @@ What is left of the room's extra cost: the openings' light (`r.gi.portals`, 1.0 
 
 **Without rays, a point of no region by its column (#430, 2026-12-08).** Outside at night a point has no region and weighed every lamp of the frame's set; it takes its column of the lamps' grid (#386) now, built whatever the lamps' regions. The village's house front without rays, the picture the same to the pixel: noon 15.14 → 14.76 ms, 18:00 24.37 → 22.88 (`shading/standard` 10.63 → 9.64, `shadow/lamp rays` 3.89 → 3.31), 20:00 24.78 → 22.92.
 
+**Without rays a drawn curtain stops its room's light (#469, 2026-12-27).** The curtain's glass stands in the rings', the lamps' atlas's and the cubes' faces' draws, and a point outside a room's box looks through that room's openings for a shut one it stands past (`cube_past_its_opening`, up to sixteen records, for the points within a room's reach alone). The village's house front at 21:00, 800 x 450, the laptop, two runs each by turns: `shading/standard` 1.542 and 1.527 → 1.575 and 1.568 ms, `shadow/ring draw` 0.388 and 0.389 → 0.421 and 0.396, the frame 7.67 and 7.59 → 7.75 and 7.67.
+
 **The probes outside see a lit room (D-112, 2026-12-08).** An outside probe's hit in a room's volume looks up its region (`probe_hit_region`, one `region_at`) and takes that room's lamps. The village's house front at midnight, traced: `gi/probe rays [compute]` 7.22 → 7.24 ms on the async queue (7.03 and 7.16 in other runs: the spread), the frame 26.48 → 26.36.
 
 The light the city leaves a surface (D-108, step 6, `r.gi.heights`). RTX 5060 Laptop GPU, 1600 x 900, the anti-aliasing off, milliseconds of GPU time per frame over 298 frames, `--set r.rays=0`; the passes from one run, the frame from two, which differ by up to 0.8 ms:
