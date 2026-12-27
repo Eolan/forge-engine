@@ -29,3 +29,28 @@ Found by laying the map check's two accepted night sets side by side (#470's --n
    Which term is missing was not split (the street cubes, the screen's near light and the
    heights' light are what the tier has there).
    garden-at-night.png: without rays, with rays, the path.
+
+A trial for 1 (#471), measured, not built (trial-471.patch applies to 993caf93)
+   A room's cube past its box by more than its skin (5 cm) only inside the outline of one of
+   its openings, carried along the way in (10 cm past its sides): cube_at_an_opening, read
+   from the cube's table of patches.
+   cd/m2                            without rays   the trial   cube ambient off   the path
+   the wall over the lean-to roof   0.120          0.012       0.012              0.018
+   The trial is not the cubes switched off: against that frame it differs on 13,111 pixels of
+   the junction view, and the living room's wall reads 22.8 cd/m2 with it (5.5 with the cubes
+   off). junction-trial.png: without rays, the trial, the path.
+
+   What else it moves (the map check without rays against the accepted sets):
+   - By night, a second leak of the same kind goes: the left part of the fanlight's frame over
+     the hall's garden door was lit by the living room's cube through the wall beside it
+     (3,594 pixels of the door view by more than two levels, up to 177). With the trial the
+     frame is evenly at the hall's level, as it is with rays (trial-door-at-night.png:
+     without rays, the trial, with rays). The other night views move on 281 to 8,759 pixels.
+   - By day 271 to 6,462 pixels move in the views looked at, by 13 to 98 levels at most: the
+     wall over the lean-to, the eaves' soffits, the heads of the room's window frames seen
+     through their glass, bits round the doors. Not measured against the path.
+   Not checked: a room with more openings than its cube's table holds (eight). An opening
+   the table leaves out would be no opening for this rule, and its reveal would lose the
+   room's light.
+   Before building it: the day's moves against the path, and the rooms with more than eight
+   openings.

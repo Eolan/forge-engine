@@ -1,0 +1,42 @@
+diff --git a/shaders/reflection_cubes.slang b/shaders/reflection_cubes.slang
+index 79263536..8fcb0617 100644
+--- a/shaders/reflection_cubes.slang
++++ b/shaders/reflection_cubes.slang
+@@ -194,6 +194,27 @@ static const float CUBE_LOOKS_IN = 0.2;
+ // its cube's light: by night a lit frame round the curtain, 4.3 cd/m2 where a path tracer has
+ // 0.006, and lit leaves before it (#469). Past a window with no curtain drawn they keep it: there
+ // the path tracer's reveal is lit by the room too (0.52 cd/m2, 0.30 here).
++// TRIAL 471: whether `p` stands in the outline of one of the room's openings, carried along the
++// way in (10 cm past its sides).
++bool cube_at_an_opening(CubeSet* set, uint cube, float3 p)
++{
++    for (uint k = 0u; k < CUBE_PATCHES; k++)
++    {
++        uint at = (cube * CUBE_PATCHES + k) * 4u;
++        float4 a = set[0].patches[at];
++        if (a.w <= 0.0)
++            break;
++        if (a.w >= CUBE_PATCH_SUN)
++            continue;
++        float4 b = set[0].patches[at + 1u];
++        float4 d = set[0].patches[at + 2u];
++        float3 off = p - a.xyz;
++        if (abs(dot(off, b.xyz)) < b.w + CUBE_OPENING_EDGE && abs(dot(off, d.xyz)) < d.w + CUBE_OPENING_EDGE)
++            return true;
++    }
++    return false;
++}
++
+ bool cube_past_its_opening(CubeSet* set, uint cube, float3 p, float3 facing)
+ {
+     for (uint k = 0u; k < CUBE_PATCHES; k++)
+@@ -278,6 +299,9 @@ public void cube_pick_among(CubeSet* set, float3 p, float3 facing, bool face, bo
+         {
+             if (cube_past_its_opening(set, i, p, facing))
+                 continue;
++            // TRIAL 471: past the box by more than its skin, at its openings alone.
++            if (any(within < -CUBE_IN_BOX) && !cube_at_an_opening(set, i, p))
++                continue;
+             // Outside the room: the way from the box's nearest point to `p`, and how much the
+             // surface looks along it.
+             float3 off = q - clamp(q, c.lo.xyz, c.hi.xyz);
