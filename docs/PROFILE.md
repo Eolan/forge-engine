@@ -3369,6 +3369,10 @@ The indirect light without rays (D-108, step 4). RTX 5070 Ti, milliseconds of GP
 | `gi/screen filter`, `gi/screen history`, `gi/screen depth` | 0.026, 0.006, 0.005 | 0.029, 0.009, 0.009 |
 | `reflections/cube prefilter` (now with the diffuse level), `reflections/cube face`, over the frames | 0.004, 0.004 | 0.019, 0.004 |
 
+Since #468 (2026-12-27) a sample reads the kept light from the four kept texels round its place, those of its own
+surface, where it sampled one: on the RTX 5060 Laptop, the village's hall at 15:00, 800 x 450, `gi/screen trace` goes from
+0.081 to 0.096 ms (one run each). The table's figures are the RTX 5070 Ti's from before it.
+
 The near light costs 0.14 to 0.17 ms in all. The street's frame is 2.79 ms with it and 2.64 without, against 5.94 with rays and probes;
 the bar's 9.6 ms against about 17 traced. A street cube's bounce rounds are three more rounds of its six faces in the frames after its
 first, through the rings' chains (`shadow/ring cull`, `shadow/ring draw`). Since #416 (2026-12-04) the third round sums the bounces to

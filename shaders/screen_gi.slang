@@ -36,6 +36,9 @@ static const float PI = 3.14159265;
 static const float SKY_Z = 1e6;
 // How much a pixel's history counts on the next frame's.
 static const float HISTORY_WEIGHT = 0.9;
+// How far apart two view depths are, as a share of the nearer, for the kept light to count them one
+// surface (`light_main`, `last_light`; the temporal pass's own test).
+static const float SAME_SURFACE = 0.05;
 
 float3 view_position(float2 uv, float z)
 {
@@ -66,7 +69,13 @@ void z_main(uint3 id : SV_DispatchThreadID)
 }
 
 // The frame's colour at half resolution, as the next frame's trace reads it: in the units kept, and
-// in alpha whether anything was drawn there.
+// in alpha the depth of what it is the colour of, as the frame's depth holds it (0: nothing drawn
+// there; this pass is given no near plane to turn it into a view depth). Of the four pixels,
+// those of the nearest's surface alone, the one whose depth `z_main` keeps (#468). Their mean,
+// whatever their depths, gave a texel along a lit window's edge the wall's depth and a share of
+// the room's light behind the glass, a hundred times the wall's by night: the window's surround
+// stood there as a bright surface and lit the wall round it, a rim and a cloudy patch (0.026 cd/m2
+// beside a window at 21:00 where the frame with rays has 0.007).
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void light_main(uint3 id : SV_DispatchThreadID)
@@ -75,6 +84,12 @@ void light_main(uint3 id : SV_DispatchThreadID)
         return;
     Texture2D<float4> colour = g_sampled_images[NonUniformResourceIndex(push.input_image)];
     Texture2D<float> depth = g_sampled_images_r[NonUniformResourceIndex(push.depth_image)];
+    float nearest = 0.0;
+    for (uint y = 0u; y < 2u; y++)
+    {
+        for (uint x = 0u; x < 2u; x++)
+            nearest = max(nearest, depth.Load(int3(int2(id.xy * 2u) + int2(x, y), 0)));
+    }
     float3 sum = float3(0.0);
     float count = 0.0;
     for (uint y = 0u; y < 2u; y++)
@@ -82,20 +97,25 @@ void light_main(uint3 id : SV_DispatchThreadID)
         for (uint x = 0u; x < 2u; x++)
         {
             int2 p = int2(id.xy * 2u) + int2(x, y);
-            if (depth.Load(int3(p, 0)) > 0.0)
+            float d = depth.Load(int3(p, 0));
+            // Reversed-Z: within SAME_SURFACE of the nearest's view depth.
+            if (d > 0.0 && d * (1.0 + SAME_SURFACE) >= nearest)
             {
                 sum += colour.Load(int3(p, 0)).rgb;
                 count += 1.0;
             }
         }
     }
-    float4 out_light = count > 0.0 ? float4(sum / count / max(push.scale, 1e-9), 1.0) : float4(0.0);
+    float4 out_light = count > 0.0 ? float4(sum / count / max(push.scale, 1e-9), nearest) : float4(0.0);
     if (any(isnan(out_light)) || any(isinf(out_light)))
         out_light = float4(0.0);
     g_storage_images_rgba16f[NonUniformResourceIndex(push.output_image)][id.xy] = out_light;
 }
 
-// What the sample at `uv`, `z` shows in the last frame: rgb, and a whether there is anything.
+// What the sample at `uv`, `z` shows in the last frame: rgb, and a whether there is anything. Of
+// the four kept texels round its place, those of its own surface (their view depth within
+// SAME_SURFACE of the one it had then): read across them, a sample on a window's surround took
+// half the lit room's light from the texel beside it (#468).
 float4 last_light(float2 uv, float z)
 {
     // After a cut the last frame shows another place; on the first frame there is none.
@@ -108,7 +128,29 @@ float4 last_light(float2 uv, float z)
     float2 last_uv = float2(0.5, -0.5) * before.xy / before.w + float2(0.5);
     if (any(last_uv < float2(0.0)) || any(last_uv >= float2(1.0)))
         return float4(0.0);
-    return g_sampled_images[NonUniformResourceIndex(push.light_image)].SampleLevel(g_samplers[SAMPLER_LINEAR_CLAMP], last_uv, 0.0);
+    Texture2D<float4> kept = g_sampled_images[NonUniformResourceIndex(push.light_image)];
+    float2 size = float2(push.width, push.height);
+    float2 at = last_uv * size - float2(0.5);
+    int2 first = int2(floor(at));
+    float2 part = at - float2(first);
+    // The sample's view depth in the last frame: the clip space's w, of a point given at w = 1.
+    float expected = before.w * z;
+    float3 sum = float3(0.0);
+    float weight = 0.0;
+    for (int y = 0; y <= 1; y++)
+    {
+        for (int x = 0; x <= 1; x++)
+        {
+            float4 tap = kept.Load(int3(clamp(first + int2(x, y), int2(0), int2(size) - int2(1)), 0));
+            float w = (x == 0 ? 1.0 - part.x : part.x) * (y == 0 ? 1.0 - part.y : part.y);
+            if (tap.a > 0.0 && abs(push.near / tap.a - expected) <= SAME_SURFACE * expected)
+            {
+                sum += w * tap.rgb;
+                weight += w;
+            }
+        }
+    }
+    return weight > 1e-4 ? float4(sum / weight, 1.0) : float4(0.0);
 }
 
 // The sectors, of 32, between two places, the part of them in [0, 1].

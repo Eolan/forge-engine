@@ -1,0 +1,76 @@
+Without rays a lit window no longer glows onto its own wall at night (#468). 2026-12-27
+
+RTX 5060 Laptop, the serial frame (FORGE_ASYNC=0), the village at 600 m, `--set r.rays=0`, 800 x 450, linear light at one
+exposure (cd/m2), frame 560 of 600. By night: 21:00 (--time-of-day 1.25, --ev100 1). By day: 15:00, EV100 11. The map
+check's house view, --view=77.2,1.7,-183.9,146.8,0, and others.
+
+THE FAULT
+  A lit window seen from the street had a bright rim round its frame and a cloudy, mottled patch on the wall beside and
+  under it, which also moved from frame to frame. With rays the wall is dark and the window a crisp rectangle.
+
+THE CAUSE: the screen's near light (gi/screen, D-108 step 4) kept the last frame's colour at half resolution as the mean
+of each texel's four pixels, whatever their depths, while its depth is the nearest's. Along a lit window's edge a texel
+had the wall's depth and a share of the lit room's light behind the glass, a hundred times the wall's by night. The
+window's surround stands a few centimetres proud of the wall: it was a bright surface lighting the wall round it. The
+bilinear read of the kept light did the same again across the two texels.
+
+WHAT WAS TRIED (the wall beside the window, the rim; cd/m2)
+  as it was                                                        0.026   0.016
+  r.gi.screen 0 (no near light)                                    0.005   0.008
+  r.gi.cube_ambient 0                                              0.007   0.010
+  r.gi.heights 0                                                   0.030   0.026
+  with rays (the probes alone)                                     0.007   0.011
+  1. plants outside every room's box take no room's cube light     0.025   0.016   (trial-plants.png) NOT the cause:
+     the bushes in front of the wall are not what lights it.
+  2. the kept light: the nearest surface's pixels alone            0.010   0.011
+  3. 2, and the kept light read from the sample's own surface      0.006   0.009   KEPT
+  A first form of 3 read 0.005 and 0.008, the figures of the near light off: the pass that keeps the light is given
+  no near plane, the depth it kept was 0 and every sample was refused. Seen because the day's frames had moved as
+  `r.gi.screen 0` moves them (65 000 pixels of 360 000), and put right: the kept texel carries the frame's own depth,
+  turned into a view depth where it is read.
+
+THE CHANGE (shaders/screen_gi.slang)
+  `light_main`: a kept texel is the mean of those of its four pixels within 5 % of the nearest's view depth, and
+  carries that depth in its alpha. `last_light`: of the four kept texels round a sample's place in the last frame,
+  those within 5 % of the view depth the sample had then.
+
+BEFORE AGAINST NOW (pixels of 360 000 that differ by more than two levels; the greatest difference; LDR-FLIP's mean)
+  by day, 15:00     the house 686, 8, 0.0035    the main street 193, 8, 0.0033    the hall 579, 14, 0.0020
+                    the room 283, 6, 0.0034
+  by night, 21:00   the house 14 109, 194, 0.0132    the hall 1017, 11, 0.0025    the room 449, 9, 0.0033
+                    the junction 1077, 38, 0.0021
+  The frames' means move by 0.1 % at most by day (the house 2482.2 -> 2481.0) and by 2 % in the house view by night
+  (0.090 -> 0.088). Against the near light off, the fixed frame differs on 65 166 pixels by day: the near light is there.
+
+FLICKER (a still view, frames 560 and 563, pixels apart by more than two levels; before -> now)
+  the house by night 1486 -> 137     the house by day 698 -> 701     the hall by day 20 -> 13
+
+COST (the hall at 15:00, one run each): `gi/screen trace` 0.081 -> 0.096 ms; the other passes of the near light the same
+within a run's noise.
+
+AGAINST THE PATH (r.gi.reference 4 at 21:00; its frame is full of bright speckles at 560 frames, so by the median of
+each region; cd/m2)
+                                   the wall beside the window   the wall far from it   beside over far
+  before                           0.0142 (mean 0.0255)         0.0090                 1.58
+  now                              0.0075                       0.0090                 0.83
+  with rays (the probes alone)     0.0070                       0.0114                 0.61
+  the path                         0.0141                       0.0124                 1.14
+  The path has the wall beside a lit window a seventh brighter than the wall far from it: the window's light comes back
+  off the bushes, the sill and the ground in front. Before, the patch's median happened to stand at the path's level
+  there, by a leak, in blotches up to twice that and moving. Now the wall beside the window is at half the path's, as
+  with rays: the true soft glow is not there either. The window's lit surround, which the frame with rays keeps dark,
+  is in the path too (with-the-path.png).
+
+CHECKS
+  The gate: fmt, build, demos, clippy, clippy-features and credits ok; tests 64 suites ok and 1 failed,
+  forge-net's loopback (`fragmented_messages_arrive_whole_or_not_at_all`, timing-dependent), while a path capture
+  I had queued ran beside it; run again alone, 11 of 11 pass, and the whole gate run again with nothing beside it:
+  65 suites ok. The map check with rays: 13 of 13 views at 0. The tier's
+  own check (tools/map-check.sh --no-rays, 15:00) against the set accepted with #466, LDR-FLIP means: every view
+  between 0.001 and 0.007 (enter 0.0067, door 0.0067, vault 0.0055, room 0.0052, walk 0.0050, house 0.0047), the
+  near light at the edges of things; the set is accepted anew. tools/warm.sh: every demo starts on both tiers; the planet fails for its missing elevation
+  map only.
+
+lit-window.png     a lit window at 21:00: before, now, with rays
+with-the-path.png  the same: now, with rays, the path
+trial-plants.png   the first trial, which changed nothing
