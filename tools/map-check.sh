@@ -11,6 +11,10 @@
 #   tools/map-check.sh --no-rays  the same views in the tier without rays (`--set r.rays=0`, what a
 #                                 first launch picks on an 8 GB laptop, D-111), against a set of its
 #                                 own, captures/map/accepted-no-rays; with --accept, that set (#461)
+#   tools/map-check.sh --night    the same views at 21:00, the lamps on, against a set of their own
+#                                 (captures/map/accepted-night, or accepted-no-rays-night with
+#                                 --no-rays): three faults of the tier without rays showed by night
+#                                 alone (#466, #468, #469; #470)
 #
 # Without rays a still view is shot at frame 560 of 600, not 200 of 240: the rooms' cubes settle
 # over rounds 240 frames apart, and a room reads 10 to 40 % low before (D-108, 2026-12-24). About
@@ -35,9 +39,16 @@ tier=
 tier_args=()
 still_frames=240
 still_frame=200
+# 15:00, or with --night 21:00 (`--time-of-day`: 0.5 is noon and 0.25 three hours).
+hour=0.75
+night=
 for arg in "$@"; do
   case $arg in
     --accept) accept=1 ;;
+    --night)
+      hour=1.25
+      night=-night
+      ;;
     --no-rays)
       tier=-no-rays
       tier_args=(--set r.rays=0)
@@ -45,11 +56,12 @@ for arg in "$@"; do
       still_frame=560
       ;;
     *)
-      echo "usage: tools/map-check.sh [--no-rays] [--accept]" >&2
+      echo "usage: tools/map-check.sh [--no-rays] [--night] [--accept]" >&2
       exit 2
       ;;
   esac
 done
+tier=$tier$night
 if [ -n "${FORGE_GPU_LOCK:-}" ]; then
   lock=$FORGE_GPU_LOCK
 elif [ -n "${LOCALAPPDATA:-}" ] && command -v cygpath > /dev/null; then
@@ -81,7 +93,7 @@ run_shot() {
   local to=$1 frames=$2 frame=$3
   shift 3
   FORGE_MONITOR=${FORGE_MONITOR:-secondary} timeout 300 target/release/city-plan.exe \
-    --village "$size" --time-of-day 0.75 --fixed-step --frames "$frames" \
+    --village "$size" --time-of-day "$hour" --fixed-step --frames "$frames" \
     --capture "$to.png" --capture-frame "$frame" --no-fauna "$@" "${tier_args[@]}" ${FORGE_MAP_ARGS:-} > "$to.log" 2>&1
 }
 # A shot of `name` with the demo's arguments after it: `frames` (240, or 600 without rays) at a

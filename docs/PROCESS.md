@@ -156,6 +156,12 @@ drew the same frame to the bit showed two views off, right after its shader was 
 About five minutes. Run it after a change to what that tier draws with and the frame with rays
 does not: the rooms' cubes and their openings, the shadow rings, the heights' light, the glass
 without probes. Until it existed two faults of that tier's look were found by hand (#459, #460).
+`--night` (2026-12-27, #470), with `--no-rays` or alone, shoots the same views at 21:00, the lamps
+on, against sets of their own (`captures/map/accepted-night`, `accepted-no-rays-night`). Run it
+after a change to the lamps, the rooms' light or the windows: three faults of the tier without
+rays showed by night alone (#466, #468, #469). A path tracer's night frame is speckled at the
+frames a capture takes: read its regions by their median
+(`reports/2026-12-27-lit-window-glow/med.py`), not their mean.
 
 **The light check** (2026-10-25, the audit's step 2): `tools/light-check.sh` shoots the
 village's named views (the house's street, the green, the hall, the door, the room, the
