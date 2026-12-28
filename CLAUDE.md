@@ -83,6 +83,11 @@ the tier without rays (`r.rays 0`, what a first launch picks on an 8 GB card) ag
 its own, `captures/map/accepted-no-rays`, about five minutes; run it after a change to what
 that tier alone draws with (the rooms' cubes and their openings, the shadow rings, the heights'
 light, the glass without probes), and accept the run when the change is meant (`--no-rays
+--accept`). `--night` (#470), with `--no-rays` or alone, shoots the same views at 21:00, the
+lamps on, against sets of its own (`captures/map/accepted-night`,
+`captures/map/accepted-no-rays-night`), three to five minutes each; run it after a change to
+the lamps, the rooms' light or the windows (three faults of the tier without rays showed by
+night alone, #466, #468, #469), and accept the run when the change is meant (`--night
 --accept`). Each machine holds its own sets.
 
 What must hold:
