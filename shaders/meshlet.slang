@@ -4534,7 +4534,7 @@ LampPlace lamp_place(Frame* f, ProbeField* probes, float3 world, float3 n, float
         // on the RTX 5060 Laptop (#427).
         bool known;
         uint room;
-        bool inside = cube_in_room(f[0].reflection_cubes, world, LAMP_ROOM_MARGIN, known, room);
+        bool inside = cube_in_room(f[0].reflection_cubes, world, n, LAMP_ROOM_MARGIN, known, room);
         if (known && inside)
             place.region = room;
         else if (known && f[0].sun_illuminance > LAMP_ROOMS_DAYLIGHT)

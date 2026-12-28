@@ -13840,6 +13840,15 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 - **What it does not do:** the eaves and the fronts are still short of the lamps' light off the ground by night (#472).
 - **With rays nothing changes:** the map check is at 0 on its 13 views by day and by night. Figures and pictures: `reports/2026-12-27-cube-reach/`.
 
+**Amended 2026-12-28: the outer face of an outer wall takes the street's lamps (#472).** Found while splitting what the walls lack by night: a house's side wall stood unlit under a street lamp without rays, 0.021 cd/m² where the frame with rays has 0.044 and the path 0.063.
+- **The cause:** where there are no probes a point within half a metre of a room's box is that room's for the lamps (step 3, #427: a window's reveal is its room's), and takes the room's lamps, not the street's. The outer face of a wall thinner than that lay in its room.
+- **The change.** Each room knows which sides of its box are outer walls of its house: a side past which, 0.6 m on, most of three points stand in no house's body (`CubeVolume::with_outer_walls`, from the regions' `RegionKind::Solid` volumes; four bits beside the cube's being whole). A surface past such a side, more than the box's skin off it and looking away from it, is the outside's (`cube_in_room`, `shaders/reflection_cubes.slang`). 410 of the village's 475 rooms have an outer wall.
+- **Tried first, not kept:** every face past a box that looks away from it. The upstairs landing, which no room's box holds, is lit as part of the room behind each of its walls; its walls became the outside's and took every lamp in reach: 0.53 → 0.99 cd/m² by night where the path has 0.055 (ten times over already, #467). And only the walls a window of the room goes through: a dark band stayed on the side wall before a room with no window. The house's body tells both apart.
+- **Measured** (RTX 5060 Laptop, 21:00, cd/m² at one exposure, by the median): the garden view's side wall 0.021 → 0.043 (with rays 0.044, the path 0.063); a wall beside a street lamp in the junction view 0.010 → 0.039 (0.036, 0.113). Of the pixels that move by more than a tenth, 99 % of the garden's 13,755 and 98 % of the junction's 4,900 are nearer the path. The landing does not move by a pixel, nor the house view's windows (#469) by more than two.
+- **Cost:** within the runs' spread. The garden view at 21:00, 800 x 450, two runs each by turns: `shading/standard` 1.257 and 1.242 → 1.269 and 1.240 ms, `shadow/lamp rays` 0.229 and 0.219 → 0.241 and 0.230.
+- **By day and with rays nothing changes:** the map check is at 0 on its 13 views with rays by day and by night; without rays by day one walked frame moves by under two levels a pixel; by night the garden, the junction and the walk over the garden wall change as meant, and the rooms not at all.
+- **What is left on those walls** is the lamps' light off the ground and the fronts: D-122.
+
 **Tried 2026-12-27, not kept: a cube a storey for a tall room (#467).** The landing upstairs is 2.7 times a path's frame by day. The village gives a hall one region from the ground floor to the roof, its stairwell and landings with it, and the tier gives a region one cube: the landing takes the ground floor's light.
 - **The trial:** a room over 4.5 m tall gets a box a storey, each reaching 0.5 m into the next so that a point between two takes both; an opening goes to the box that holds its height.
 - **Measured** (RTX 5060 Laptop, 15:00, the whole frame over the path's): the landing 2.69 → 0.80; the hall 1.01 → 0.62; the `door` view 0.91 → 0.68. With the lowest box's cube kept at the point the one cube had: 0.63, 0.50 and 0.54.
@@ -16255,3 +16264,35 @@ occlusion under the traced bounce, which was not measured (no NRD on the laptop)
 
 Picture: `reports/2026-12-22-occlusion-corners/hall-room.png` (the hall and the room as they are,
 without occlusion, with the reach at 0.6 m, and by the path).
+
+## D-122 — By night without rays the lamps' light reaches a wall only straight from a lamp: what could carry it on 🟡 (proposed 2026-12-28, #472; D-108)
+
+**The question** (#472, found by laying the map check's two night sets side by side, #470). At 21:00, against the path, the tier without rays is right where a lamp lights a surface directly, three to seven times too dark on the walls no lamp lights, and at 0.58 to 0.88 of the path's on a front under a lamp. Should the tier carry the lamps' light past where it first lands, and by what?
+
+**Measured** (RTX 5060 Laptop, the village at 600 m, 21:00, cd/m² at one exposure, by the median; the path stopped after one to four bounces is `r.gi.reference 5` to `8`; "direct" is the lamps' own light and the night sky's, the frame with rays and `--no-probes`):
+
+| | Direct | The path, 1 bounce | 2 | 4 | In full | Without rays | With rays (the probes alone) |
+|---|---|---|---|---|---|---|---|
+| Garden view, the far house's wall | 0.020 | 0.067 | 0.073 | 0.076 | 0.077 | 0.019 | 0.019 |
+| Garden view, the low house's side wall | 0.047 | 0.057 | 0.061 | 0.063 | 0.063 | 0.043 | 0.044 |
+| Garden view, a front under a lamp | 0.416 | 0.459 | 0.470 | 0.474 | 0.474 | 0.417 | 0.416 |
+| Junction view, the left house's wall | 0.013 | 0.033 | 0.043 | 0.054 | 0.067 | 0.010 | 0.030 |
+| Junction view, a front under a lamp | 0.316 | 0.487 | 0.526 | 0.549 | 0.557 | 0.324 | 0.316 |
+
+- **What is missing is bounced light, and most of it the first bounce:** 82 % of it on the far house's wall, 74 % and 71 % on the two fronts, 37 % on the wall in the junction's street, where the light goes on between the fronts.
+- **None of the tier's terms carries it outdoors.** The heights' light (step 6) takes its amount from the sky, which by night gives 0.02 cd/m² on these walls. The street cubes give it their colour, not their amount. The screen's near light adds 0.014 on the junction's front and nothing on the others. With each switched off in turn the walls do not move.
+- **The side wall's direct light was missing too**, by a fault of the lamps' places, fixed (D-108, amended 2026-12-28): the table has it as it is now.
+- **The frame with rays is low on the same walls on this laptop** (the probes alone, no NRD or SHaRC). On the main machine it is not measured.
+
+**The options.**
+
+- **A. The street cubes' own amount by night.** Measured, by switching the heights' light off (the cubes then give their light whole): in the garden view the far house's wall 0.104, the side wall 0.093, the front 0.529, which is 36 to 47 % over the path on the walls; in the junction view the left house's wall 0.009, nothing, the camera standing 12 m up. A street cube is its camera's view: right for no wall but the nearest, and a wall's level would step as the camera's cube changes.
+- **B. The first bounce off the ground, gathered by the heights' march.** A map of the lamps' illuminance on the ground over the heights' window (from the lamps' list, shadowed by the heights), and where a direction of the march meets the ground it brings that light times the ground's reflectance. It stays with the place, not the camera, and sits in step 6's pass. It carries the part of the first bounce that comes off the ground, not off the fronts, and no later bounce. Not measured: it needs a trial (a small pass for the map, one more read a step of the march).
+- **C. A light under each street lamp that stands for its pool on the ground** (instant radiosity's virtual point light, Keller 1997). The cheapest: one more light a lamp in the lamps' loop. Unshadowed it lights through a house; shadowed by its lamp's own slot of the atlas it would light only what the lamp already lights. Not measured. Patents not searched.
+- **D. Leave it,** and record it as the tier's limit by night.
+
+**Recommended:** first the same five walls on the main machine with rays (if the default path there is near the path's, the gap is this tier's alone; if not, the night's level outdoors is a question for both). Then B as a trial, measured against this table before anything is kept. A is measured and not worth building. C only if B's trial falls short and its leaks can be shown small.
+
+**For the owner:** A, B (a trial first), C, or D.
+
+Figures, the captures' commands and pictures: `reports/2026-12-28-night-walls/`.

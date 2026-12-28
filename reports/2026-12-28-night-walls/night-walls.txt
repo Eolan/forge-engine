@@ -1,0 +1,75 @@
+By night without rays, the walls no lamp lights directly (#472), 2026-12-28
+RTX 5060 Laptop, the serial frame, the village at 600 m, 21:00 (--time-of-day 1.25), 800 x 450,
+one exposure (EV100 1), frame 560 of 600 without rays and with, 200 of 240 by the path. Linear
+captures, regions by their median (med.py, which reads through boxlum.py).
+Views: garden --view=222.7,1.7,-84.7,137.4,0; junction --view=21.6,12,-36.5,-0.0,-30.
+
+1. What the walls lack, by bounces and by terms (cd/m2)
+   "direct": the lamps' own light and the night sky's, the frame with rays and --no-probes.
+   The path stopped after 1 to 4 bounces: --set r.gi.reference=5 to 8; in full, 4.
+
+                                      direct   1 bounce   2        3        4        in full
+   garden, the far house's wall       0.0195   0.0667     0.0733   0.0757   0.0760   0.0767
+   garden, the low house's side wall  0.0472   0.0573     0.0613   0.0626   0.0630   0.0632
+   garden, a front under a lamp       0.4161   0.4591     0.4702   0.4738   0.4738   0.4738
+   garden, the paving                 0.3220   0.3199     0.3217   0.3217   0.3217   0.3217
+   junction, the left house's wall    0.0133   0.0330     0.0428   0.0491   0.0538   0.0672
+   junction, a front under a lamp     0.3155   0.4867     0.5260   0.5430   0.5492   0.5570
+
+   The tier without rays, each of its terms off in turn (--set r.rays=0 and r.gi.screen=0,
+   r.gi.cube_ambient=0, r.gi.heights=0; "none": the three off), before the fix of 2:
+
+                                      as it is   no near light   no cubes   no heights   none
+   garden, the far house's wall       0.0188     0.0187          0.0187     0.1040       0.0207
+   garden, the low house's side wall  0.0208     0.0208          0.0207     0.0930       0.0233
+   garden, a front under a lamp       0.4167     0.4159          0.4159     0.5287       0.4161
+   junction, the left house's wall    0.0096     0.0096          0.0096     0.0091       0.0138
+   junction, a front under a lamp     0.3241     0.3100          0.3241     0.3202       0.3138
+
+   With the heights' light off the street cubes give their light whole (step 4's frame): over
+   the path by 36 to 47 % on the garden's walls, and nothing in the junction view, whose camera
+   stands 12 m up. With the lamps off (--no-lamps) the garden's walls keep 0.0233 and 0.0207:
+   the night sky's light.
+   With rays (the probes alone on this laptop): 0.0186, 0.0440, 0.4159; 0.0296, 0.3161.
+
+2. A fault found on the way and fixed: the outer face of an outer wall took no street lamp
+   The garden's side wall with rays and --no-probes: 0.0472 with the lamps, 0.0233 without.
+   Without rays and no ambient: 0.0233 with the lamps and without, with the atlas's shadows
+   off too (r.shadows.atlas=0), with every lamp (--all-lamps) and without the far ones
+   (--no-far-lamps): no street lamp was in its list. A point within 0.5 m of a room's box is
+   that room's for the lamps; the wall is thinner.
+
+                                           before   now      with rays   the path
+   garden, the low house's side wall       0.0208   0.0433   0.0440      0.0632
+   junction, a wall beside a street lamp   0.0100   0.0385   0.0362      0.1129
+   (the junction's region here is 0.05,0.27,0.10,0.36: where the wall changes.)
+   Pixels that move by more than a tenth (moved.py): garden 13,755 lighter, 99 % nearer the
+   path; junction 4,900 lighter, 98 % nearer.
+   side-wall-at-night.png, junction-at-night.png: before, now, the path.
+
+   Two forms tried first (trial-any-wall.patch is the first; it applies to 6b4df533):
+   - every face past a room's box that looks away from it: the landing upstairs, which no
+     room's box holds, 0.5338 -> 0.9913 over the frame where the path has 0.0551 (left wall
+     0.734 -> 1.232, the path 0.057). landing-trial.png: before, that trial, the rule built,
+     the path.
+   - only the walls a window of the room goes through: a dark band stayed on the side wall
+     before a room with no window.
+   The rule built: a side of a room's box is an outer wall when, 0.6 m past it, most of three
+   points stand in no house's body (the regions' Solid volumes); 410 of 475 rooms have one.
+   The landing does not move by a pixel; the house view's windows (#469) by two.
+
+   Cost (the garden view at 21:00, two runs each by turns, ms of GPU time): within the spread
+                         before          now
+   shading/standard      1.257, 1.242    1.269, 1.240
+   shadow/lamp rays      0.229, 0.219    0.241, 0.230
+   the frame             7.63, 7.47      7.81, 7.54
+
+   Checks: the gate (65 suites); every demo started on both tiers (tools/warm.sh; the planet
+   fails for its assets, which are not on the laptop); the map check (FORGE_ASYNC=0) at 0 on
+   its 13 views with rays by day and by night (two views parted on a first shot by the
+   laptop's run-to-run noise and were equal after, #437); without rays by day one walked
+   frame moves by under two levels a pixel; without rays by night the garden (0.019), the
+   walk over the garden wall (0.014) and the junction (0.004) change, the hall, the door,
+   the room and the landing not at all. Both sets without rays accepted anew.
+
+3. What is still missing is the bounce: the proposal is D-122 (docs/DECISIONS.md).

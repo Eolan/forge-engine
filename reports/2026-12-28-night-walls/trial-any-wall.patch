@@ -1,0 +1,41 @@
+diff --git a/shaders/meshlet.slang b/shaders/meshlet.slang
+index fa8715cd..846caaa8 100644
+--- a/shaders/meshlet.slang
++++ b/shaders/meshlet.slang
+@@ -4534,7 +4534,7 @@ LampPlace lamp_place(Frame* f, ProbeField* probes, float3 world, float3 n, float
+         // on the RTX 5060 Laptop (#427).
+         bool known;
+         uint room;
+-        bool inside = cube_in_room(f[0].reflection_cubes, world, LAMP_ROOM_MARGIN, known, room);
++        bool inside = cube_in_room(f[0].reflection_cubes, world, n, LAMP_ROOM_MARGIN, known, room);
+         if (known && inside)
+             place.region = room;
+         else if (known && f[0].sun_illuminance > LAMP_ROOMS_DAYLIGHT)
+diff --git a/shaders/reflection_cubes.slang b/shaders/reflection_cubes.slang
+index 08671117..6c1fc5cb 100644
+--- a/shaders/reflection_cubes.slang
++++ b/shaders/reflection_cubes.slang
+@@ -144,7 +144,7 @@ uint2 cube_cell(CubeSet* set, float3 p, out bool whole)
+ // Whether `p` stands in a listed room's box, or within `margin` of it (#427), where the list can
+ // tell: `known` false past the reach within which every room's cube is listed. `region`: that
+ // room's (`Cube::tile.w` less one, `CubeVolume::region`), 0xFFFFFFFF where its cube names none.
+-public bool cube_in_room(CubeSet* set, float3 p, float margin, out bool known, out uint region)
++public bool cube_in_room(CubeSet* set, float3 p, float3 facing, float margin, out bool known, out uint region)
+ {
+     region = 0xFFFFFFFFu;
+     known = set != nullptr && length(p - set[0].reach.xyz) < set[0].reach.w;
+@@ -164,6 +164,14 @@ public bool cube_in_room(CubeSet* set, float3 p, float margin, out bool known, o
+         float3 q = cube_turned(c, p);
+         if (all(q >= c.lo.xyz - margin) && all(q <= c.hi.xyz + margin))
+         {
++            // Past the box, a surface that looks away from it is the outside's (`facing`, as
++            // `cube_pick_among`'s; zero: a point in the air): a wall thinner than the margin had
++            // its outer face in its room, took the room's lamps for the street's, and stood
++            // unlit under a street lamp by night (#472).
++            float3 off = q - clamp(q, c.lo.xyz, c.hi.xyz);
++            float dist = length(off);
++            if (dist > CUBE_IN_BOX && any(facing != 0.0) && dot(normalize(cube_turned(c, facing)), off) > CUBE_LOOKS_AWAY * dist)
++                continue;
+             region = c.tile.w >= 2u ? c.tile.w - 1u : 0xFFFFFFFFu;
+             return true;
+         }

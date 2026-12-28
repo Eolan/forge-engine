@@ -76,6 +76,15 @@ pub const CUBE_OUTLINE_SHUT: f32 = 2.0;
 /// [`CUBE_OUTLINES`], and its cube reaches past its walls all round, as every cube did before
 /// #471.
 pub const CUBE_OUTLINE_MORE: f32 = 4.0;
+/// [`GpuCube::tile`]'s third word, its first bit: the cube has been drawn whole.
+pub const CUBE_WHOLE: u32 = 1;
+/// [`GpuCube::tile`]'s third word, from this bit on: its room's outer walls
+/// ([`CubeVolume::outer`]), a bit a side.
+pub const CUBE_OUTER_SHIFT: u32 = 4;
+/// How far past a side of a room's box the space is looked at to tell an outer wall, metres
+/// ([`CubeVolume::with_outer_walls`]): past a wall thinner than the half metre round a box that
+/// still counts as its room for the lamps (`LAMP_ROOM_MARGIN` in `meshlet.slang`).
+const OUTER_WALL_PAST: f32 = 0.6;
 /// How far from an opening's plane a pane of its glass stands at most, metres, and how far past
 /// its sides ([`CubePortal::holds`]).
 const PANE_REACH: f32 = 0.1;
@@ -223,6 +232,11 @@ pub struct CubeVolume {
     pub outlines: [CubePortal; CUBE_OUTLINES],
     /// Whether its room has more openings than `outlines` holds.
     pub more_openings: bool,
+    /// Which sides of its box are outer walls of its house ([`CubeVolume::with_outer_walls`]):
+    /// -x, +x, -z and +z of its own frame. The outer face of such a wall is the outside's, and
+    /// takes the street's lamps where there are no probes (`cube_in_room`, #472). None by
+    /// default.
+    pub outer: [bool; 4],
     /// Its room's region (D-068, [`CubeVolume::in_region`]), whose lamps light a point in its box
     /// without probes (#427); `u32::MAX`: not known.
     pub region: u32,
@@ -239,6 +253,7 @@ impl CubeVolume {
             portals: [CubePortal::default(); CUBE_PORTALS],
             outlines: [CubePortal::default(); CUBE_OUTLINES],
             more_openings: false,
+            outer: [false; 4],
             region: u32::MAX,
         }
     }
@@ -249,6 +264,42 @@ impl CubeVolume {
     /// lamps where there are no probes (#427).
     pub fn in_region(mut self, region: u32) -> Self {
         self.region = region;
+        self
+    }
+
+    /// The volume knowing which sides of its box are outer walls of its house (#472): a side
+    /// is one when most of three points [`OUTER_WALL_PAST`] past it, at mid height, stand in no
+    /// house's body (`in_a_body`, of a point of the scene frame). A room that stands in no body
+    /// itself says none: nothing tells its walls' other side from a room no box holds.
+    pub fn with_outer_walls(mut self, in_a_body: impl Fn(Vec3) -> bool) -> Self {
+        self.outer = [false; 4];
+        let middle = (self.min + self.max) * 0.5;
+        if !in_a_body(self.scene(middle)) {
+            return self;
+        }
+        let size = self.max - self.min;
+        for side in 0..4 {
+            let low = side % 2 == 0;
+            let past = if low {
+                -OUTER_WALL_PAST
+            } else {
+                OUTER_WALL_PAST
+            };
+            let outside = [0.25, 0.5, 0.75]
+                .into_iter()
+                .filter(|t| {
+                    let p = if side < 2 {
+                        let x = if low { self.min.x } else { self.max.x };
+                        Vec3::new(x + past, middle.y, self.min.z + size.z * t)
+                    } else {
+                        let z = if low { self.min.z } else { self.max.z };
+                        Vec3::new(self.min.x + size.x * t, middle.y, z + past)
+                    };
+                    !in_a_body(self.scene(p))
+                })
+                .count();
+            self.outer[side] = outside >= 2;
+        }
         self
     }
 
@@ -356,6 +407,7 @@ impl CubeVolume {
             portals: [CubePortal::default(); CUBE_PORTALS],
             outlines: [CubePortal::default(); CUBE_OUTLINES],
             more_openings: false,
+            outer: [false; 4],
             region: u32::MAX,
         };
         let turned = corners.map(|c| v.turned(Vec3::new(c.x, 0.0, c.y)));
@@ -937,7 +989,13 @@ impl CubeSet {
                 tile: [
                     slot.tile[0],
                     slot.tile[1],
-                    u32::from(slot.whole),
+                    // Drawn whole, and its room's outer walls (#472).
+                    v.outer.iter().enumerate().fold(
+                        u32::from(slot.whole) * CUBE_WHOLE,
+                        |bits, (k, outer)| {
+                            bits | (u32::from(*outer) << (CUBE_OUTER_SHIFT + k as u32))
+                        },
+                    ),
                     // 0 a street's, 1 a room of no known region, else its region and 1 (#427).
                     if self.street[i] {
                         0
@@ -1563,6 +1621,41 @@ mod tests {
         );
         assert_eq!(set.outlines_of(0)[1], [-1.0, 0.0, 0.6, 0.7]);
         assert_eq!(set.outlines_of(0)[2], [0.0; 4], "none after it");
+    }
+
+    #[test]
+    fn a_room_knows_its_outer_walls_from_its_house_body() {
+        // The room of these tests, 6 m by 6 m round the origin, in a house whose body reaches
+        // 0.3 m past it on three sides and 5 m past its +x side, where the next room is.
+        let body = |p: Vec3| {
+            (-3.3..=8.0).contains(&p.x) && (-3.3..=3.3).contains(&p.z) && (0.0..=3.0).contains(&p.y)
+        };
+        let v = room(0.0).with_outer_walls(body);
+        assert_eq!(v.outer, [true, false, true, true], "-x, +x, -z, +z");
+        // A room in no body says none: the other side of its walls could be a landing.
+        assert_eq!(room(20.0).with_outer_walls(body).outer, [false; 4]);
+        // A side most of which another wing covers is no outer wall; half of it is not most.
+        let wing = |p: Vec3| body(p) || ((-3.3..=1.0).contains(&p.x) && (3.3..=9.0).contains(&p.z));
+        assert_eq!(
+            room(0.0).with_outer_walls(wing).outer,
+            [true, false, true, false]
+        );
+        // The turned room's sides are its own frame's.
+        let turned = turned_room();
+        let middle = turned.scene((turned.min + turned.max) * 0.5);
+        let round = |p: Vec3| p.distance(Vec3::new(middle.x, p.y, middle.z)) < 2.2;
+        assert_eq!(
+            turned.with_outer_walls(round).outer,
+            [true, true, false, false],
+            "2.6 m to the points past its ends, 1.9 m at most to those past its sides"
+        );
+        // The table carries them beside the cube's being whole.
+        let mut c = CubeSet::new();
+        c.set_volumes(vec![v]);
+        c.plan(Vec3::ZERO, Vec3::Y, &[], 6, false);
+        let bits = c.table(0).cubes[0].tile[2];
+        assert_eq!(bits >> CUBE_OUTER_SHIFT, 0b1101);
+        assert_eq!(bits & !CUBE_WHOLE, 0b1101 << CUBE_OUTER_SHIFT);
     }
 
     #[test]

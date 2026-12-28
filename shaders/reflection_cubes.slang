@@ -13,7 +13,7 @@ public struct Cube
     public float4 center; // the point its faces were drawn from, in the scene frame; w: how far it has faded in
     public float4 lo;     // its lowest corner, in its own frame (`cube_turned`); w: its axis's x
     public float4 hi;     // its highest corner, in its own frame; w: its axis's z
-    public uint4 tile;    // its tile, in tiles
+    public uint4 tile;    // its tile, in tiles; z: CUBE_WHOLE, and its room's outer walls from CUBE_OUTER_SHIFT; w: 0 a street's, else its room's region and 1
 };
 
 public struct CubeSet
@@ -63,6 +63,8 @@ public static const float CUBE_PATCH_OPENING = 1.0;
 public static const float CUBE_PATCH_OUTDOORS = 1.5; // an opening that leads outdoors (#460): its sky is held to its half-space's mean
 public static const float CUBE_PATCH_SHUT = 1.25; // an opening a curtain is drawn across (#469): no sky held through it
 public static const uint CUBE_LISTED = 32u;       // `reflection_cubes::CUBE_LIST`: the cubes the shading looks through, at most
+public static const uint CUBE_WHOLE = 1u;         // `Cube::tile.z`: the cube has been drawn whole
+public static const uint CUBE_OUTER_SHIFT = 4u;   // `Cube::tile.z` from this bit on: its room's outer walls, its box's -x, +x, -z and +z sides (`CubeVolume::outer`)
 public static const uint CUBE_OUTLINES = 16u;     // `reflection_cubes::CUBE_OUTLINES`: the openings of a room the table says the outlines of
 public static const float CUBE_OUTLINE_SHUT = 2.0; // an outline's kind: 1 an opening, 2 one a curtain is drawn across
 public static const float CUBE_OUTLINE_MORE = 4.0; // added to a room's first: the room has more openings than the table says
@@ -141,10 +143,23 @@ uint2 cube_cell(CubeSet* set, float3 p, out bool whole)
     return named;
 }
 
+// Whether a point `off` past cube `c`'s box (its own frame, from the box's nearest point) stands
+// past one of its room's outer walls: the side of the box it is past the most, not over or under
+// it.
+bool cube_past_outer_wall(Cube c, float3 off)
+{
+    float3 a = abs(off);
+    if (a.y > max(a.x, a.z))
+        return false;
+    uint side = a.x >= a.z ? (off.x < 0.0 ? 0u : 1u) : (off.z < 0.0 ? 2u : 3u);
+    return ((c.tile.z >> (CUBE_OUTER_SHIFT + side)) & 1u) != 0u;
+}
+
 // Whether `p` stands in a listed room's box, or within `margin` of it (#427), where the list can
 // tell: `known` false past the reach within which every room's cube is listed. `region`: that
 // room's (`Cube::tile.w` less one, `CubeVolume::region`), 0xFFFFFFFF where its cube names none.
-public bool cube_in_room(CubeSet* set, float3 p, float margin, out bool known, out uint region)
+// `facing`: the way the surface at `p` looks, as `cube_pick_among`'s; zero for a point in the air.
+public bool cube_in_room(CubeSet* set, float3 p, float3 facing, float margin, out bool known, out uint region)
 {
     region = 0xFFFFFFFFu;
     known = set != nullptr && length(p - set[0].reach.xyz) < set[0].reach.w;
@@ -164,6 +179,20 @@ public bool cube_in_room(CubeSet* set, float3 p, float margin, out bool known, o
         float3 q = cube_turned(c, p);
         if (all(q >= c.lo.xyz - margin) && all(q <= c.hi.xyz + margin))
         {
+            // The outer face of an outer wall is the outside's (#472): past the box, looking
+            // away from it, past a side the house's body ends behind. A wall thinner than the
+            // margin had its outer face in its room: it took the room's lamps for the street's,
+            // and stood unlit under a street lamp by night (a house's side wall 0.021 cd/m2
+            // where a path tracer has 0.063). Not every face that looks away: the walls of a
+            // place no room's box holds (a landing) stand in the margin of the room behind them,
+            // inside the house, and took every lamp in reach as the outside's (0.53 -> 0.99
+            // cd/m2 by night where a path tracer has 0.055).
+            float3 off = q - clamp(q, c.lo.xyz, c.hi.xyz);
+            float dist = length(off);
+            if (dist > CUBE_IN_BOX && any(facing != 0.0)
+                && dot(normalize(cube_turned(c, facing)), off) > CUBE_LOOKS_AWAY * dist
+                && cube_past_outer_wall(c, off))
+                continue;
             region = c.tile.w >= 2u ? c.tile.w - 1u : 0xFFFFFFFFu;
             return true;
         }
@@ -289,7 +318,7 @@ public void cube_pick_among(CubeSet* set, float3 p, float3 facing, bool face, bo
         if (i == 0xFFu)
             break;
         Cube c = set[0].cubes[i];
-        if (c.tile.z == 0u && !face)
+        if ((c.tile.z & CUBE_WHOLE) == 0u && !face)
             continue;
         if (rooms_only && c.tile.w == 0u)
             continue;
@@ -495,7 +524,7 @@ float cube_rect_seen(float3 c, float3 u, float3 v, float3 n)
 public float3 cube_portal_light(CubeSet* set, uint cube, Cube c, float3 p, float3 n)
 {
     // Until its faces are all drawn, what it sees at a patch is not there.
-    if (c.tile.z == 0u || !cube_has_patches(set, cube))
+    if ((c.tile.z & CUBE_WHOLE) == 0u || !cube_has_patches(set, cube))
         return float3(0.0);
     Texture2D<float4> atlas = g_sampled_images[NonUniformResourceIndex(set[0].image)];
     uint2 kept_at = c.tile.xy * CUBE_DIFFUSE_SIDE;
@@ -594,7 +623,7 @@ public float4 cube_ambient_both(CubeSet* set, float3 p, float3 n, float3 facing,
         float w = weight[k];
         Cube c = set[0].cubes[found[k]];
         float3 light = float3(0.0);
-        if (c.tile.z != 0u)
+        if ((c.tile.z & CUBE_WHOLE) != 0u)
         {
             float2 uv = (float2(c.tile.xy) + cube_in_tile(n, CUBE_DIFFUSE_LEVEL)) / float(CUBE_TILES);
             light = g_sampled_images[NonUniformResourceIndex(set[0].image)].SampleLevel(g_samplers[SAMPLER_LINEAR_CLAMP], uv, float(CUBE_DIFFUSE_LEVEL)).rgb;

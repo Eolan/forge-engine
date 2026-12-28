@@ -1779,13 +1779,37 @@ impl Gallery {
                         at(v.corners[0], v.ceiling).y,
                     )
                 };
+                // The houses' bodies (their footprints, from the ground to their top ceilings):
+                // a side of a room's box past which there is none is an outer wall of its house,
+                // whose outer face takes the street's lamps (#472).
+                let bodies: Vec<([glam::Vec2; 4], f32, f32)> = regions
+                    .iter()
+                    .filter(|v| v.kind == RegionKind::Solid)
+                    .map(&prism)
+                    .collect();
+                let in_a_body = |p: glam::Vec3| {
+                    let at = glam::Vec2::new(p.x, p.z);
+                    bodies.iter().any(|(corners, floor, ceiling)| {
+                        // In a convex outline: on one side of every edge (a triangle's comes
+                        // with a corner twice, an edge of no length).
+                        let (mut left, mut right) = (false, false);
+                        for k in 0..4 {
+                            let (a, b) = (corners[k], corners[(k + 1) % 4]);
+                            let side = (b - a).perp_dot(at - a);
+                            left |= side > 1e-6;
+                            right |= side < -1e-6;
+                        }
+                        p.y >= *floor && p.y <= *ceiling && !(left && right)
+                    })
+                };
                 // The rooms' own boxes, turned with them (#415).
                 let rooms: Vec<(u32, CubeVolume)> = regions
                     .iter()
                     .filter(|v| v.kind == RegionKind::Room)
                     .map(|v| {
                         let (corners, floor, ceiling) = prism(v);
-                        (v.region, CubeVolume::of_room(corners, floor, ceiling))
+                        let room = CubeVolume::of_room(corners, floor, ceiling);
+                        (v.region, room.with_outer_walls(in_a_body))
                     })
                     .collect();
                 // The openings each room is lit through (#417): its windows' recesses and its
@@ -1827,6 +1851,10 @@ impl Gallery {
                 }
                 tracing::info!(
                     rooms = rooms.len(),
+                    with_outer_walls = rooms
+                        .iter()
+                        .filter(|(_, room)| room.outer.contains(&true))
+                        .count(),
                     openings = openings.iter().map(Vec::len).sum::<usize>(),
                     most = openings.iter().map(Vec::len).max().unwrap_or(0),
                     more_than_said = openings
