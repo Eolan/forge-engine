@@ -627,6 +627,10 @@ pub struct GpuHeightSet {
     /// The device address of the tiles' highest points and the frame's ceiling
     /// ([`HEIGHT_TOPS_FLOATS`] floats, D-123); 0: every direction marches its whole reach.
     pub tops: u64,
+    /// What a closed crown stops of the light through it: an extinction, per metre (#474).
+    pub closed_density: f32,
+    /// Unused.
+    pub pad: f32,
 }
 
 /// Floats a level's tiles' highest points take (`HEIGHT_TOPS` in `heights.slang`): one a tile.
@@ -1439,7 +1443,8 @@ mod tests {
             assert!(camera.z > w0.z.min(w1.z) && camera.z < w0.z.max(w1.z));
         }
         // The record the marches read, as `HeightSet` in `heights.slang`.
-        assert_eq!(std::mem::size_of::<GpuHeightSet>(), 160);
+        assert_eq!(std::mem::size_of::<GpuHeightSet>(), 168);
+        assert_eq!(std::mem::offset_of!(GpuHeightSet, closed_density), 160);
         assert_eq!(std::mem::offset_of!(GpuHeightSet, closed), 144);
         assert_eq!(std::mem::offset_of!(GpuHeightSet, tops), 152);
         assert_eq!(HEIGHT_TOPS_FLOATS, 193);

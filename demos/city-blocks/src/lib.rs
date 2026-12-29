@@ -1531,6 +1531,10 @@ impl Gallery {
         // says (#418): before the settings are made, which take it for their default.
         if let Some(reflectance) = look.height_reflectance {
             renderer.height_settings.reflectance = reflectance;
+            renderer.height_settings.wall_reflectance = reflectance;
+        }
+        if let Some(reflectance) = look.height_wall_reflectance {
+            renderer.height_settings.wall_reflectance = reflectance;
         }
         if let Some((darken, brighten)) = look.exposure_speeds {
             auto_exposure.speed_darken = darken;

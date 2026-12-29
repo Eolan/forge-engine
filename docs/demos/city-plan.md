@@ -3339,6 +3339,15 @@ path in 12 of 16; its loss is that single tree at a low sun, the lawn in its sha
 times the path's (#474). The march and its filter: 0.80 → 1.28 ms on the main street at
 1600 × 900.
 
+**That tree at a low sun (#474, the same day).** Split into the sky's light and what bounces,
+the light under the garden's tree held two errors that summed right by day: twice a path's sky
+came through the thin crown, and the sunlit fronts sent a third of a path's light into the
+shade. A crown met from outside now stops twice as much a metre, and a wall sends the sun's
+light on by its own reflectance, the village's plaster at 0.7 (`r.gi.heights_closed_density`,
+`r.gi.heights_wall_reflectance`). The lawn in that shade at a low sun: 1.58 → 1.32 times the
+path's, and 0.94 and 0.92 by day; the hedge beside it 0.75 → 0.94. Over the six views at three
+hours, nearer the path in 14 of 16.
+
 ![The main street and a house front at 15:00 without rays: before, now, and the path-traced reference](images/city-plan-village-shade-no-rays.png)
 
 ## The village's surroundings (D-113, #434, 2026-12-09)

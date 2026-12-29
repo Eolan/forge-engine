@@ -41,6 +41,8 @@ public struct HeightSet
     public uint closed;         // the crowns closed (D-123), sampled, laid out as `crowns`: rg, a crown's top and its underside over `closed_floor`; 0xFFFFFFFF: the crowns as #418 took them
     public float closed_floor;  // metres to add to the closed crowns' values for a relative point's y
     public float* tops;         // the levels' tiles' highest points and, at HEIGHT_CEILING, the frame's ceiling near the camera; null: every direction marches its whole reach
+    public float closed_density; // what a closed crown stops of the light through it, per metre (#474)
+    public float pad;
 };
 
 // `HeightSet::tops`: each tile's highest point as its image holds it (HEIGHT_TOPS a level: the two
@@ -256,7 +258,9 @@ public HeightHit height_march(HeightSet* set, float3 origin, float3 d, float rea
             {
                 if (hit.through >= 1.0)
                     hit.crown = float3(p.x, crown_top, p.z);
-                hit.through *= exp(-set[0].crown_density * (t - before));
+                // A closed crown is the denser (#474): met from outside, a thin crown let twice a
+                // path's sky through.
+                hit.through *= exp(-(hit.leafy ? set[0].crown_density : set[0].closed_density) * (t - before));
                 if (hit.through < CROWN_LEAST)
                 {
                     hit.through = 0.0;

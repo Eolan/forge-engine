@@ -111,6 +111,8 @@ pub(crate) struct RenderVars {
     height_reach: Var<f64>,
     /// What a blocked direction's face is taken to reflect.
     height_reflectance: Var<f64>,
+    height_wall_reflectance: Var<f64>,
+    height_closed_density: Var<f64>,
     /// Directions a pixel marches each frame, and steps a direction takes.
     height_directions: Var<i64>,
     height_steps: Var<i64>,
@@ -508,6 +510,20 @@ impl Gallery {
                 0.0..=1.0,
                 "Light from the heights: what a blocked direction's face is taken to reflect.",
             )),
+            height_wall_reflectance: s.add(Spec::float(
+                "r.gi.heights_wall_reflectance",
+                f64::from(self.renderer.height_settings.wall_reflectance),
+                0.0..=1.0,
+                "Light from the heights: what a wall a blocked direction met reflects of the \
+                 sun's light (#474); the sky's light on any face keeps r.gi.heights_reflectance.",
+            )),
+            height_closed_density: s.add(Spec::float(
+                "r.gi.heights_closed_density",
+                f64::from(self.renderer.height_settings.closed_density),
+                0.0..=8.0,
+                "Light from the heights: what a crown met from outside stops of the light \
+                 through it, per metre (#474).",
+            )),
             height_directions: s.add(Spec::int(
                 "r.gi.heights_directions",
                 i64::from(self.renderer.height_settings.directions),
@@ -754,6 +770,8 @@ impl Gallery {
         self.renderer.height_settings = forge_render::height_light::HeightLightSettings {
             reach: s.get(v.height_reach) as f32,
             reflectance: s.get(v.height_reflectance) as f32,
+            wall_reflectance: s.get(v.height_wall_reflectance) as f32,
+            closed_density: s.get(v.height_closed_density) as f32,
             directions: s.get(v.height_directions) as u32,
             steps: s.get(v.height_steps) as u32,
             street_cubes: s.get(v.height_street_cubes),

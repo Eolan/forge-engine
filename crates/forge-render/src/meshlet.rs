@@ -9464,6 +9464,8 @@ impl MeshletRenderer {
                     closed: closed.map_or(u32::MAX, |_| h.closed.sampled().0),
                     closed_floor: (h.closed_floor.get() - camera.y) as f32,
                     tops: tops.map_or(0, |_| h.tops.address()),
+                    closed_density: settings.closed_density.max(0.0),
+                    pad: 0.0,
                 };
                 for (i, level) in set.levels.iter_mut().enumerate() {
                     *level = levels.ring(i).heights(camera, h.levels[i].sampled().0);

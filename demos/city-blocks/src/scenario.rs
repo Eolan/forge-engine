@@ -116,6 +116,10 @@ pub struct Look {
     /// (`HeightLightSettings::reflectance`, `r.gi.heights_reflectance`); none, a city's 0.15. A
     /// scene of light walls gives its own: the heights hold no colour.
     pub height_reflectance: Option<f32>,
+    /// Without rays, what a wall a direction meets reflects of the sun's light
+    /// (`HeightLightSettings::wall_reflectance`, `r.gi.heights_wall_reflectance`, #474); none,
+    /// as `height_reflectance`.
+    pub height_wall_reflectance: Option<f32>,
     /// With `metered`: how fast the exposure darkens and brightens the image, per second
     /// (`AutoExposure::speed_darken`, `speed_brighten`); none, their defaults.
     pub exposure_speeds: Option<(f32, f32)>,
@@ -196,6 +200,7 @@ impl Default for Look {
             local_exposure: false,
             shade_adapt: None,
             height_reflectance: None,
+            height_wall_reflectance: None,
             exposure_speeds: None,
             ray_glow: None,
             particle_lamps: false,

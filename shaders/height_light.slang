@@ -53,7 +53,7 @@ struct Gather
     float4 clip_w;                  // a relative point's view depth: dot(xyz, p) + w
     float4 offset;                  // xyz: from this view's camera to the one the heights and the rings were drawn for
     float4 sun_dir;                 // xyz: towards the key light; w: how far a direction is marched, metres
-    float4 sun_color;               // rgb: the key light's; w: what a blocked direction's face reflects
+    float4 sun_color;               // rgb: the key light's; w: what a blocked direction's face reflects (`wall_sun` apart)
     float4 cloud_frame;             // the clouds' shadow map (#145, #422): its first corner less the heights' camera (x, z), 1 / the metres it spans, that camera's height in the scene
     HeightSet* heights;
     RingSet* rings;                 // or null: the sun unshadowed
@@ -64,7 +64,7 @@ struct Gather
     uint reset;                     // 1: no history to read
     uint spacing;                   // half-resolution pixels between two marched ones, each way: 1 all, 2 one in four
     uint2 first;                    // the first marched pixel: it goes round with the frames
-    uint pad;
+    float wall_sun;                 // what a wall a blocked direction met reflects of the sun's light (#474)
     // The panes' pass alone (`panes_main`, #465):
     float4* panes;                  // each pane's middle and its outward normal as given, two float4 (glass.rs, `pane_places`)
     float4* pane_rows;              // each pane's transform, three rows of a 3 x 4 matrix; all zero: hidden
@@ -175,11 +175,19 @@ float cloud_light(Gather* g, float3 at)
 
 // What a blocked direction met sends back, lit once: its sun from the rings at that point, the
 // open sky's light on its face, the reflectance a guess.
+//
+// A wall sends the sun's light on by a reflectance of its own (#474): the one guess also stands
+// for how little of the sky a face sees, which a sunlit front has no part in (its sun comes from
+// the rings). In a garden the shade's light is two thirds a sunlit front's.
 float3 hit_light(Gather* g, HeightHit hit, float turn)
 {
     float ndl = saturate(dot(hit.n, g[0].sun_dir.xyz));
     float lit = ndl > 0.0 ? ring_sun_taps(g[0].rings, hit.at, turn, 1u) * cloud_light(g, hit.at) : 0.0;
-    return g[0].sun_color.w * (g[0].sun_color.rgb * (ndl * lit) + sh_irradiance(g[0].sky, hit.n));
+    float reflectance = g[0].sun_color.w;
+    float sun_share = abs(hit.n.y) > 0.5 ? reflectance : g[0].wall_sun;
+    if (sun_share == reflectance)
+        return reflectance * (g[0].sun_color.rgb * (ndl * lit) + sh_irradiance(g[0].sky, hit.n));
+    return sun_share * g[0].sun_color.rgb * (ndl * lit) + reflectance * sh_irradiance(g[0].sky, hit.n);
 }
 
 // One street lamp's unshadowed light on a face at `world` (the scene frame) looking `n`, lux a

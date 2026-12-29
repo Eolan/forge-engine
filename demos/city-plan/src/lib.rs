@@ -293,6 +293,11 @@ const VILLAGE_FAR_ROOM_SKY: f32 = 0.2;
 /// What a direction the village's buildings block is taken to reflect, without rays (#418,
 /// `Look::height_reflectance`; the scene's look explains the number).
 const VILLAGE_HEIGHT_REFLECTANCE: f32 = 0.3;
+/// What the village's walls reflect of the sun's light on them, without rays (#474,
+/// `Look::height_wall_reflectance`): its fronts are light plaster. At 0.3 a sunlit front sent a
+/// third of a path tracer's light into a garden's shade; 0.5 and 0.7 were tried, six views at
+/// three hours against the path, and 0.7 kept.
+const VILLAGE_WALL_REFLECTANCE: f32 = 0.7;
 /// How far the village's exposure follows a scene darker than its sunlit streets by day,
 /// outdoors (D-093, `AutoExposure::shade_adapt`): a quarter of the way, the wood 1.2 stops darker
 /// than adapted fully (the owner's choice of 1, 0.5, 0.25 and 0, 2026-10-31).
@@ -7761,6 +7766,7 @@ impl Scenario for PlanScenario {
             // the crowns marched as half open, a path's garden and house front are met within a
             // fifth at 0.3 (at 0.15 the garden's lawn and wall were a quarter to a third under).
             height_reflectance: (!self.flora.is_empty()).then_some(VILLAGE_HEIGHT_REFLECTANCE),
+            height_wall_reflectance: (!self.flora.is_empty()).then_some(VILLAGE_WALL_REFLECTANCE),
             environment: None,
             tonemap: None,
             grading: None,

@@ -1,0 +1,119 @@
+Under a single tree at a low sun the shade was 1.6 times a path's: what lets the light in (#474)
+2026-12-29, RTX 5060 Laptop, the serial frame, the village at 600 m, 800 x 450, one exposure
+(EV100 11), linear captures; without rays at frame 560 of 600, the path (r.gi.reference 4) at
+200 of 240. The same six views at 15:00, noon and a low sun (0.95, the sun 7.6 degrees up) as
+D-123's (reports/2026-12-29-day-survey/, whose ratio.py, med.py and boxlum.py the scripts here
+read beside them).
+
+1. The light split in two, in the tier and in the path
+   The sky's light alone, and the sun's: in the tier, r.gi.heights_reflectance 0 (a blocked
+   direction brings nothing); in the path, a temporary line in ray_hit_lit, hit.albedo = 0
+   (nothing a ray meets sends light on). What is left of each frame is what bounces.
+
+   The garden's single tree (--view=66.5,1.6,-164.6,146.8,0), cd/m2 medians:
+                              the path: all, the sky alone    the tier (D-123): all, the sky alone
+   lawn in shade, 15:00       948, 291                        891, 668
+   lawn in shade, noon        1052, 347                       1013, 796
+   lawn in shade, low sun     205, 138                        323, 291
+   the wall beside, 15:00     2632, 360                       2379, 762
+   the wall beside, low sun   317, 135                        554, 274
+   - The tier lets in twice the path's sky light under this tree at every hour (2.1 to 2.3
+     times on the lawn, 2.0 to 2.1 on the wall).
+   - By day two thirds of the path's light on that lawn bounces (657 and 705 of 948 and 1052),
+     and the tier's bounce is a third of it (223 and 217): the total is right by the two
+     errors' sum. At a low sun little bounces (67), and the sky's excess shows.
+   - In the wood (the main street's shade) the path's light is nearly all the sky's (400 of
+     435 on the lawn, 969 of 1051 on the paving at 15:00), and the tier's sky alone is 1.29 and
+     1.33 times it. On a house front in shade 1.25, on the paving before it 1.22.
+
+   split.sh b1 r0 prints, for each view-hour, the blocks' median of the whole frame over the
+   path's and of the sky alone over the path's sky alone:
+   15:00  g418 0.82, 2.10   main 1.11, 1.22   house 1.05, 1.18   green 0.92, 0.93
+          garden 0.90, 1.00   junction 0.93, 0.97
+   noon   g418 0.87, 2.05   main 1.01, 1.02   house 0.97, 1.05   green 1.01, 1.02   garden 1.00, 1.02
+   low    g418 1.38, 1.81   main 1.24, 1.25   house 1.19, 1.18   green 1.19, 1.22   garden 1.10, 1.13
+   (g418's whole-frame figure is mostly its leaves, which keep their crown's light in the tier.)
+
+2. Why the sky's excess
+   a. The crowns let it through. A march from outside a crown met it at 0.7 a metre, #418's
+      density for the half-open crowns: a thin crown passes a quarter to a half. Denser for
+      those marches alone (a temporary factor), the sky alone under the garden's tree:
+                              the path   x1     x3     x8
+      lawn in shade, 15:00    291        668    460    414
+      the wall, 15:00         360        762    440    384
+      lawn in shade, low sun  138        291    219    201
+      the wall, low sun       135        274    155    132
+      In the wood it changes nothing (515 -> 509): its crowns are thick.
+   b. What is left, 1.2 to 1.4 times the path's sky everywhere near things, is the march's far
+      steps again. With the crowns at x8, at 24 and 48 steps and the path: the garden's lawn
+      414, 345, 291; the wood's shade 509 and 1251, 470 and 1150, 400 and 969; the house front
+      1071, 1009, 858. A reach of 1024 m in place of 256 changes nothing. Not closed here.
+
+3. Why the bounce is short
+   A blocked direction's face sends back its light times one guessed reflectance, the
+   village's 0.3, fitted on totals (#418). The figure also stands for how little of the sky a
+   face sees. A sunlit front has no part in that: its sun comes from the rings. In the garden
+   it is the sunlit fronts and walls that light the shade.
+
+4. The trials (the sum of the sixteen view-hours' errors in stops; D-123 as built 4.777)
+   crowns from outside x8                                          4.850
+   x8, every light on a wall at 0.5, at 0.7                        4.789, 4.948
+   x8, the sun's light alone on a wall at 0.5, at 0.7              4.675, 4.540
+   x3, the sun's light on a wall at 0.7                            4.507
+   x2, the sun's light on a wall at 0.7                            4.502
+   - x8 alone puts the low sun right (the garden's tree 0.537 -> 0.403) and leaves the lawn
+     under it too dark by day (the view 0.479 -> 0.627).
+   - Every light on a wall at 0.7 over-lights the paving before a house front in shade (the
+     house view 0.231 -> 0.394): the sky's light on a shaded face keeps the guess.
+   - With the sun's alone, the denser the crowns the darker the garden's lawn by day
+     (0.94, 0.88, 0.83 of the path's at x2, x3, x8 at 15:00) and the nearer at a low sun
+     (1.32, 1.22, 1.14). x2 is the one that loses nothing.
+
+5. Built: a closed crown at 1.4 a metre, and a wall's own reflectance for the sun's light, 0.7
+   table.py prints (the blocks' median, % under 0.71, % over 1.41, the error):
+   hour   view     | before D-123          | D-123                 | built
+   15:00  g418     | 0.77 <37 >4  e0.516  | 0.82 <35 >3  e0.479  | 0.87 <21 >6  e0.385
+   15:00  main     | 1.35 <1  >49 e0.610  | 1.11 <1  >19 e0.428  | 1.09 <1  >19 e0.419
+   15:00  house    | 1.23 <3  >20 e0.349  | 1.05 <3  >6  e0.231  | 1.05 <3  >5  e0.228
+   15:00  green    | 0.94 <7  >0  e0.165  | 0.92 <5  >0  e0.158  | 0.92 <5  >0  e0.160
+   15:00  garden   | 0.97 <4  >6  e0.220  | 0.90 <6  >4  e0.252  | 0.90 <6  >4  e0.250
+   15:00  junction | 0.93 <1  >1  e0.166  | 0.93 <1  >1  e0.164  | 0.93 <1  >1  e0.159
+   noon   g418     | 0.91 <20 >4  e0.345  | 0.87 <22 >3  e0.363  | 0.90 <17 >5  e0.332
+   noon   main     | 1.05 <1  >23 e0.404  | 1.01 <1  >17 e0.307  | 1.00 <1  >17 e0.303
+   noon   house    | 1.00 <2  >2  e0.148  | 0.97 <7  >2  e0.208  | 0.97 <7  >2  e0.209
+   noon   green    | 1.03 <6  >0  e0.127  | 1.01 <4  >0  e0.095  | 1.01 <4  >0  e0.094
+   noon   garden   | 1.01 <7  >5  e0.201  | 1.00 <9  >4  e0.198  | 1.00 <9  >4  e0.195
+   low    g418     | 1.12 <4  >23 e0.409  | 1.38 <5  >46 e0.537  | 1.24 <5  >26 e0.453
+   low    main     | 1.47 <0  >58 e0.713  | 1.24 <1  >27 e0.581  | 1.21 <2  >25 e0.558
+   low    house    | 1.40 <3  >47 e0.521  | 1.19 <2  >14 e0.317  | 1.19 <2  >13 e0.313
+   low    green    | 1.23 <2  >6  e0.285  | 1.19 <0  >6  e0.246  | 1.18 <1  >6  e0.237
+   low    garden   | 1.32 <0  >24 e0.369  | 1.10 <0  >8  e0.213  | 1.09 <0  >7  e0.207
+   sums of the errors     15:00    noon     low      all
+     before D-123         2.026    1.225    2.297    5.548
+     D-123                1.712    1.171    1.894    4.777
+     built                1.601    1.133    1.768    4.502
+   Nearer the path than D-123 in 14 of the 16, and within 0.002 on the other two.
+
+   The garden's tree, over the path's (before D-123, D-123, built):
+     lawn in shade   15:00 0.82, 0.94, 0.94   noon 1.04, 0.96, 0.92   low sun 1.02, 1.58, 1.32
+     the wall        15:00 0.79, 0.90, 0.89   noon 1.03, 0.98, 0.94   low sun 1.07, 1.75, 1.42
+     its leaves      15:00 0.57, 0.57, 0.72   noon 0.68, 0.67, 0.76
+     the hedge       15:00 0.77, 0.75, 0.94   noon 0.84, 0.82, 0.92
+   The main street's shade, lawn and paving: 15:00 1.17 and 1.20 (D-123 1.19 and 1.23), low
+   sun 1.28 and 1.29 (1.29 and 1.32).
+   garden-tree.png: the view at a low sun and at 15:00, before D-123, D-123, built, the path.
+
+6. What is left
+   The low sun under the single tree is 1.32 times the path's, not 1.0: 2b. Past x2 the
+   crowns' density buys the low sun with the day's shade; the march's far steps are what a
+   later change has to put right (at 48 steps the sky alone is still 1.15 to 1.2 times the
+   path's: more steps do not end it). Filed as #476.
+
+7. Checks
+   r.gi.heights_closed_density 0.7 with r.gi.heights_wall_reflectance 0.3: D-123's frame, 0 of
+   360 000 pixels differ on two views; with D-123's three switches too, the frame before it, 0.
+   Indoors at 15:00 against the path, error D-123 -> built: the hall 0.255 -> 0.266, the door
+   0.329 -> 0.318, the room 0.340 -> 0.342, the landing 2.253 -> 2.273. D-122's walls at 21:00:
+   the same to the third digit. The march and its filter at 1600 x 900, two runs each by turns,
+   D-123 -> built: the main street 1.21, 1.21 -> 1.16, 1.21 ms; the garden's tree 2.02, 2.01 ->
+   1.96, 1.94.

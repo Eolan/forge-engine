@@ -61,7 +61,7 @@ struct GpuGather {
     reset: u32,
     spacing: u32,
     first: [u32; 2],
-    pad: u32,
+    wall_sun: f32,
     panes: GpuPanes,
     /// The frame's lamps (`Lamp` in `meshlet.slang`), or 0: what a blocked direction met is lit
     /// by the street's among them too (D-122).
@@ -245,6 +245,12 @@ pub struct HeightLightSettings {
     /// (the sky's own ground is 0.3, which measured a quarter of a stop bright in the city). A
     /// scene of lighter walls gives its own (`Look::height_reflectance`: the village's 0.3, #418).
     pub reflectance: f32,
+    /// What a wall a blocked direction met reflects of the sun's light (#474,
+    /// `Look::height_wall_reflectance`): `reflectance` also stands for how little of the sky a
+    /// face sees, and a sunlit front, whose sun comes from the rings, sent a third of a path
+    /// tracer's light into a garden's shade. The same as `reflectance` by default; the
+    /// village's plaster, 0.7.
+    pub wall_reflectance: f32,
     /// Directions a marched pixel takes each frame (the camera's view marches one pixel in four).
     pub directions: u32,
     /// Steps a direction takes.
@@ -283,6 +289,10 @@ pub struct HeightLightSettings {
     /// it, and a third of that of the open sky's: a path's leaves seen from under a crown are
     /// 1 150 to 1 300 cd/m² by day where the lawn in the open sun is 5 400 to 10 900.
     pub crown_through: f32,
+    /// What a closed crown stops of the light through it, per metre, for a march that sets out
+    /// from outside it (#474): twice `crown_density`. At that density a thin crown let twice a
+    /// path tracer's sky through to the lawn and the wall under it, which showed at a low sun.
+    pub closed_density: f32,
     /// Whether a march that sets out from outside every crown meets the crowns as they are drawn
     /// (`r.gi.heights_undersides`, D-123): between their top and their underside, the plants
     /// drawn from below, their holes filled, and dark for what they stop. A plant's own leaves
@@ -300,6 +310,7 @@ impl Default for HeightLightSettings {
         Self {
             reach: 256.0,
             reflectance: 0.15,
+            wall_reflectance: 0.15,
             directions: 4,
             // 12 grew by 1.68 a step, and past 30 m one sample of a step missed a house or a
             // crown: at a low sun the bright sky near the horizon came in (D-123).
@@ -313,6 +324,7 @@ impl Default for HeightLightSettings {
             crown_density: 0.7,
             crown_clear: 0.4,
             crown_through: 0.085,
+            closed_density: 1.4,
             undersides: true,
             spread: true,
         }
@@ -543,7 +555,7 @@ impl HeightLight {
             } else {
                 [0; 2]
             },
-            pad: 0,
+            wall_sun: settings.wall_reflectance.clamp(0.0, 1.0),
             panes: GpuPanes::zeroed(),
             lamps: scene.lamps.map_or(0, |l| l.lamps),
             near_lamps: scene.lamps.map_or(0, |l| l.near),
