@@ -1,0 +1,110 @@
+diff --git a/crates/forge-render/src/meshlet.rs b/crates/forge-render/src/meshlet.rs
+index 89a840a3..45eab83e 100644
+--- a/crates/forge-render/src/meshlet.rs
++++ b/crates/forge-render/src/meshlet.rs
+@@ -9281,9 +9281,10 @@ impl MeshletRenderer {
+                         crown_level.ring(0).heights(camera, h.crowns.sampled().0)
+                     }),
+                     range: (2.0 * DEPTH_HALF_RANGE) as f32,
+-                    crown_clear: settings.crown_clear.clamp(0.0, 1.0),
+-                    crown_density: settings.crown_density.max(0.0),
+-                    crown_through: settings.crown_through.clamp(0.0, 1.0),
++                    // TRIAL CROWNS: FORGE_TRIAL_CROWN=density,clear,through
++                    crown_clear: trial_crown(1).unwrap_or(settings.crown_clear).clamp(0.0, 1.0),
++                    crown_density: trial_crown(0).unwrap_or(settings.crown_density).max(0.0),
++                    crown_through: trial_crown(2).unwrap_or(settings.crown_through).clamp(0.0, 1.0),
+                 };
+                 for (i, level) in set.levels.iter_mut().enumerate() {
+                     *level = levels.ring(i).heights(camera, h.levels[i].sampled().0);
+@@ -12076,3 +12077,8 @@ mod tests {
+         assert_eq!(px(&builder, shells), 40.0);
+     }
+ }
++
++// TRIAL CROWNS
++fn trial_crown(k: usize) -> Option<f32> {
++    std::env::var("FORGE_TRIAL_CROWN").ok()?.split(',').nth(k)?.parse().ok()
++}
+diff --git a/shaders/height_light.slang b/shaders/height_light.slang
+index 091db42b..5ce57aba 100644
+--- a/shaders/height_light.slang
++++ b/shaders/height_light.slang
+@@ -276,8 +276,10 @@ float3 change_along(Gather* g, HeightHit hit, float3 d, float turn, out float3 o
+         return float3(0.0);
+     open_d = sky_towards(g[0].sky, d);
+     light = hit.blocked ? hit_light(g, hit, turn) : open_d;
++    // TRIAL CROWNS: from outside a crown, what it stops is dark (a path's leaves send 8 % of the
++    // light that lands in a wood's shade); a plant's own leaves keep their crown's light (#462).
+     if (hit.through < 1.0)
+-        light = lerp(crown_light(g, hit, turn), light, hit.through);
++        light = lerp(hit.leafy ? crown_light(g, hit, turn) : float3(0.0), light, hit.through);
+     return light - open_d;
+ }
+ 
+diff --git a/shaders/heights.slang b/shaders/heights.slang
+index 739a6824..8b7ca0ac 100644
+--- a/shaders/heights.slang
++++ b/shaders/heights.slang
+@@ -82,8 +82,37 @@ public struct HeightHit
+     public float3 n;  // the face it met: a wall facing back along the march, or a top facing up
+     public float through; // the share of the direction's light the crowns it went through let pass, up to where it ended (1: none met)
+     public float3 crown;  // with `through` under 1: the top of the first crown it went into, relative as the march's origin
++    public bool leafy;    // TRIAL CROWNS: the march set out from inside a plant's crown: a leaf, a branch
+ };
+ 
++// TRIAL CROWNS: how far round a point a crown's top is looked for, metres, for what stands
++// outside the crowns: a crown's leaves seen from above leave gaps.
++static const float CROWN_CLOSED = 0.75;
++// TRIAL CROWNS: how far over a crown's top a point still counts as the crown's own, metres.
++static const float CROWN_OWN = 0.5;
++// TRIAL CROWNS: a plant this tall over the ground is a tree, whose crown closes, metres.
++static const float CROWN_TREE = 3.0;
++
++// TRIAL CROWNS: the top of the plants' crowns over `p`: its own texel's, or with `closed` the
++// highest of it and four round it.
++bool crown_top_at(HeightSet* set, float3 p, bool closed, float ground, out float crown_top)
++{
++    if (!height_in(set[0].crowns, set[0].range, p, crown_top))
++        return false;
++    if (closed)
++    {
++        // A tree's alone (CROWN_TREE over the ground): a hedge or a shrub keeps its own outline.
++        float r = max(4.0 * set[0].crowns.texel, CROWN_CLOSED);
++        float least = ground + CROWN_TREE;
++        float near_top;
++        if (height_in(set[0].crowns, set[0].range, p + float3(r, 0.0, 0.0), near_top) && near_top > least) crown_top = max(crown_top, near_top);
++        if (height_in(set[0].crowns, set[0].range, p - float3(r, 0.0, 0.0), near_top) && near_top > least) crown_top = max(crown_top, near_top);
++        if (height_in(set[0].crowns, set[0].range, p + float3(0.0, 0.0, r), near_top) && near_top > least) crown_top = max(crown_top, near_top);
++        if (height_in(set[0].crowns, set[0].range, p - float3(0.0, 0.0, r), near_top) && near_top > least) crown_top = max(crown_top, near_top);
++    }
++    return true;
++}
++
+ // Marches from `origin` along the unit `d` against the heights, in `steps` steps that lengthen
+ // with the distance out to `reach` metres, the first `jitter` (0 to 1) of a step on. A step's level
+ // comes from its index: the first half read the fine level where it holds them. Open while it
+@@ -107,6 +136,15 @@ public HeightHit height_march(HeightSet* set, float3 origin, float3 d, float rea
+     if (!height_over(set, origin, 0u, top, texel))
+         return hit;
+     bool crowns = set[0].crowns.image != 0xFFFFFFFFu && set[0].crown_density > 0.0;
++    // TRIAL CROWNS: a march that sets out from a crown (its own leaves) goes as before; one from
++    // outside meets the crowns closed.
++    hit.leafy = false;
++    if (crowns)
++    {
++        float own_top;
++        hit.leafy = crown_top_at(set, origin, true, top, own_top) && origin.y < own_top + CROWN_OWN
++            && origin.y > top + set[0].crown_clear * max(own_top - top - CROWN_SHRUB, 0.0);
++    }
+     float before = 0.0;
+     float grace = origin.y < top ? max(HEIGHT_GRACE, 6.0 * texel) : 0.0;
+     float first = 2.0 * texel;
+@@ -124,7 +162,7 @@ public HeightHit height_march(HeightSet* set, float3 origin, float3 d, float rea
+             grace = 0.0;
+             open_to = t;
+             float crown_top;
+-            if (crowns && height_in(set[0].crowns, set[0].range, p, crown_top) && p.y < crown_top
++            if (crowns && crown_top_at(set, p, !hit.leafy, top, crown_top) && p.y < crown_top
+                 && p.y > top + set[0].crown_clear * max(crown_top - top - CROWN_SHRUB, 0.0))
+             {
+                 if (hit.through >= 1.0)

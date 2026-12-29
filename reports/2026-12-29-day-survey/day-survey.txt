@@ -1,0 +1,89 @@
+The tier without rays by day, against the path: a survey, and the light under trees (#473)
+2026-12-29, RTX 5060 Laptop, the serial frame, the village at 600 m, 800 x 450, one exposure
+(EV100 11), linear captures; without rays at frame 560 of 600, the path (r.gi.reference 4)
+at 200 of 240. The tree as pushed: 37534850.
+
+ratio.py TEST.hdr REF.hdr [MAP.png] gives, over 16-pixel blocks, TEST's light over REF's: the
+ratio of means, the blocks' median with their 10th and 90th percentiles, the shares of blocks
+under 0.71 and over 1.41 (half a stop), and the mean of |log2 ratio|, "error", in stops.
+
+1. The nine views at 15:00, as pushed (nine-views-over-the-path.png)
+             means   median   p10    p90    under 0.71   over 1.41   error
+   house     1.10    1.23     0.90   1.58   3 %          20 %        0.349
+   green     0.95    0.94     0.81   1.02   7 %          0 %         0.165
+   main      1.08    1.35     0.98   2.95   1 %          49 %        0.610
+   junction  0.93    0.93     0.83   1.14   1 %          1 %         0.166
+   garden    0.97    0.97     0.88   1.25   4 %          6 %         0.220
+   hall      1.08    1.14     0.94   1.38   5 %          4 %         0.280
+   door      0.93    0.86     0.72   1.35   2 %          7 %         0.325
+   landing   3.77    4.92     3.16   7.73   1 %          97 %        2.272   (#467: left as it is)
+   room      1.18    1.27     0.88   1.55   0 %          25 %        0.348
+   The main street with rays (the laptop's probes): median 1.10, error 0.190.
+
+2. The largest gap: the light under trees (the main street, --view=-79.8,1.7,-272.0,-98.3,0)
+   cd/m2, medians             lawn in shade   paving in shade   inside the crowns   lawn in the sun
+   without rays               749             1629              163                 5339
+   with rays                  504             1126              38                  5480
+   the path                   429             948               30                  5466
+   the path, 1 bounce         411             905               20                  5414
+   The sun's own shadows agree: with the open sky for ambient (no probes, no heights' light)
+   the shaded paving reads 2928 with rays and 2950 without. The excess is the ambient: the
+   path leaves the shaded paving 0.32 of the open sky's light, the tier 0.55.
+
+   The tier's switches: no crowns 1626 / 2946 / 473 / 5640; the plants' share off: the crowns'
+   inside 950; no cube colour: 493; no heights' light (the street cubes whole) 650 / 1179 / 513.
+
+   The crown model's numbers (density 0.7 per metre, clear 0.4, through 0.085), by a
+   temporary override:
+     through 0                749             ->  606 / 1334 / 73 / 5166
+     clear 0                                      697 / 1583 / 150 / 5076
+     clear 0, through 0                           564 / 1260 / 8 / 4806
+     density 1.4                                  747 / 1613 / 152 / 5335
+   A crown that sends nothing and reaches the ground still leaves the paving 1260.
+
+   What the crowns send in the path: with the leaves black to its rays (a temporary line in
+   ray_hit_lit) the path reads 397 / 872 / 25 / 5360. The leaves' own light is 8 % of what
+   lands on the shaded paving and 2 % on the sunlit lawn. The tier's crowns send five times
+   that.
+
+3. What was found
+   a. A march's sample is in a crown only where the plants' tops, drawn from above, hold a
+      leaf over it, and a crown's leaf cards seen from above leave gaps. Reading a crown's top
+      over a neighbourhood (the highest of the texel and four at 0.75 m) and sending nothing
+      from the crowns: 466 / 948 / 95 / 5031. The shaded paving at the path's level.
+   b. That darkens a plant's own leaves (a leaf at a crown's surface then stands inside it):
+      a march that sets out from a crown keeps the model as it is (#462), one from outside
+      meets the crowns closed and dark. This is the candidate, trial-closed-dark-crowns.patch
+      (it applies to 37534850; it carries the temporary override FORGE_TRIAL_CROWN).
+
+4. The candidate, scored (error in stops, as pushed -> the candidate)
+                15:00            noon             a low sun (0.95)
+   main         0.610 -> 0.405   0.404 -> 0.314   0.713 -> 0.520
+   house        0.349 -> 0.248   0.148 -> 0.187   0.521 -> 0.391
+   green        0.165 -> 0.201   0.127 -> 0.120   0.285 -> 0.178
+   garden       0.220 -> 0.250   0.201 -> 0.196   0.369 -> 0.238
+   junction     0.166 -> 0.215
+   hall         0.280 -> 0.245
+   door         0.325 -> 0.343
+   room         0.348 -> 0.338
+   the garden under its tree (#418's view, --view=66.5,1.6,-164.6,146.8,0):
+                0.516 -> 0.748   0.345 -> 0.621   0.409 -> 0.498
+   main-street-and-house.png: as pushed, the candidate, the path, and each over the path.
+
+   Each half alone at 15:00 (main, green, garden, junction): dark crowns without the closing
+   0.485, 0.180, 0.221, 0.176; the closing with the crowns' light kept 0.631, 0.173, 0.236,
+   0.189. Closing a tree's crown alone, not a hedge's: no different. A lower density does not
+   bring the open views back (0.35: main 1.07 median, green 0.91, garden 0.91).
+
+5. Why it is not kept as it is
+   Under the garden's single tree the lawn goes far too dark (garden-under-its-tree.png):
+   median 0.77 -> 0.64, 59 % of the blocks under 0.71. With the clear share at 0.9 there the
+   candidate is at 0.495 (as pushed 0.516); at 0.6, 0.636; at 0.75, 0.562. The wood wants 0.4:
+   at 0.6 the main street is at 0.507 and at 0.75 at 0.696. One guessed share of a tree's
+   height cannot stand for a wood's low crowns and a garden tree's high one. #421 found that
+   tree's real underside 3 to 5 m over its lawn.
+
+6. What it points to
+   The crowns' real undersides (drawn from below, #421's patch of 2026-12-08, not kept then:
+   the low sky came in under the crown, 18.3 cd/m2 where the path has 8.25), with the crowns
+   closed (3a) and dark (2). The gaps of 3a may be what let that sky in. Not tried yet.
