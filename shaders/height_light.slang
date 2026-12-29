@@ -276,8 +276,10 @@ float3 change_along(Gather* g, HeightHit hit, float3 d, float turn, out float3 o
         return float3(0.0);
     open_d = sky_towards(g[0].sky, d);
     light = hit.blocked ? hit_light(g, hit, turn) : open_d;
+    // What the crowns stopped: as #418 took them, the crown's own light in its place. Closed
+    // (D-123), nothing: a path's leaves send 6 to 10 % of the light that lands in a tree's shade.
     if (hit.through < 1.0)
-        light = lerp(crown_light(g, hit, turn), light, hit.through);
+        light = lerp(hit.leafy ? crown_light(g, hit, turn) : float3(0.0), light, hit.through);
     return light - open_d;
 }
 

@@ -187,8 +187,21 @@ impl Ring {
         self.width
     }
 
-    fn tile_metres(&self) -> f64 {
+    /// Metres a tile.
+    pub fn tile_metres(&self) -> f64 {
         self.width / RING_TILES as f64
+    }
+
+    /// Two opposite corners, on the light's plane through the world's origin, of the `size`
+    /// tiles from world tile `first`; `None` before the ring is drawn.
+    pub fn tiles_corners(&self, first: [i64; 2], size: [u32; 2]) -> Option<[DVec3; 2]> {
+        let axes = self.axes?;
+        let t = self.tile_metres();
+        let at = |u: i64, v: i64| axes.right * (u as f64 * t) + axes.up * (v as f64 * t);
+        Some([
+            at(first[0], first[1]),
+            at(first[0] + i64::from(size[0]), first[1] + i64::from(size[1])),
+        ])
     }
 
     /// Metres a texel.
@@ -594,6 +607,9 @@ pub struct GpuHeightSet {
     pub levels: [GpuHeightLevel; HEIGHT_LEVELS],
     /// The plants' tops (#418), one level, or a level not to read.
     pub crowns: GpuHeightLevel,
+    /// The plants' undersides (D-123): the same level drawn from below, its lowest leaf in each
+    /// texel, which the closing reads; or a level not to read.
+    pub undersides: GpuHeightLevel,
     /// The metres of height an image's 0 to 1 hold.
     pub range: f32,
     /// The share of a plant's height past a shrub's that stands clear under its crown.
@@ -602,7 +618,26 @@ pub struct GpuHeightSet {
     pub crown_density: f32,
     /// The share of the sun's light on a crown that leaves it towards what stands under it.
     pub crown_through: f32,
+    /// The crowns closed (D-123): the sampled image a march from outside a crown reads, laid out
+    /// as `crowns`, a crown's top and its underside in metres over `closed_floor`; `u32::MAX`:
+    /// the crowns as #418 took them, for every march.
+    pub closed: u32,
+    /// Metres to add to the closed crowns' values for a height relative to the camera.
+    pub closed_floor: f32,
+    /// The device address of the tiles' highest points and the frame's ceiling
+    /// ([`HEIGHT_TOPS_FLOATS`] floats, D-123); 0: every direction marches its whole reach.
+    pub tops: u64,
 }
+
+/// Floats a level's tiles' highest points take (`HEIGHT_TOPS` in `heights.slang`): one a tile.
+pub const HEIGHT_TOPS: usize = (RING_TILES * RING_TILES) as usize;
+/// Floats of [`GpuHeightSet::tops`]: the two levels' tiles', the crowns', and the frame's
+/// ceiling, the height nothing in them stands over.
+pub const HEIGHT_TOPS_FLOATS: usize = (HEIGHT_LEVELS + 1) * HEIGHT_TOPS + 1;
+/// Texels round a drawn tile whose closed crowns change with it (D-123): the closing looks four
+/// texels across a texel (`CROWN_CLOSED` in `height_prepare.slang`, a metre at 25 cm a texel),
+/// and a window's outermost texel, which no reader takes, is read once the window has moved on.
+pub const CLOSE_BORDER: u32 = 5;
 
 /// The filter's settings (`r.shadows.*`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1362,8 +1397,52 @@ mod tests {
         for f in 2..200 {
             crowns.plan(camera, DVec3::Y, 2, RingMovers::None, &[], f, true);
         }
+        // The undersides: the same level seen from below, over the same ground. Its axes across
+        // run along -z and x where the tops' run along z and x (`underside_in`).
+        let mut undersides = RingCache::crowns();
+        let plan = undersides.plan(camera, DVec3::NEG_Y, 2, RingMovers::None, &[], 0, false);
+        assert_eq!(plan.draws.len(), 1);
+        let u = undersides.ring(0).heights(camera, 8);
+        assert_eq!((u.texel, u.width), (c.texel, c.width));
+        let axes = undersides.ring(0).axes().expect("planned");
+        assert!(axes.right.abs_diff_eq(DVec3::NEG_Z, 1e-12));
+        assert!(axes.up.abs_diff_eq(DVec3::X, 1e-12));
+        // The ground a draw covers is the same seen from above and from below: what closes the
+        // crowns (D-123) goes by it.
+        let draw = &plan.draws[0];
+        let [a, b] = undersides
+            .ring(0)
+            .tiles_corners(draw.tile, [draw.rect.w, draw.rect.h])
+            .expect("planned");
+        let t = undersides.ring(0).tile_metres();
+        assert_eq!(a.y, 0.0);
+        assert!((a.x - draw.tile[1] as f64 * t).abs() < 1e-9);
+        assert!((a.z + draw.tile[0] as f64 * t).abs() < 1e-9);
+        assert!((b.x - a.x - f64::from(draw.rect.h) * t).abs() < 1e-9);
+        assert!((a.z - b.z - f64::from(draw.rect.w) * t).abs() < 1e-9);
+        let mut tops = RingCache::crowns();
+        let plan = tops.plan(camera, DVec3::Y, 2, RingMovers::None, &[], 0, false);
+        let draw = &plan.draws[0];
+        let [a, b] = tops
+            .ring(0)
+            .tiles_corners(draw.tile, [draw.rect.w, draw.rect.h])
+            .expect("planned");
+        assert!((a.z - draw.tile[0] as f64 * t).abs() < 1e-9);
+        assert!((b.z - a.z - f64::from(draw.rect.w) * t).abs() < 1e-9);
+        assert!((b.x - a.x - f64::from(draw.rect.h) * t).abs() < 1e-9);
+        // The camera stands in both windows.
+        for ring in [undersides.ring(0), tops.ring(0)] {
+            let [w0, w1] = ring
+                .tiles_corners(ring.window(), [RING_TILES as u32; 2])
+                .expect("planned");
+            assert!(camera.x > w0.x.min(w1.x) && camera.x < w0.x.max(w1.x));
+            assert!(camera.z > w0.z.min(w1.z) && camera.z < w0.z.max(w1.z));
+        }
         // The record the marches read, as `HeightSet` in `heights.slang`.
-        assert_eq!(std::mem::size_of::<GpuHeightSet>(), 112);
+        assert_eq!(std::mem::size_of::<GpuHeightSet>(), 160);
+        assert_eq!(std::mem::offset_of!(GpuHeightSet, closed), 144);
+        assert_eq!(std::mem::offset_of!(GpuHeightSet, tops), 152);
+        assert_eq!(HEIGHT_TOPS_FLOATS, 193);
     }
 
     #[test]

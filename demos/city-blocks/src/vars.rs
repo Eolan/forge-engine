@@ -121,6 +121,8 @@ pub(crate) struct RenderVars {
     height_panes: Var<bool>,
     height_lamps: Var<bool>,
     height_crowns: Var<bool>,
+    height_undersides: Var<bool>,
+    height_spread: Var<bool>,
     /// The rings' filter and cost (`r.shadows.*`, D-108).
     ring_search_taps: Var<i64>,
     ring_filter_taps: Var<i64>,
@@ -552,6 +554,20 @@ impl Gallery {
                  something half open, and takes the crown's light for what it stops (#418). Off, \
                  the lawn under a tree has the whole sky.",
             )),
+            height_undersides: s.add(Spec::bool(
+                "r.gi.heights_undersides",
+                self.renderer.height_settings.undersides,
+                "Light from the heights: what stands outside a plant's crown meets it as it is \
+                 drawn, between its top and its underside, its holes filled, and dark for what \
+                 it stops (D-123). Off, every direction takes the crowns as #418 guessed them.",
+            )),
+            height_spread: s.add(Spec::bool(
+                "r.gi.heights_spread",
+                self.renderer.height_settings.spread,
+                "Light from the heights: a direction ends where it stands over everything, and \
+                 the steps that saves go to the low directions (D-123). Off, every direction \
+                 takes r.gi.heights_steps.",
+            )),
             height_street_cubes: s.add(Spec::bool(
                 "r.gi.heights_street_cubes",
                 self.renderer.height_settings.street_cubes,
@@ -746,6 +762,8 @@ impl Gallery {
             panes: s.get(v.height_panes),
             lamps: s.get(v.height_lamps),
             crowns: s.get(v.height_crowns),
+            undersides: s.get(v.height_undersides),
+            spread: s.get(v.height_spread),
             ..self.renderer.height_settings
         };
         if heights

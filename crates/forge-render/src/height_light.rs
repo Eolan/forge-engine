@@ -117,6 +117,47 @@ pub struct CityHeights {
     pub layers: [ImageHandle; HEIGHT_LEVELS],
     /// The plants' tops (#418), where the set names them.
     pub crowns: Option<ImageHandle>,
+    /// The crowns closed (D-123), where the set names them: what a march that sets out from
+    /// outside a crown reads of them.
+    pub closed: Option<ImageHandle>,
+    /// The tiles' highest points and the frame's ceiling (D-123), where the set names them.
+    pub tops: Option<BufferHandle>,
+}
+
+/// What [`HeightLight::prepare`] makes ready in a frame (D-123), from what the frame drew of the
+/// levels.
+pub struct HeightPrepare {
+    /// The `HeightSet` record's device address.
+    pub set: u64,
+    /// The levels' images, finest first.
+    pub layers: [ImageHandle; HEIGHT_LEVELS],
+    /// The plants' tops, and their undersides drawn from below.
+    pub crowns: Option<ImageHandle>,
+    /// The plants' undersides.
+    pub undersides: Option<ImageHandle>,
+    /// The closed crowns, written.
+    pub closed: Option<ImageHandle>,
+    /// The rectangles of them to close again: the middle of each one's first texel relative to
+    /// the heights' camera (x, z), and its texels along x and z.
+    pub close: Vec<([f32; 2], [u32; 2])>,
+    /// The tiles' highest points and the frame's ceiling, written.
+    pub tops: Option<BufferHandle>,
+    /// The tiles drawn this frame: the level (the heights' by their index, then the crowns) and
+    /// its slots.
+    pub drawn: Vec<(u32, crate::shadow_rings::SlotRect)>,
+}
+
+/// Mirrors `Push` in `height_prepare.slang`.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct PreparePush {
+    set: u64,
+    origin: [f32; 2],
+    size: [u32; 2],
+    output_image: u32,
+    level: u32,
+    slot: [u32; 2],
+    tiles: [u32; 2],
 }
 
 /// What a frame's pass needs of the camera's view.
@@ -242,6 +283,16 @@ pub struct HeightLightSettings {
     /// it, and a third of that of the open sky's: a path's leaves seen from under a crown are
     /// 1 150 to 1 300 cd/m² by day where the lawn in the open sun is 5 400 to 10 900.
     pub crown_through: f32,
+    /// Whether a march that sets out from outside every crown meets the crowns as they are drawn
+    /// (`r.gi.heights_undersides`, D-123): between their top and their underside, the plants
+    /// drawn from below, their holes filled, and dark for what they stop. A plant's own leaves
+    /// keep the three numbers above, which #462 fitted their light on. Off, those numbers are
+    /// every march's: in a wood the shade was 1.7 times a path tracer's.
+    pub undersides: bool,
+    /// Whether a march ends where it stands over everything and gives the steps that saves to
+    /// the low directions (`r.gi.heights_spread`, D-123): `steps` is then what a direction that
+    /// goes the whole reach takes. Off, every direction takes `steps`.
+    pub spread: bool,
 }
 
 impl Default for HeightLightSettings {
@@ -250,7 +301,9 @@ impl Default for HeightLightSettings {
             reach: 256.0,
             reflectance: 0.15,
             directions: 4,
-            steps: 12,
+            // 12 grew by 1.68 a step, and past 30 m one sample of a step missed a house or a
+            // crown: at a low sun the bright sky near the horizon came in (D-123).
+            steps: 24,
             street_cubes: false,
             cube_colour: true,
             plants: true,
@@ -260,6 +313,8 @@ impl Default for HeightLightSettings {
             crown_density: 0.7,
             crown_clear: 0.4,
             crown_through: 0.085,
+            undersides: true,
+            spread: true,
         }
     }
 }
@@ -282,6 +337,11 @@ pub struct HeightLight {
     filter: Pipeline,
     temporal: Pipeline,
     panes: Pipeline,
+    /// What makes the levels ready (D-123, `height_prepare.slang`): the crowns closed, a tile's
+    /// highest point, the frame's ceiling.
+    close: Pipeline,
+    tile_tops: Pipeline,
+    ceiling: Pipeline,
     /// The camera's light of the frames before, written in turn, and their view depths.
     history: [GraphImage; 2],
     depths: [GraphImage; 2],
@@ -331,6 +391,19 @@ impl HeightLight {
             device.destroy_shader_module(module);
             pipeline
         };
+        let prepare = |entry: &'static str, name: &'static str| -> Result<Pipeline> {
+            let module = device.create_shader_module(
+                &shaders.compile("height_prepare.slang", entry, ShaderStage::Compute)?,
+                name,
+            )?;
+            let pipeline = device.create_compute_pipeline(&ComputePipelineDesc {
+                shader: (module, entry),
+                push_constant_bytes: std::mem::size_of::<PreparePush>() as u32,
+                name,
+            });
+            device.destroy_shader_module(module);
+            pipeline
+        };
         let image = |size: vk::Extent2D, format: vk::Format, name: &'static str| {
             GraphImage::new(
                 device,
@@ -368,6 +441,9 @@ impl HeightLight {
             filter: make("filter_main", "height light filter")?,
             temporal: make("temporal_main", "height light history")?,
             panes: make("panes_main", "height light of the panes")?,
+            close: prepare("close_main", "crowns closed")?,
+            tile_tops: prepare("tops_main", "heights' tiles' tops")?,
+            ceiling: prepare("ceiling_main", "heights' ceiling")?,
             history: [
                 image(size, light, "height light history 0")?,
                 image(size, light, "height light history 1")?,
@@ -544,9 +620,13 @@ impl HeightLight {
             .layers
             .into_iter()
             .chain(scene.heights.crowns)
+            .chain(scene.heights.closed)
             .chain(clouds.map(|c| c.image))
         {
             builder = builder.image(layer, ImageAccess::Sampled(compute));
+        }
+        if let Some(tops) = scene.heights.tops {
+            builder = builder.buffer(tops, BufferAccess::ShaderRead(compute));
         }
         SunRings::declare(scene.rings, builder, compute).run(move |resources, commands| {
             commands.bind_pipeline(trace);
@@ -562,6 +642,93 @@ impl HeightLight {
             commands.dispatch(marched.0, marched.1, 1);
             Ok(())
         });
+    }
+
+    /// Declares the passes that make the levels ready for the frame's marches (D-123), after the
+    /// frame's tiles are drawn: the crowns closed where a tile they are made of was drawn, each
+    /// drawn tile's highest point, and the frame's ceiling from them.
+    pub fn prepare<'f>(&'f self, graph: &mut FrameGraph<'f>, work: HeightPrepare) {
+        let compute = vk::PipelineStageFlags2::COMPUTE_SHADER;
+        let base = PreparePush {
+            set: work.set,
+            origin: [0.0; 2],
+            size: [0; 2],
+            output_image: 0,
+            level: 0,
+            slot: [0; 2],
+            tiles: [0; 2],
+        };
+        if let (Some(closed), Some(crowns), Some(undersides), false) = (
+            work.closed,
+            work.crowns,
+            work.undersides,
+            work.close.is_empty(),
+        ) {
+            let (pipeline, close) = (&self.close, work.close);
+            let mut builder = graph
+                .pass("gi/crown close")
+                .image(closed, ImageAccess::StorageReadWrite(compute))
+                .image(crowns, ImageAccess::Sampled(compute))
+                .image(undersides, ImageAccess::Sampled(compute));
+            for layer in work.layers {
+                builder = builder.image(layer, ImageAccess::Sampled(compute));
+            }
+            builder.run(move |resources, commands| {
+                commands.bind_pipeline(pipeline);
+                let output_image = resources.storage(closed, 0).0;
+                for (origin, size) in &close {
+                    commands.push_constants(
+                        pipeline,
+                        &PreparePush {
+                            origin: *origin,
+                            size: *size,
+                            output_image,
+                            ..base
+                        },
+                    );
+                    commands.dispatch(size[0].div_ceil(8), size[1].div_ceil(8), 1);
+                }
+                Ok(())
+            });
+        }
+        let Some(tops) = work.tops else {
+            return;
+        };
+        if !work.drawn.is_empty() {
+            let (pipeline, drawn) = (&self.tile_tops, work.drawn);
+            let mut builder = graph
+                .pass("gi/height tops")
+                .buffer(tops, BufferAccess::ShaderReadWrite(compute));
+            for layer in work.layers.into_iter().chain(work.crowns) {
+                builder = builder.image(layer, ImageAccess::Sampled(compute));
+            }
+            builder.run(move |_, commands| {
+                commands.bind_pipeline(pipeline);
+                for (level, rect) in &drawn {
+                    commands.push_constants(
+                        pipeline,
+                        &PreparePush {
+                            level: *level,
+                            slot: [rect.x, rect.y],
+                            tiles: [rect.w, rect.h],
+                            ..base
+                        },
+                    );
+                    commands.dispatch(rect.w, rect.h, 1);
+                }
+                Ok(())
+            });
+        }
+        let pipeline = &self.ceiling;
+        graph
+            .pass("gi/height ceiling")
+            .buffer(tops, BufferAccess::ShaderReadWrite(compute))
+            .run(move |_, commands| {
+                commands.bind_pipeline(pipeline);
+                commands.push_constants(pipeline, &base);
+                commands.dispatch(1, 1, 1);
+                Ok(())
+            });
     }
 
     /// Declares the pass that gathers, for each of a glass's panes, the share of the open sky's
@@ -614,9 +781,13 @@ impl HeightLight {
             .layers
             .into_iter()
             .chain(scene.heights.crowns)
+            .chain(scene.heights.closed)
             .chain(clouds.map(|c| c.image))
         {
             builder = builder.image(layer, ImageAccess::Sampled(compute));
+        }
+        if let Some(tops) = scene.heights.tops {
+            builder = builder.buffer(tops, BufferAccess::ShaderRead(compute));
         }
         SunRings::declare(scene.rings, builder, compute).run(move |resources, commands| {
             commands.bind_pipeline(pipeline);
@@ -841,6 +1012,10 @@ mod tests {
         assert_eq!(std::mem::offset_of!(GpuGather, lamp_count), 336);
         assert_eq!(std::mem::offset_of!(GpuGather, lamp_units), 340);
         assert!(std::mem::size_of::<GpuGather>() as u64 <= BLOCK_STRIDE);
+        // `Push` in `height_prepare.slang`: a pointer, then vectors of two and scalars, no padding.
+        assert_eq!(std::mem::size_of::<PreparePush>(), 48);
+        assert_eq!(std::mem::offset_of!(PreparePush, output_image), 24);
+        assert_eq!(std::mem::offset_of!(PreparePush, slot), 32);
         // On by default; off, the record names no lamp.
         assert!(HeightLightSettings::default().lamps);
     }

@@ -1,0 +1,85 @@
+D-123 built: the crowns as drawn and a finer march, measured on the build (#473)
+2026-12-29, RTX 5060 Laptop, the serial frame, the village at 600 m. The captures as in
+crowns-and-steps.txt (800 x 450, one exposure, without rays at frame 560 of 600); the timings
+at 1600 x 900 over 598 frames. table-built.py prints section 1 from the captures.
+
+1. The sixteen view-hours (the blocks' median over the path's, % under 0.71, % over 1.41, error)
+   hour   view     | before                | the trial (holes24)   | built
+   15:00  g418     | 0.77 <37 >4  e0.516  | 0.82 <35 >3  e0.479  | 0.82 <35 >3  e0.479
+   15:00  main     | 1.35 <1  >49 e0.610  | 1.10 <1  >19 e0.426  | 1.11 <1  >19 e0.428
+   15:00  house    | 1.23 <3  >20 e0.349  | 1.05 <3  >6  e0.231  | 1.05 <3  >6  e0.231
+   15:00  green    | 0.94 <7  >0  e0.165  | 0.92 <5  >0  e0.157  | 0.92 <5  >0  e0.158
+   15:00  garden   | 0.97 <4  >6  e0.220  | 0.90 <6  >4  e0.252  | 0.90 <6  >4  e0.252
+   15:00  junction | 0.93 <1  >1  e0.166  | 0.93 <1  >1  e0.164  | 0.93 <1  >1  e0.164
+   noon   g418     | 0.91 <20 >4  e0.345  | 0.87 <22 >3  e0.363  | 0.87 <22 >3  e0.363
+   noon   main     | 1.05 <1  >23 e0.404  | 1.01 <1  >17 e0.307  | 1.01 <1  >17 e0.307
+   noon   house    | 1.00 <2  >2  e0.148  | 0.97 <7  >2  e0.208  | 0.97 <7  >2  e0.208
+   noon   green    | 1.03 <6  >0  e0.127  | 1.01 <4  >0  e0.094  | 1.01 <4  >0  e0.095
+   noon   garden   | 1.01 <7  >5  e0.201  | 1.00 <9  >4  e0.198  | 1.00 <9  >4  e0.198
+   low    g418     | 1.12 <4  >23 e0.409  | 1.38 <5  >46 e0.538  | 1.38 <5  >46 e0.537
+   low    main     | 1.47 <0  >58 e0.713  | 1.24 <1  >27 e0.579  | 1.24 <1  >27 e0.581
+   low    house    | 1.40 <3  >47 e0.521  | 1.19 <2  >14 e0.317  | 1.19 <2  >14 e0.317
+   low    green    | 1.23 <2  >6  e0.285  | 1.19 <0  >6  e0.246  | 1.19 <0  >6  e0.246
+   low    garden   | 1.32 <0  >24 e0.369  | 1.10 <0  >7  e0.214  | 1.10 <0  >8  e0.213
+   sums of the errors     15:00    noon     low      all
+     before               2.026    1.225    2.297    5.548
+     the trial            1.709    1.170    1.894    4.773
+     built                1.712    1.171    1.894    4.777
+   The whole frame's light over the path's (the ratio of means), before -> built:
+     15:00  main 1.08 -> 1.00, house 1.10 -> 0.97, green 0.95 -> 0.93, garden 0.97 -> 0.93,
+            junction 0.93 -> 0.94, g418 0.79 -> 0.82
+     noon   main 1.05 -> 1.01, house 0.99 -> 0.94, green 1.02 -> 1.00, garden 1.01 -> 0.97,
+            g418 0.92 -> 0.90
+     low    main 1.12 -> 1.06, house 1.29 -> 1.15, green 1.10 -> 1.08, garden 1.10 -> 1.04,
+            g418 1.08 -> 1.27
+   The ceiling read round each march (the wide level's nine tiles) in place of one for the
+   whole frame: the three views tried again read 0.479, 0.579 and 0.095 (0.479, 0.581, 0.095).
+
+2. The shade (cd/m2 medians): the path, before, built
+   main street 15:00    lawn in shade 435, 760, 516     paving in shade 1051, 1800, 1289
+   main street low sun  lawn in shade 184, 292, 237     paving in shade 408, 626, 539
+   garden's tree 15:00  lawn in shade 948, 781, 891     the wall beside it 2632, 2066, 2379
+   garden's tree noon   lawn in shade 1052, 1099, 1013  the wall 7513, 7715, 7400
+   garden's tree low    lawn in shade 205, 209, 323     the wall 317, 340, 554        (#474)
+
+3. Indoors and by night, which the change was not for
+   The four indoor views at 15:00 against the path, error before -> built: the hall 0.280 ->
+   0.255, the door 0.325 -> 0.329, the room 0.348 -> 0.340, the landing 2.272 -> 2.253.
+   D-122's walls at 21:00, cd/m2, before -> built: the garden view's far house 0.0536 ->
+   0.0540, its front under a lamp 0.4827 -> 0.4788; the junction view's left house 0.0211 ->
+   0.0203, its front 0.4188 -> 0.4171.
+
+4. The frame as it was
+   r.gi.heights_undersides 0, r.gi.heights_spread 0, r.gi.heights_steps 12 against the build
+   before the change: 0 of 360 000 pixels differ on the garden's tree at 15:00 and on the main
+   street at a low sun (and on the first again after the last change to the march).
+
+5. In motion
+   Gliding 400 m at 20 m/s into a view (--view=-79.8,1.7,128.0,0,0 --dolly 20, the frame at
+   1200), every tile near the camera at the end drawn on the way:
+   - twice the same: 0 pixels differ;
+   - every crown closed again every frame (a temporary hook, taken out) against a tile at a
+     time: over 16-pixel blocks the largest difference 0.68 %, the 99th percentile 0.10 %,
+     the median 0.006 % (maxdev.py). 17 000 pixels of 360 000 differ by a level, scattered:
+     the far tiles that come into the window are closed a few frames apart in the two;
+   - under the validation layers and synchronization validation (420 frames): no message.
+   Found there and not this change's (#475): at 20 m/s the shade under trees breaks into dots,
+   the same with the three switches of 4 (glide-dots.png); with the heights' light off, none;
+   at 5 m/s, none.
+
+6. Time (the march and its filter, ms, two runs each by turns) and memory
+                                   main street       garden's tree     the frame
+   before (the switches of 4)      0.81, 0.79        1.49, 1.49        15.66, 15.54 / 16.85, 16.94
+   built                           1.28, 1.28        2.11, 2.11        16.35, 16.54 / 17.79, 17.72
+   every direction at 24 steps     1.41              2.29
+   gi/crown close 0.001 to 0.002 (0.38 when every crown is closed again), gi/height tops 0.001
+   to 0.002, gi/height ceiling 0.007 to 0.013.
+   Two images more, 2048 x 2048: the undersides (D32_SFLOAT) and the closed crowns
+   (R16G16_SFLOAT), 16 MiB each. The proposal counted the first alone.
+
+7. Checks
+   The gate: 65 suites. Every demo started on both tiers (the planet fails for its assets, not
+   on this machine). The map check with rays: 13 of 13 at 0 by day (one view on a second run,
+   #437) and by night. Without rays every view changes, as meant: by day the main street's
+   mean 0.125, the house 0.089, the walk 0.079, the indoor views 0.013 to 0.021; by night
+   0.001 to 0.009. Both sets accepted again on this machine.

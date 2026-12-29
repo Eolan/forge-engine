@@ -13849,6 +13849,8 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 - **By day and with rays nothing changes:** the map check is at 0 on its 13 views with rays by day and by night; without rays by day one walked frame moves by under two levels a pixel; by night the garden, the junction and the walk over the garden wall change as meant, and the rooms not at all.
 - **What is left on those walls** is the lamps' light off the ground and the fronts: D-122.
 
+**Amended 2026-12-29: step 6 meets the crowns as they are drawn, and marches finer (D-123, #473).** A survey of the tier by day against the path found the shade under the trees of the main street 1.7 times the path's, and every outdoor view 1.2 to 1.5 times at a low sun. A march that sets out from outside a crown now reads the crowns closed (their top, and their underside from the plants drawn from below, the holes their leaf cards leave filled) and takes nothing from what they stop; a plant's own leaves keep the half-open crowns below. A direction that goes the whole reach takes 24 steps, and a steep one's go to the low ones. The measures, the options and the cost are D-123's; `r.gi.heights_undersides` and `r.gi.heights_spread` off with `r.gi.heights_steps 12` give the frame as it was.
+
 **Tried 2026-12-27, not kept: a cube a storey for a tall room (#467).** The landing upstairs is 2.7 times a path's frame by day. The village gives a hall one region from the ground floor to the roof, its stairwell and landings with it, and the tier gives a region one cube: the landing takes the ground floor's light.
 - **The trial:** a room over 4.5 m tall gets a box a storey, each reaching 0.5 m into the next so that a point between two takes both; an opening goes to the box that holds its height.
 - **Measured** (RTX 5060 Laptop, 15:00, the whole frame over the path's): the landing 2.69 → 0.80; the hall 1.01 → 0.62; the `door` view 0.91 → 0.68. With the lowest box's cube kept at the point the one cube had: 0.63, 0.50 and 0.54.
@@ -16328,7 +16330,7 @@ without occlusion, with the reach at 0.6 m, and by the path).
 
 Figures, the captures' commands and pictures: `reports/2026-12-28-night-walls/`.
 
-## D-123 — Without rays the shade under trees is too light by day and everything too light at a low sun: the crowns as drawn, and a finer march 🟡 (proposed 2026-12-29, #473; D-108)
+## D-123 — Without rays the shade under trees is too light by day and everything too light at a low sun: the crowns as drawn, and a finer march ✅ (proposed 2026-12-29, #473; the owner the same day: "B, as recommended"; built that day; D-108)
 
 **The question** (#473, found by a survey of the tier without rays against the path by day, nine of the map check's views). On the main street at 15:00 the shade under the trees is 1.7 times the path's, and at a low sun every outdoor view is 1.2 to 1.5 times the path's. Should the heights' light (D-108, step 6) change how it meets the trees and how finely it marches, at the cost below?
 
@@ -16375,4 +16377,31 @@ The frame without rays there is 14.6 and 16.2 ms. B and C also hold one more lev
 
 **For the owner:** A, B, C or D.
 
-Figures, the trial's patch, the scripts and pictures: `reports/2026-12-29-day-survey/` (`day-survey.txt`, `crowns-and-steps.txt`).
+**Decided** (the owner, 2026-12-29: "B, as recommended"), **and built that day** (#473).
+
+- **The crowns as drawn.** The plants are drawn a second time from below, the lowest leaf in each texel (one more level, planned as their tops; `underside_in`). A pass, `gi/crown close` (`shaders/height_prepare.slang`), closes tops and undersides into one image a march reads once a step, a crown's top and its underside (`crown_in`): between two texels of a tree's crown that face each other across a point at a metre, the crown runs on at their mean, so a hole is filled and the outline kept; a hedge and a row of shrubs (no plant 3 m over its ground) keep their gaps. It runs over the ground a tile was drawn on that frame and five texels round it, and over everything when the image is new. The image is two half floats a texel over a floor that follows the camera's height in steps of 64 m (12 cm fine or better within 256 m of it).
+- **Who reads them.** A march that sets out from outside every crown (not within half a metre of one's span) meets the crowns closed and takes nothing from what they stop. One that sets out from a crown, a plant's own leaf or twig, goes as before, by #418's three numbers, which #462 fitted the leaves' light on.
+- **The march.** 24 steps for a direction that goes the whole reach (12 before). A march going up ends where it stands over everything: each drawn tile's highest point is kept (`gi/height tops`, a workgroup a tile), the fine level's and the crowns' are joined each frame into a ceiling near the camera (`gi/height ceiling`), and the wide level's are read round each march (the nine tiles its reach touches: a hill a kilometre off is not over a street's marches). A march takes of the 24 the share its own length is of the whole reach's, in octaves.
+- **Switches:** `r.gi.heights_undersides`, `r.gi.heights_spread`, and `r.gi.heights_steps` (24). With the first two off and 12 steps, the frame as it was: 0 pixels differ from the build before, on two views.
+
+**Measured on the build** (the same sixteen view-hours; `reports/2026-12-29-day-survey/built.txt`):
+
+| Sums of the errors, stops | 15:00 | Noon | Low sun | In all |
+|---|---|---|---|---|
+| Before | 2.026 | 1.225 | 2.297 | 5.548 |
+| Built | 1.712 | 1.171 | 1.894 | 4.777 |
+
+| The shade over the path's | Before | Built |
+|---|---|---|
+| Main street, the lawn and the paving in shade, 15:00 | 1.75, 1.71 | 1.19, 1.23 |
+| Main street, the same at a low sun | 1.59, 1.53 | 1.29, 1.32 |
+| The garden's tree, the lawn in shade: 15:00, noon, low sun | 0.82, 1.04, 1.02 | 0.94, 0.96, 1.58 |
+
+- **Nearer the path in 12 of the 16,** as the trial (4.773). By the blocks' median a whole view stands 0.87 to 1.11 times the path's by day (0.77 to 1.35 before) and 1.10 to 1.38 at a low sun (1.12 to 1.47).
+- **The loss, as proposed:** under the garden's single tree at a low sun the lawn in shade is 1.58 times the path's (#474).
+- **Cost** (the march and its filter, 1600 × 900, the main street and the garden's tree): 0.80 and 1.49 ms before; 1.28 and 2.11 built (the frame 15.6 → 16.4 and 16.9 → 17.8 ms). The three new passes together under 0.02 ms a frame. Spread by direction the steps save 8 to 9 % of the pass (1.41 and 2.29 with every direction at 24).
+- **Memory: 32 MiB, not the 16 proposed.** The undersides (2048 × 2048, 32-bit depth) and the closed crowns (two half floats a texel) are 16 MiB each: the closing reads the undersides across a tile's edge, so they stay.
+- **Moving:** gliding 400 m at 20 m/s into a view, closing a tile at a time gives the frame that closing everything every frame gives (the largest difference over 16-pixel blocks 0.7 %, the 99th percentile 0.1 %). The same glide under the validation layers and synchronization validation: no message.
+- **Found on the way, not this change's:** at 20 m/s the shade under trees breaks into dots, with the switches off as with them on (#475); at 5 m/s it does not.
+
+Figures, the trial's patch, the scripts and pictures: `reports/2026-12-29-day-survey/` (`day-survey.txt`, `crowns-and-steps.txt`, `built.txt`).

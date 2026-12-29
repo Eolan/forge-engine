@@ -1115,6 +1115,12 @@ struct ResolveView<'f> {
     height_light: Option<crate::height_light::HeightLightImages>,
 }
 
+/// How far the camera's height may stand from the closed crowns' floor before the floor moves,
+/// metres (D-123), and the step it then moves to: half floats hold a crown's height to 12 cm
+/// within 256 m of their floor.
+const CLOSED_FLOOR_REACH: f64 = 96.0;
+const CLOSED_FLOOR_STEP: f64 = 64.0;
+
 /// The heights seen from above on the GPU (D-108 step 6), made when first asked for
 /// ([`MeshletRenderer::enable_height_light`]).
 struct HeightsGpu {
@@ -1122,6 +1128,19 @@ struct HeightsGpu {
     levels: Vec<GraphImage>,
     /// The plants' tops (#418), one level as the fine one: what the heights leave out.
     crowns: GraphImage,
+    /// The plants' undersides (D-123): that level drawn from below.
+    undersides: GraphImage,
+    /// The crowns closed (D-123): a crown's top and its underside, its holes filled, laid out as
+    /// `crowns`, in metres over `closed_floor`.
+    closed: GraphImage,
+    /// The height the closed crowns' values are kept over, in the scene's frame: they are half
+    /// floats, a few centimetres fine within a hundred metres of it. NaN: not chosen yet.
+    closed_floor: Cell<f64>,
+    /// The closed crowns are all to be made again: new, their floor moved, or tiles were drawn
+    /// while they were off.
+    close_all: Cell<bool>,
+    /// The levels' tiles' highest points and the frame's ceiling (D-123).
+    tops: GraphBuffer,
     /// Per frame slot, the `HeightSet` the marches read.
     sets: Vec<Buffer>,
     /// The passes that gather the light against them.
@@ -5670,6 +5689,8 @@ pub struct MeshletRenderer {
     height_cache: RefCell<crate::shadow_rings::RingCache>,
     /// The plants' tops' (#418).
     crown_cache: RefCell<crate::shadow_rings::RingCache>,
+    /// The plants' undersides' level, planned as the crowns' from below (#421).
+    underside_cache: RefCell<crate::shadow_rings::RingCache>,
     /// Whether, with no probes, the open sky's light is what the heights leave of it
     /// (`r.gi.heights`). Needs the shadow rings, whose chains draw the heights.
     pub height_light_on: bool,
@@ -6402,6 +6423,7 @@ impl MeshletRenderer {
             heights: None,
             height_cache: RefCell::new(crate::shadow_rings::RingCache::heights()),
             crown_cache: RefCell::new(crate::shadow_rings::RingCache::crowns()),
+            underside_cache: RefCell::new(crate::shadow_rings::RingCache::crowns()),
             height_light_on: false,
             height_settings: crate::height_light::HeightLightSettings::default(),
             height_light_frame: Cell::new(None),
@@ -8531,6 +8553,7 @@ impl MeshletRenderer {
         self.ring_cache.get_mut().clear();
         self.height_cache.get_mut().clear();
         self.crown_cache.get_mut().clear();
+        self.underside_cache.get_mut().clear();
         self.lamp_atlas.get_mut().clear();
         if let Some(heights) = &self.heights {
             heights.light.invalidate();
@@ -8731,6 +8754,7 @@ impl MeshletRenderer {
         self.ring_cache.get_mut().clear();
         self.height_cache.get_mut().clear();
         self.crown_cache.get_mut().clear();
+        self.underside_cache.get_mut().clear();
         self.lamp_atlas.get_mut().clear();
     }
 
@@ -8781,6 +8805,39 @@ impl MeshletRenderer {
                 name: "plants' tops from above",
             },
         )?;
+        let undersides = GraphImage::new(
+            device,
+            ImageDesc {
+                width: RING_TEXELS,
+                height: RING_TEXELS,
+                format: vk::Format::D32_SFLOAT,
+                usage: vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
+                aspect: vk::ImageAspectFlags::DEPTH,
+                mip_levels: 1,
+                name: "plants' undersides from below",
+            },
+        )?;
+        let closed = GraphImage::new(
+            device,
+            ImageDesc {
+                width: RING_TEXELS,
+                height: RING_TEXELS,
+                format: vk::Format::R16G16_SFLOAT,
+                usage: vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE,
+                aspect: vk::ImageAspectFlags::COLOR,
+                mip_levels: 1,
+                name: "plants' crowns closed",
+            },
+        )?;
+        let tops = GraphBuffer::new(device.create_buffer(BufferDesc {
+            size: (crate::shadow_rings::HEIGHT_TOPS_FLOATS * 4) as u64,
+            usage: vk::BufferUsageFlags::STORAGE_BUFFER,
+            location: MemoryLocation::CpuToGpu,
+            category: MemoryCategory::Frame,
+            name: "heights' tiles' tops",
+        })?);
+        // A tile not drawn yet holds nothing: the lowest there is.
+        tops.write(0, &[0.0_f32; crate::shadow_rings::HEIGHT_TOPS_FLOATS]);
         let sets = (0..FRAMES_IN_FLIGHT)
             .map(|i| {
                 device.create_buffer(BufferDesc {
@@ -8801,12 +8858,18 @@ impl MeshletRenderer {
         self.heights = Some(HeightsGpu {
             levels,
             crowns,
+            undersides,
+            closed,
+            closed_floor: Cell::new(f64::NAN),
+            close_all: Cell::new(true),
+            tops,
             sets,
             light,
         });
         // New images hold nothing.
         self.height_cache.get_mut().clear();
         self.crown_cache.get_mut().clear();
+        self.underside_cache.get_mut().clear();
         tracing::info!("the heights seen from above are made (D-108 step 6)");
         Ok(())
     }
@@ -8980,6 +9043,7 @@ impl MeshletRenderer {
             cache.clear();
             self.height_cache.borrow_mut().clear();
             self.crown_cache.borrow_mut().clear();
+            self.underside_cache.borrow_mut().clear();
             self.lamp_atlas.borrow_mut().redraw_all();
             grown
         } else {
@@ -9211,7 +9275,20 @@ impl MeshletRenderer {
                 );
                 let layers: [ImageHandle; crate::shadow_rings::HEIGHT_LEVELS] =
                     std::array::from_fn(|i| graph.import(&h.levels[i]));
+                // What the frame draws of the levels (D-123): the tiles, whose highest points are
+                // taken again, and the ground they cover where the closed crowns go by it (the
+                // fine level's ground, the crowns' tops and undersides).
+                let mut drawn = Vec::new();
+                let mut ground: Vec<[DVec3; 2]> = Vec::new();
                 for draw in &height_plan.draws {
+                    drawn.push((draw.ring as u32, draw.rect));
+                    if draw.ring == 0 {
+                        ground.extend(
+                            levels
+                                .ring(0)
+                                .tiles_corners(draw.tile, [draw.rect.w, draw.rect.h]),
+                        );
+                    }
                     let rect = vk::Rect2D {
                         offset: vk::Offset2D {
                             x: texels(draw.rect.x) as i32,
@@ -9250,6 +9327,12 @@ impl MeshletRenderer {
                     );
                     let image = graph.import(&h.crowns);
                     for draw in &crown_plan.draws {
+                        drawn.push((crate::shadow_rings::HEIGHT_LEVELS as u32, draw.rect));
+                        ground.extend(
+                            crown_level
+                                .ring(0)
+                                .tiles_corners(draw.tile, [draw.rect.w, draw.rect.h]),
+                        );
                         let rect = vk::Rect2D {
                             offset: vk::Offset2D {
                                 x: texels(draw.rect.x) as i32,
@@ -9275,24 +9358,136 @@ impl MeshletRenderer {
                     crown_level.clear();
                     None
                 };
+                // Their undersides (D-123): the same plants drawn from below, the lowest leaf in
+                // each texel. A crown stands between the two: under a tree's edge, where its
+                // crown rounds up, and not under a hedge's leaves to the ground.
+                let mut under_level = self.underside_cache.borrow_mut();
+                let undersides = if settings.crowns && settings.undersides {
+                    for &(center, radius) in &atlas_changes {
+                        under_level.mark_changed(center, radius);
+                    }
+                    let under_plan = under_level.plan(
+                        camera,
+                        DVec3::NEG_Y,
+                        self.ring_budget,
+                        RingMovers::None,
+                        &[],
+                        frame,
+                        refresh,
+                    );
+                    let image = graph.import(&h.undersides);
+                    for draw in &under_plan.draws {
+                        ground.extend(
+                            under_level
+                                .ring(0)
+                                .tiles_corners(draw.tile, [draw.rect.w, draw.rect.h]),
+                        );
+                        let rect = vk::Rect2D {
+                            offset: vk::Offset2D {
+                                x: texels(draw.rect.x) as i32,
+                                y: texels(draw.rect.y) as i32,
+                            },
+                            extent: vk::Extent2D {
+                                width: texels(draw.rect.w),
+                                height: texels(draw.rect.h),
+                            },
+                        };
+                        let block = block_for(
+                            under_level.ring(draw.ring),
+                            false,
+                            draw.tile,
+                            [draw.rect.w, draw.rect.h],
+                            OPTION_RING_CROWNS,
+                        );
+                        chain(graph, block, image, rect, true, RING_TEXELS);
+                    }
+                    Some(image)
+                } else {
+                    under_level.clear();
+                    None
+                };
+                // The crowns closed (D-123): made again over the ground a tile was drawn on this
+                // frame, and a border round it that reads across its edge; all of them when
+                // their floor moves with the camera's height.
+                let closed = undersides.and(crowns).map(|_| graph.import(&h.closed));
+                let mut close = Vec::new();
+                if closed.is_some() {
+                    let floor = h.closed_floor.get();
+                    if floor.is_nan() || (camera.y - floor).abs() > CLOSED_FLOOR_REACH {
+                        h.closed_floor
+                            .set((camera.y / CLOSED_FLOOR_STEP).round() * CLOSED_FLOOR_STEP);
+                        h.close_all.set(true);
+                    }
+                    let ring = crown_level.ring(0);
+                    if h.close_all.replace(false) {
+                        ground.clear();
+                        ground.extend(ring.tiles_corners(
+                            ring.window(),
+                            [crate::shadow_rings::RING_TILES as u32; 2],
+                        ));
+                    }
+                    let texel = ring.texel();
+                    let border = crate::shadow_rings::CLOSE_BORDER;
+                    for [a, b] in &ground {
+                        let first = a.min(*b) - DVec3::splat(f64::from(border) * texel);
+                        let size = (a.max(*b) - a.min(*b)) / texel;
+                        close.push((
+                            [
+                                (first.x - camera.x + 0.5 * texel) as f32,
+                                (first.z - camera.z + 0.5 * texel) as f32,
+                            ],
+                            [
+                                size.x.round() as u32 + 2 * border,
+                                size.z.round() as u32 + 2 * border,
+                            ],
+                        ));
+                    }
+                } else {
+                    // What is drawn while they are off is not closed.
+                    h.close_all.set(true);
+                }
+                let tops = settings.spread.then(|| graph.import_buffer(&h.tops));
                 let mut set = GpuHeightSet {
                     levels: [GpuHeightLevel::none(); crate::shadow_rings::HEIGHT_LEVELS],
                     crowns: crowns.map_or(GpuHeightLevel::none(), |_| {
                         crown_level.ring(0).heights(camera, h.crowns.sampled().0)
                     }),
+                    undersides: undersides.map_or(GpuHeightLevel::none(), |_| {
+                        under_level
+                            .ring(0)
+                            .heights(camera, h.undersides.sampled().0)
+                    }),
                     range: (2.0 * DEPTH_HALF_RANGE) as f32,
                     crown_clear: settings.crown_clear.clamp(0.0, 1.0),
                     crown_density: settings.crown_density.max(0.0),
                     crown_through: settings.crown_through.clamp(0.0, 1.0),
+                    closed: closed.map_or(u32::MAX, |_| h.closed.sampled().0),
+                    closed_floor: (h.closed_floor.get() - camera.y) as f32,
+                    tops: tops.map_or(0, |_| h.tops.address()),
                 };
                 for (i, level) in set.levels.iter_mut().enumerate() {
                     *level = levels.ring(i).heights(camera, h.levels[i].sampled().0);
                 }
                 h.sets[slot.index].write(0, &[set]);
+                h.light.prepare(
+                    graph,
+                    crate::height_light::HeightPrepare {
+                        set: h.sets[slot.index].address(),
+                        layers,
+                        crowns,
+                        undersides,
+                        closed,
+                        close,
+                        tops,
+                        drawn,
+                    },
+                );
                 crate::height_light::CityHeights {
                     set: h.sets[slot.index].address(),
                     layers,
                     crowns,
+                    closed,
+                    tops,
                 }
             });
         // The lamps' atlas (D-108, step 2), as the rings: what stays, laid, the movers over it.

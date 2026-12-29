@@ -3324,6 +3324,23 @@ room's light through its windows, and every bounce after the first.
 
 ![The garden and the junction at 21:00 without rays: before, now, and the path-traced reference](images/city-plan-village-night-bounce.png)
 
+**The shade under trees, and the low sun (#473, D-123, 2026-12-29).** A survey of the tier by day
+against the path found its largest gap under the trees: on the main street at 15:00 the lawn and
+the paving in shade stood at 1.75 and 1.71 times the path's, and at a low sun every outdoor view
+at 1.2 to 1.5 times. Three causes, each measured: the crowns sent five times a path's leaves'
+light, their undersides were a guess and their tops left holes the sky came through, and the
+march's far steps missed what stood past 30 m. The crowns are now met as they are drawn (the
+plants drawn from below give their undersides, a pass fills their holes) and dark for what
+stands outside them, and a direction takes 24 steps, the steep ones' going to the low ones
+(`r.gi.heights_undersides`, `r.gi.heights_spread`, `r.gi.heights_steps`). The main street's
+shade: 1.19 and 1.23 times the path's at 15:00. Under the garden's single tree: 0.94 and 0.96 at
+15:00 and noon (0.82 and 1.04 before). Over six views at three hours the tier is nearer the
+path in 12 of 16; its loss is that single tree at a low sun, the lawn in its shade at 1.58
+times the path's (#474). The march and its filter: 0.80 → 1.28 ms on the main street at
+1600 × 900.
+
+![The main street and a house front at 15:00 without rays: before, now, and the path-traced reference](images/city-plan-village-shade-no-rays.png)
+
 ## The village's surroundings (D-113, #434, 2026-12-09)
 
 Past its 600 m plan the village had no ground: the sky model's planet ground showed there, a flat

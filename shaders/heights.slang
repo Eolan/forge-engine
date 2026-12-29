@@ -5,6 +5,10 @@
 //
 // Beside them, the plants' tops in one level (#418): a plant stands in no column of the heights (a
 // crown is no roof), and a march goes through its crown as through something half open.
+//
+// The crowns as drawn (D-123): the same plants drawn from below give each texel its lowest leaf,
+// and a pass closes the two into one image (`height_prepare.slang`): a crown's top and underside,
+// the holes its leaf cards leave filled. A march that sets out from outside a crown reads that.
 module heights;
 
 import bindless;
@@ -29,11 +33,24 @@ public struct HeightSet
 {
     public HeightLevel levels[HEIGHT_LEVELS];
     public HeightLevel crowns;  // the plants' tops (#418), one level; its image 0xFFFFFFFF: none
+    public HeightLevel undersides; // the plants' undersides (D-123), that level drawn from below, which the closing reads; its image 0xFFFFFFFF: none
     public float range;         // the metres of height an image's 0 to 1 hold
     public float crown_clear;   // the share of a plant's height past CROWN_SHRUB that stands clear under its crown
     public float crown_density; // what a crown stops of the light through it: an extinction, per metre
     public float crown_through; // the share of the sun's light on a crown that leaves it towards what stands under or beside it
+    public uint closed;         // the crowns closed (D-123), sampled, laid out as `crowns`: rg, a crown's top and its underside over `closed_floor`; 0xFFFFFFFF: the crowns as #418 took them
+    public float closed_floor;  // metres to add to the closed crowns' values for a relative point's y
+    public float* tops;         // the levels' tiles' highest points and, at HEIGHT_CEILING, the frame's ceiling near the camera; null: every direction marches its whole reach
 };
+
+// `HeightSet::tops`: each tile's highest point as its image holds it (HEIGHT_TOPS a level: the two
+// levels', then the crowns'), then at HEIGHT_CEILING the height nothing stands over in the levels
+// that reach no further than the fine one (the fine level and the crowns), relative as a march's
+// origin. The wide level's tiles are read round each march (`height_ceiling`).
+public static const uint HEIGHT_TOPS = 64;
+public static const uint HEIGHT_CEILING = 3 * HEIGHT_TOPS;
+// What the closed crowns hold where no crown stands: a top under everything, an underside over it.
+public static const float CROWN_NONE = 30000.0;
 
 // Under this share of a direction's light left, a crown has stopped it all: the march ends.
 static const float CROWN_LEAST = 0.03;
@@ -41,10 +58,13 @@ static const float CROWN_LEAST = 0.03;
 // stands clear under its crown for a share of the rest of its height (`crown_clear`): a guess,
 // the plants' tops hold no underside.
 static const float CROWN_SHRUB = 1.5;
+// How far past a crown's top or its underside a point still counts as the crown's own, metres: a
+// leaf at its surface, a twig.
+static const float CROWN_OWN = 0.5;
 
 // The top of the column `relative` stands in (relative to the camera the levels were drawn for, as
 // its y), from level `l`; false where the level does not hold the point.
-bool height_in(HeightLevel l, float range, float3 relative, out float top)
+public bool height_in(HeightLevel l, float range, float3 relative, out float top)
 {
     top = -1e30;
     if (l.image == 0xFFFFFFFFu)
@@ -55,6 +75,50 @@ bool height_in(HeightLevel l, float range, float3 relative, out float top)
     float2 wrapped = frac((across + l.wrap) / l.width) * HEIGHT_TEXELS;
     int2 texel = min(int2(wrapped), int2(int(HEIGHT_TEXELS) - 1));
     top = g_sampled_images_r[NonUniformResourceIndex(l.image)].Load(int3(texel, 0)) * range - l.bottom;
+    return true;
+}
+
+// The texel of level `l`'s wrapped image that holds `relative`; false where the level does not.
+public bool height_texel(HeightLevel l, float3 relative, out int2 texel)
+{
+    texel = int2(0);
+    float2 across = relative.zx + l.window;
+    if (any(across < float2(l.texel)) || any(across >= float2(l.width - l.texel)))
+        return false;
+    float2 wrapped = frac((across + l.wrap) / l.width) * HEIGHT_TEXELS;
+    texel = min(int2(wrapped), int2(int(HEIGHT_TEXELS) - 1));
+    return true;
+}
+
+// The crown over `relative` as the closed crowns hold it (D-123): its top and its underside,
+// relative as the point's y; false, and a span nothing stands in, where they hold none.
+bool crown_in(HeightSet* set, float3 relative, out float crown_top, out float under)
+{
+    crown_top = -1e30;
+    under = 1e30;
+    int2 texel;
+    if (set[0].closed == 0xFFFFFFFFu || !height_texel(set[0].crowns, relative, texel))
+        return false;
+    float2 span = g_sampled_images[NonUniformResourceIndex(set[0].closed)].Load(int3(texel, 0)).rg + set[0].closed_floor;
+    crown_top = span.x;
+    under = span.y;
+    return true;
+}
+
+// The underside over `relative` (relative to the camera, as its y) from the plants' level drawn
+// from below (D-123): its lowest leaf there. That level's axes across run along -z and x, and its
+// depth grows downwards. Where no plant stands it is the top of the range: no underside.
+public bool underside_in(HeightLevel l, float range, float3 relative, out float under)
+{
+    under = 1e30;
+    if (l.image == 0xFFFFFFFFu)
+        return false;
+    float2 across = float2(-relative.z, relative.x) + l.window;
+    if (any(across < float2(l.texel)) || any(across >= float2(l.width - l.texel)))
+        return false;
+    float2 wrapped = frac((across + l.wrap) / l.width) * HEIGHT_TEXELS;
+    int2 texel = min(int2(wrapped), int2(int(HEIGHT_TEXELS) - 1));
+    under = l.bottom - g_sampled_images_r[NonUniformResourceIndex(l.image)].Load(int3(texel, 0)) * range;
     return true;
 }
 
@@ -75,6 +139,29 @@ public bool height_over(HeightSet* set, float3 relative, uint from, out float to
     return false;
 }
 
+// The height nothing a march from `origin` can meet within `reach` stands over, relative as the
+// origin: the frame's ceiling near the camera, and the wide level's tiles the reach touches (a
+// hill a kilometre off is not over a street's marches).
+float height_ceiling(HeightSet* set, float3 origin, float reach)
+{
+    float ceiling = set[0].tops[HEIGHT_CEILING];
+    HeightLevel wide = set[0].levels[HEIGHT_LEVELS - 1u];
+    if (wide.image == 0xFFFFFFFFu)
+        return ceiling;
+    int2 slot = int2(floor(frac((origin.zx + wide.window + wide.wrap) / wide.width) * 8.0));
+    int span = min(int(ceil(reach * 8.0 / wide.width)), 4);
+    float top = 0.0;
+    for (int y = -span; y <= span; y++)
+    {
+        for (int x = -span; x <= span; x++)
+        {
+            int2 s = (slot + int2(x, y)) & 7;
+            top = max(top, set[0].tops[(HEIGHT_LEVELS - 1u) * HEIGHT_TOPS + uint(s.y) * 8u + uint(s.x)]);
+        }
+    }
+    return max(ceiling, top * set[0].range - wide.bottom);
+}
+
 public struct HeightHit
 {
     public bool blocked;
@@ -82,6 +169,7 @@ public struct HeightHit
     public float3 n;  // the face it met: a wall facing back along the march, or a top facing up
     public float through; // the share of the direction's light the crowns it went through let pass, up to where it ended (1: none met)
     public float3 crown;  // with `through` under 1: the top of the first crown it went into, relative as the march's origin
+    public bool leafy;    // the march went through the crowns as #418 took them: it set out from one (a leaf, a twig), or they are not closed
 };
 
 // Marches from `origin` along the unit `d` against the heights, in `steps` steps that lengthen
@@ -89,6 +177,14 @@ public struct HeightHit
 // comes from its index: the first half read the fine level where it holds them. Open while it
 // stays over the heights, and past what the levels hold; it ends where it first goes under them,
 // the crossing then halved four times.
+//
+// The steps (D-123): with `HeightSet::tops`, a march ends where it stands over everything the
+// levels hold, and takes of `steps` the share its own length is of the whole reach's, in octaves:
+// a steep direction's steps go to the low ones, which past 30 m met a house or a crown by chance.
+//
+// The crowns as drawn (D-123): a march that sets out from outside every crown meets them closed,
+// between their top and their underside (`crown_in`). One that sets out from a crown, a plant's
+// own leaf, goes as #418 took them, which #462 fitted the leaves' light on.
 //
 // On the way, the crowns (#418): a step that stands in a plant's crown, under its top and over the
 // clear share of its height, stops what its length of leaves does (`crown_density`). A far step is
@@ -102,30 +198,61 @@ public HeightHit height_march(HeightSet* set, float3 origin, float3 d, float rea
     hit.n = float3(0.0, 1.0, 0.0);
     hit.through = 1.0;
     hit.crown = origin;
+    hit.leafy = true;
     float top;
     float texel;
     if (!height_over(set, origin, 0u, top, texel))
         return hit;
     bool crowns = set[0].crowns.image != 0xFFFFFFFFu && set[0].crown_density > 0.0;
+    if (crowns && set[0].closed != 0xFFFFFFFFu)
+    {
+        float own_top;
+        float own_under;
+        hit.leafy = crown_in(set, origin, own_top, own_under) && origin.y < own_top + CROWN_OWN && origin.y > own_under - CROWN_OWN;
+    }
     float before = 0.0;
     float grace = origin.y < top ? max(HEIGHT_GRACE, 6.0 * texel) : 0.0;
     float first = 2.0 * texel;
-    float growth = pow(max(reach / first, 1.0), 1.0 / float(max(steps, 1u)));
+    bool spread = set[0].tops != nullptr;
+    uint steps_own = steps;
+    float reach_own = reach;
+    if (spread)
+    {
+        if (d.y > 1e-3)
+            reach_own = min(reach, max((height_ceiling(set, origin, reach) - origin.y) / d.y, 4.0 * first));
+        float share = log(max(reach_own / first, 1.0001)) / log(max(reach / first, 1.0001));
+        steps_own = clamp(uint(ceil(float(steps) * share)), min(steps, 4u), steps);
+    }
+    float growth = pow(max(reach_own / first, 1.0), 1.0 / float(max(steps_own, 1u)));
+    // Where the fine level gives way to the wide one: half the octaves out, as a count's first half.
+    float fine_to = sqrt(first * reach);
     float open_to = 0.0;
     float t = first * pow(growth, jitter);
-    for (uint k = 0u; k < steps; k++)
+    for (uint k = 0u; k < steps_own; k++)
     {
         float3 p = origin + d * t;
-        uint level = k * 2u < steps ? 0u : 1u;
+        uint level = (spread ? t < fine_to : k * 2u < steps) ? 0u : 1u;
         if (!height_over(set, p, level, top, texel))
             return hit;
         if (p.y >= top)
         {
             grace = 0.0;
             open_to = t;
-            float crown_top;
-            if (crowns && height_in(set[0].crowns, set[0].range, p, crown_top) && p.y < crown_top
-                && p.y > top + set[0].crown_clear * max(crown_top - top - CROWN_SHRUB, 0.0))
+            float crown_top = -1e30;
+            // Under its top and over its underside: as #418 took them, the guess of a clear share
+            // of the height; closed, as they are drawn (D-123). One of the two is read.
+            bool inside = false;
+            if (crowns && hit.leafy)
+            {
+                inside = height_in(set[0].crowns, set[0].range, p, crown_top) && p.y < crown_top
+                    && p.y > top + set[0].crown_clear * max(crown_top - top - CROWN_SHRUB, 0.0);
+            }
+            else if (crowns)
+            {
+                float under;
+                inside = crown_in(set, p, crown_top, under) && p.y < crown_top && p.y > under;
+            }
+            if (inside)
             {
                 if (hit.through >= 1.0)
                     hit.crown = float3(p.x, crown_top, p.z);
