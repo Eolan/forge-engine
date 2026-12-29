@@ -5015,6 +5015,21 @@ impl MeshletScene {
         self.lamp_counts[slot.index].get()[0]
     }
 
+    /// Frame `slot`'s lamps as the heights' light reads them (D-122,
+    /// [`crate::height_light::HeightLightView::lamps`]): after [`Self::set_lamps`].
+    pub fn height_lamps(&self, slot: FrameSlot) -> crate::height_light::HeightLamps {
+        let buffer = &self.lamp_buffers[slot.index];
+        crate::height_light::HeightLamps {
+            lamps: buffer.address(),
+            count: self.lamp_counts[slot.index].get()[0],
+            near: if self.near_lamps[slot.index].get() {
+                buffer.address() + NEAR_LAMPS_OFFSET
+            } else {
+                0
+            },
+        }
+    }
+
     /// The planet the frames drawn from now on stand on (#220), for the layered rows that take
     /// their layers from it ([`forge_core::material::RenderLayer::planet_layers`]). The camera's
     /// height over the sea is worked out here in `f64`, where the shaders could not.
@@ -8374,6 +8389,9 @@ impl MeshletRenderer {
                         offset: draw.center - camera,
                         clouds: ambient.clouds,
                         camera,
+                        // A cube's face gives the heights' light its colour, not its amount.
+                        lamps: None,
+                        lamp_units: 0.0,
                     },
                     self.height_settings,
                 )
@@ -8834,6 +8852,8 @@ impl MeshletRenderer {
             offset: Vec3::ZERO,
             clouds: ambient.clouds,
             camera: view.camera,
+            lamps: view.lamps.filter(|_| self.height_settings.lamps),
+            lamp_units: 1.0 / self.sun_illuminance.max(1e-9),
         };
         self.height_light_frame.set(Some(gpu.light.draw(
             graph,
@@ -8877,6 +8897,8 @@ impl MeshletRenderer {
             offset: Vec3::ZERO,
             clouds: ambient.clouds,
             camera: view.camera,
+            lamps: view.lamps.filter(|_| self.height_settings.lamps),
+            lamp_units: 1.0 / self.sun_illuminance.max(1e-9),
         };
         Some(
             gpu.light

@@ -3310,6 +3310,20 @@ and goes three quarters of the way to the street cubes' colour where one stands
 
 ![The house front without rays: on 2026-12-04, now, and traced](images/city-plan-village-front-no-rays.png)
 
+**The lamps' light by night (#472, D-122, 2026-12-29).** By night the tier lit a wall only where
+a lamp shines on it: the walls no lamp reaches kept the night sky's light, three to seven times
+under a path's, and a front under a lamp stood at 0.58 to 0.88 of it. What a direction of the
+heights' march meets (the paving, a front) is now lit by the street's lamps too and sends that
+light back (`r.gi.heights_lamps`): most of the lamps' first bounce. At 21:00, in cd/m² at one
+exposure: the garden view's far house 0.019 → 0.054 (a path 0.077), its front under a lamp 0.417
+→ 0.483 (0.474); the junction view's wall beside a lamp 0.039 → 0.062 (0.113), its front 0.325 →
+0.419 (0.557). Found on the way: the outer face of a wall thinner than half a metre took its
+room's lamps for the street's and stood unlit under a street lamp (the garden's side wall 0.021
+→ 0.043, then 0.058 with the bounce; a path 0.063). By day nothing changes. Left out: a lit
+room's light through its windows, and every bounce after the first.
+
+![The garden and the junction at 21:00 without rays: before, now, and the path-traced reference](images/city-plan-village-night-bounce.png)
+
 ## The village's surroundings (D-113, #434, 2026-12-09)
 
 Past its 600 m plan the village had no ground: the sky model's planet ground showed there, a flat

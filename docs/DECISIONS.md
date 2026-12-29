@@ -16265,7 +16265,7 @@ occlusion under the traced bounce, which was not measured (no NRD on the laptop)
 Picture: `reports/2026-12-22-occlusion-corners/hall-room.png` (the hall and the room as they are,
 without occlusion, with the reach at 0.6 m, and by the path).
 
-## D-122 — By night without rays the lamps' light reaches a wall only straight from a lamp: what could carry it on 🟡 (proposed 2026-12-28, #472; D-108)
+## D-122 — By night without rays the lamps' light reaches a wall only straight from a lamp: its first bounce comes back through the heights' march ✅ (proposed 2026-12-28, #472; the owner 2026-12-29: "B, a trial first", then "Yes, build it"; D-108)
 
 **The question** (#472, found by laying the map check's two night sets side by side, #470). At 21:00, against the path, the tier without rays is right where a lamp lights a surface directly, three to seven times too dark on the walls no lamp lights, and at 0.58 to 0.88 of the path's on a front under a lamp. Should the tier carry the lamps' light past where it first lands, and by what?
 
@@ -16316,5 +16316,12 @@ without occlusion, with the reach at 0.6 m, and by the path).
 - **A build would add:** the lamps by their grid's columns in place of the whole set; the same light in the panes' march, so that a window's cloths keep their wall's share (#465); a console switch; the docs and a test.
 
 **Recommended after the trial:** build B.
+
+**Built 2026-12-29** (the owner: "Yes, build it"; `r.gi.heights_lamps`, on by default, 0 gives the frame as it was to the bit).
+- **What is built:** the trial's light, with what the trial named. A blocked direction's face takes the street lamps of its column of the lamps' grid (#386), or every lamp of the frame where it stands past the grid (`hit_lamps`, `street_lamp_lux` in `shaders/height_light.slang`; `HeightLamps`, `MeshletScene::height_lamps`). The panes' march takes it too, so a window's cloths keep their wall's share (#465). The cubes' faces do not: a street cube gives the heights' light its colour, not its amount.
+- **The same figures as the trial** on the seven walls of its table, to the third digit; against the trial the frames differ at the windows' panes alone (311 and 475 pixels of 360,000).
+- **Cost,** with the lamps by their grid (the switch off and on, two runs each by turns, 21:00): `gi/height trace` and `gi/height filter` together 1.22 and 1.21 → 1.29 and 1.28 ms in the garden view at 1600 x 900, 1.42 and 1.47 → 1.52 and 1.59 in the junction's; at 800 x 450 the garden's march 0.44 and 0.41 → 0.45 and 0.43. The panes' pass does not move (0.008 ms).
+- **Checks:** the map check at 0 on its 13 views with rays by day and by night and without rays by day; without rays by night the outdoor views change (79,742 to 496,655 pixels of 1600 x 900 by more than two levels, the house view 667) and the rooms do not (the hall, the door view and the landing 0, the room 24), and the set is accepted anew.
+- **Left out, as in the trial:** the light of a lit room through its windows (the house view's wall beside a lit window stays at half the path's), the rooms' flat fittings and tubes, every bounce after the first (the junction's street, 0.021 where the path has 0.067), and the lamps' shadows on what the march meets.
 
 Figures, the captures' commands and pictures: `reports/2026-12-28-night-walls/`.

@@ -4780,6 +4780,7 @@ impl Demo for Gallery {
             frame: (self.taa.frame_index() % 64) as u32,
             reset: taa_frame.reset,
             camera: camera_in_scene,
+            lamps: Some(self.scene.height_lamps(frame.slot)),
         };
         self.renderer.gather_height_light(
             &mut frame.graph,

@@ -63,6 +63,17 @@ struct GpuGather {
     first: [u32; 2],
     pad: u32,
     panes: GpuPanes,
+    /// The frame's lamps (`Lamp` in `meshlet.slang`), or 0: what a blocked direction met is lit
+    /// by the street's among them too (D-122).
+    lamps: u64,
+    /// Their grid by columns (`NearLamps` in `meshlet.slang`), or 0: every lamp is looked at.
+    near_lamps: u64,
+    /// xyz: where the heights' camera stands in the scene's frame, the lamps'.
+    lamp_origin: [f32; 4],
+    /// How many lamps.
+    lamp_count: u32,
+    /// A lux in the resolve's units: one over the frame's reference illuminance.
+    lamp_units: f32,
 }
 
 /// The end of `Gather`, which the panes' pass alone reads (#465).
@@ -121,6 +132,25 @@ pub struct HeightLightView {
     pub reset: bool,
     /// Where the camera stands in the scene's frame (the clouds' shadow, #422).
     pub camera: Vec3,
+    /// The frame's lamps ([`crate::MeshletScene::height_lamps`]), whose light on what a blocked
+    /// direction met comes back with the sun's (D-122); `None`: none.
+    pub lamps: Option<HeightLamps>,
+}
+
+/// The frame's lamps as the heights' passes read them (D-122): by night, with no probes, a
+/// surface took the lamps' light only straight from a lamp, and the walls no lamp lights stood
+/// three to seven times darker than a path tracer's. What a direction of the march meets (the
+/// paving, a front) is lit by the street's lamps, unshadowed, and sends that light back as it
+/// sends the sun's: most of the lamps' first bounce.
+#[derive(Clone, Copy, Debug)]
+pub struct HeightLamps {
+    /// The frame's lamps' buffer (`Lamp` in `meshlet.slang`).
+    pub lamps: u64,
+    /// How many.
+    pub count: u32,
+    /// Their grid by columns (`NearLamps` in `meshlet.slang`, #386), or 0 where the frame has
+    /// none: every lamp is looked at for each blocked direction.
+    pub near: u64,
 }
 
 /// What a view's passes read besides its depth.
@@ -144,6 +174,11 @@ pub struct HeightLightScene {
     /// Where the camera the heights and the rings were drawn for stands, in the scene's frame:
     /// the clouds' shadow map is laid over the scene's ground.
     pub camera: Vec3,
+    /// The frame's lamps (D-122); `None`: a blocked direction brings the sun's and the sky's
+    /// light alone (a cube's face, or `r.gi.heights_lamps` off).
+    pub lamps: Option<HeightLamps>,
+    /// A lux in the resolve's units: one over the frame's reference illuminance.
+    pub lamp_units: f32,
 }
 
 /// A glass's panes as the panes' pass reads and writes them (#465, [`crate::Glass::pane_light`]).
@@ -188,6 +223,10 @@ pub struct HeightLightSettings {
     /// pane's share gathered at its middle, which the glass pass reads. Off, a pane's cloths
     /// take the open sky's whole amount, more than the wall they hang in.
     pub panes: bool,
+    /// Whether what a blocked direction met is lit by the street's lamps too
+    /// (`r.gi.heights_lamps`, D-122): most of the lamps' first bounce by night. Off, a wall no
+    /// lamp lights keeps the night sky's light alone.
+    pub lamps: bool,
     /// Whether a march goes through the plants' crowns as half open (`r.gi.heights_crowns`,
     /// #418): a plant stands in no column of the heights, and the lawn under a tree had the whole
     /// sky. Off, the plants' tops are not drawn.
@@ -216,6 +255,7 @@ impl Default for HeightLightSettings {
             cube_colour: true,
             plants: true,
             panes: true,
+            lamps: true,
             crowns: true,
             crown_density: 0.7,
             crown_clear: 0.4,
@@ -429,6 +469,11 @@ impl HeightLight {
             },
             pad: 0,
             panes: GpuPanes::zeroed(),
+            lamps: scene.lamps.map_or(0, |l| l.lamps),
+            near_lamps: scene.lamps.map_or(0, |l| l.near),
+            lamp_origin: scene.camera.extend(0.0).to_array(),
+            lamp_count: scene.lamps.map_or(0, |l| l.count),
+            lamp_units: scene.lamp_units,
         };
         let buffer = &self.blocks[slot.index];
         buffer.write(index * BLOCK_STRIDE, &[block]);
@@ -778,5 +823,25 @@ impl HeightLight {
         self.gather(graph, depth, z, raw, &scene, block, size, 1);
         self.filter(graph, z, raw, light, block, size);
         HeightLightImages { light, z }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_gather_record_holds_the_lamps_where_the_shader_reads_them() {
+        // `Gather` in `height_light.slang`: the panes' end, then the lamps' (D-122), a `float4`
+        // on sixteen bytes.
+        assert_eq!(std::mem::offset_of!(GpuGather, panes), 264);
+        assert_eq!(std::mem::offset_of!(GpuGather, lamps), 304);
+        assert_eq!(std::mem::offset_of!(GpuGather, near_lamps), 312);
+        assert_eq!(std::mem::offset_of!(GpuGather, lamp_origin), 320);
+        assert_eq!(std::mem::offset_of!(GpuGather, lamp_count), 336);
+        assert_eq!(std::mem::offset_of!(GpuGather, lamp_units), 340);
+        assert!(std::mem::size_of::<GpuGather>() as u64 <= BLOCK_STRIDE);
+        // On by default; off, the record names no lamp.
+        assert!(HeightLightSettings::default().lamps);
     }
 }

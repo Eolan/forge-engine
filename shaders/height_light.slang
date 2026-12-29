@@ -10,11 +10,40 @@
 // A direction that goes through a plant's crown (#418) keeps the share the crown lets pass and
 // takes the crown's light for the rest: the lawn under a tree had the whole sky, since a plant
 // stands in no column of the heights.
+//
+// What a blocked direction met is lit by the street's lamps too (D-122): by night a wall no lamp
+// lights took the night sky's light alone, three to seven times under a path tracer's.
 import bindless;
 import heights;
 import shadow_rings;
 import sh;
 import skyview;
+
+// `Lamp` in meshlet.slang (lamps.rs, `GpuLamp`), as far as a street lamp's light needs it.
+struct Lamp
+{
+    float4 position_radius; // xyz: its middle in the scene's frame; w: its radius, metres
+    float4 colour_reach;    // rgb: its intensity per channel, candelas; w: its reach, metres
+    uint4 regions_a;        // x: 0 (the outside's region) for a street lamp
+    uint4 regions_b;
+    float4 beam;            // xyz: its axis (zero: every way); w: the cosine within which a cone's light is whole
+    float4 beam_edge;       // x: the cosine beyond which a cone's light is none; z: over 0 a flat piece, -1 a lantern (x, y its shares up and down), -2 or less a tube
+    uint4 flags;
+};
+
+// `NearLamps` in meshlet.slang (lamps.rs, `GpuNearLamps`): the frame's lamps by columns round the camera.
+struct NearLamps
+{
+    uint2* columns; // per column (first, count) in `indices`, rows of increasing z
+    uint* indices;  // the frame's lamp indices, column after column
+    float2 origin;  // the grid's corner (x, z), the scene frame
+    float cell;     // a column's side, metres
+    uint side;      // columns along x and along z
+    uint count;     // the lamps gridded: the frame's lamps
+    uint regions;
+    uint pad1;
+    uint pad2;
+};
 
 // Mirrors `GpuGather` in crates/forge-render/src/height_light.rs.
 struct Gather
@@ -41,6 +70,12 @@ struct Gather
     float4* pane_rows;              // each pane's transform, three rows of a 3 x 4 matrix; all zero: hidden
     float4* pane_light;             // out, a float4 a pane: rgb the share of the open sky's irradiance its outer face takes, a the frames it is the mean of
     float4 pane_origin;             // xyz: where the heights' camera stands in the scene's frame, the panes'
+    // The lamps (D-122):
+    Lamp* lamps;                    // the frame's lamps, or null: none
+    NearLamps* near_lamps;          // their grid by columns, or null: every lamp is looked at
+    float4 lamp_origin;             // xyz: where the heights' camera stands in the scene's frame, the lamps'
+    uint lamp_count;
+    float lamp_units;               // a lux in the resolve's units
 };
 
 struct Push
@@ -70,6 +105,9 @@ static const float SKY_Z = 1e6;
 static const float HISTORY_FRAMES = 64.0;
 // The most a surface takes, in open skies: what a sunlit wall sends a shaded one.
 static const float MOST_SHARE = 8.0;
+// The most it takes of the lamps' light off what its directions met, in open skies, over that:
+// by night the open sky is dark, and a front under a lamp takes hundreds of its light.
+static const float MOST_LAMP_SHARE = 4096.0;
 
 float noise_at(uint2 p, uint frame, float2 magic)
 {
@@ -142,6 +180,71 @@ float3 hit_light(Gather* g, HeightHit hit, float turn)
     float ndl = saturate(dot(hit.n, g[0].sun_dir.xyz));
     float lit = ndl > 0.0 ? ring_sun_taps(g[0].rings, hit.at, turn, 1u) * cloud_light(g, hit.at) : 0.0;
     return g[0].sun_color.w * (g[0].sun_color.rgb * (ndl * lit) + sh_irradiance(g[0].sky, hit.n));
+}
+
+// One street lamp's unshadowed light on a face at `world` (the scene frame) looking `n`, lux a
+// channel: `lamp_lux` in meshlet.slang for a lantern, a cone and a bare bulb. Nothing from a
+// room's lamp (its light on the street comes through a window, which nothing here knows), from
+// a flat piece or from a tube.
+float3 street_lamp_lux(Lamp lamp, float3 world, float3 n)
+{
+    if (lamp.regions_a.x != 0u || lamp.beam_edge.z > 0.0 || lamp.beam_edge.z < -1.5)
+        return float3(0.0);
+    float3 d = lamp.position_radius.xyz - world;
+    float dist2 = dot(d, d);
+    float reach = lamp.colour_reach.w;
+    if (dist2 >= reach * reach)
+        return float3(0.0);
+    float dist = sqrt(dist2);
+    float3 dir = d / max(dist, 1e-6);
+    float ndl = dot(n, dir);
+    if (ndl <= 0.0)
+        return float3(0.0);
+    float window = saturate(1.0 - pow(dist / reach, 4.0));
+    float beam = 1.0;
+    if (any(lamp.beam.xyz != 0.0))
+    {
+        float c = dot(-dir, lamp.beam.xyz);
+        beam = lamp.beam_edge.z < 0.0
+            ? sqrt(saturate(1.0 - c * c)) + lamp.beam_edge.x * max(c, 0.0) + lamp.beam_edge.y * max(-c, 0.0)
+            : smoothstep(lamp.beam_edge.x, lamp.beam.w, c);
+    }
+    float radius = lamp.position_radius.w;
+    return lamp.colour_reach.rgb / max(dist2, radius * radius) * (ndl * window * window * beam);
+}
+
+// What a blocked direction met sends back of the street lamps' light (D-122), in the resolve's
+// units: their unshadowed light on its face, times the reflectance the sun's takes there. The
+// lamps of the face's column of their grid where it stands in it, else every lamp of the frame.
+// By night the paving under a lamp and the fronts beside it are what lights the walls no lamp
+// reaches: without it they kept the night sky's light, 0.019 cd/m2 where a path tracer has 0.077.
+float3 hit_lamps(Gather* g, HeightHit hit)
+{
+    if (g[0].lamps == nullptr)
+        return float3(0.0);
+    float3 world = hit.at + g[0].lamp_origin.xyz;
+    uint first = 0u;
+    uint count = g[0].lamp_count;
+    bool listed = false;
+    NearLamps* near = g[0].near_lamps;
+    if (near != nullptr && near[0].count == g[0].lamp_count)
+    {
+        float2 c = floor((world.xz - near[0].origin) / near[0].cell);
+        if (all(c >= 0.0) && all(c < float(near[0].side)))
+        {
+            uint2 column = near[0].columns[uint(c.y) * near[0].side + uint(c.x)];
+            first = column.x;
+            count = column.y;
+            listed = true;
+        }
+    }
+    float3 sum = float3(0.0);
+    for (uint e = 0u; e < count; e++)
+    {
+        uint i = listed ? near[0].indices[first + e] : e;
+        sum += street_lamp_lux(g[0].lamps[i], world, hit.n);
+    }
+    return sum * (g[0].lamp_units * g[0].sun_color.w);
 }
 
 // How far over a crown's top its sun is read from the rings, metres: clear of its own leaves.
@@ -247,6 +350,7 @@ void trace_main(uint3 id : SV_DispatchThreadID)
     float start = noise_at(pixel, cycle, float2(0.0331, 0.0719));
     uint count = max(g[0].directions, 1u);
     float3 change = float3(0.0);
+    float3 lamps = float3(0.0);
     for (uint i = 0u; i < count; i++)
     {
         // Cosine-weighted round the normal: equal shares of the disc under the hemisphere.
@@ -258,8 +362,13 @@ void trace_main(uint3 id : SV_DispatchThreadID)
         float3 open_d;
         float3 light;
         change += change_along(g, hit, d, turn, open_d, light);
+        if (hit.blocked)
+            lamps += hit_lamps(g, hit) * hit.through;
     }
     float3 share = (open + change / float(count)) / max(open, float3(1e-5));
+    // The lamps' light off what the directions met (D-122), over the sun's and the sky's share,
+    // which keeps its own bound.
+    float3 lamp_share = min(lamps / float(count) / max(open, float3(1e-5)), float3(MOST_LAMP_SHARE));
     // The mirror direction, once: the share of the sky there that what it meets sends, at most 1.
     float mirror = 1.0;
     float3 mirrored = reflect(-v, n);
@@ -272,7 +381,7 @@ void trace_main(uint3 id : SV_DispatchThreadID)
         if (hit.blocked || hit.through < 1.0)
             mirror = saturate(luminance(light) / max(luminance(open_d), 1e-5));
     }
-    float4 written = float4(clamp(share, float3(-MOST_SHARE), float3(MOST_SHARE)), mirror);
+    float4 written = float4(clamp(share, float3(-MOST_SHARE), float3(MOST_SHARE)) + lamp_share, mirror);
     if (any(isnan(written)) || any(isinf(written)))
         written = float4(1.0);
     result[id.xy] = written;
@@ -325,6 +434,7 @@ void panes_main(uint3 id : SV_DispatchThreadID)
     float ring = noise_at(seed, g[0].frame, float2(0.00583715, 0.06711056));
     float start = noise_at(seed, g[0].frame, float2(0.0331, 0.0719));
     float3 change = float3(0.0);
+    float3 lamps = float3(0.0);
     for (uint k = 0u; k < PANE_DIRECTIONS; k++)
     {
         // Cosine-weighted round the normal, as `trace_main`'s.
@@ -336,8 +446,12 @@ void panes_main(uint3 id : SV_DispatchThreadID)
         float3 open_d;
         float3 light;
         change += change_along(g, hit, d, turn, open_d, light);
+        if (hit.blocked)
+            lamps += hit_lamps(g, hit) * hit.through;
     }
     float3 share = clamp((open + change / float(PANE_DIRECTIONS)) / max(open, float3(1e-5)), float3(0.0), float3(MOST_SHARE));
+    // The lamps' light off what the directions met, as the wall round the pane takes it (D-122).
+    share += min(lamps / float(PANE_DIRECTIONS) / max(open, float3(1e-5)), float3(MOST_LAMP_SHARE));
     if (any(isnan(share)) || any(isinf(share)))
         share = float3(1.0);
     float4 kept = g[0].pane_light[i];
