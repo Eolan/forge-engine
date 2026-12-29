@@ -86,4 +86,5 @@ under 0.71 and over 1.41 (half a stop), and the mean of |log2 ratio|, "error", i
 6. What it points to
    The crowns' real undersides (drawn from below, #421's patch of 2026-12-08, not kept then:
    the low sky came in under the crown, 18.3 cd/m2 where the path has 8.25), with the crowns
-   closed (3a) and dark (2). The gaps of 3a may be what let that sky in. Not tried yet.
+   closed (3a) and dark (2). The gaps of 3a may be what let that sky in.
+   Tried the same day: crowns-and-steps.txt, and the proposal D-123.

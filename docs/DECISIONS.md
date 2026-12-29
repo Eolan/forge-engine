@@ -16327,3 +16327,52 @@ without occlusion, with the reach at 0.6 m, and by the path).
 - **Left out, as in the trial:** the light of a lit room through its windows (the house view's wall beside a lit window stays at half the path's), the rooms' flat fittings and tubes, every bounce after the first (the junction's street, 0.021 where the path has 0.067), and the lamps' shadows on what the march meets.
 
 Figures, the captures' commands and pictures: `reports/2026-12-28-night-walls/`.
+
+## D-123 — Without rays the shade under trees is too light by day and everything too light at a low sun: the crowns as drawn, and a finer march 🟡 (proposed 2026-12-29, #473; D-108)
+
+**The question** (#473, found by a survey of the tier without rays against the path by day, nine of the map check's views). On the main street at 15:00 the shade under the trees is 1.7 times the path's, and at a low sun every outdoor view is 1.2 to 1.5 times the path's. Should the heights' light (D-108, step 6) change how it meets the trees and how finely it marches, at the cost below?
+
+**Measured** (RTX 5060 Laptop, the village at 600 m, 800 × 450, linear captures at one exposure; six views at 15:00, noon and the sun 7.6° up, sixteen view-hours; a view's error is the mean of |log2| of its light over the path's in 16-pixel blocks, in stops). Three causes:
+
+- **The crowns send little.** With its leaves black to its rays the path keeps 92 % of the light on the main street's shaded paving, and 94 and 90 % on the shaded lawn under the garden's single tree. The tier's crowns send five times that in the wood.
+- **The crowns' shape is a guess.** Their tops, drawn from above, leave gaps the sky comes through, and their undersides are taken at 40 % of the height: too low for the garden's tree (#421 measured 3 to 5 m).
+- **The march's far steps are too long.** Twelve steps to 256 m grow by 1.68 a step, and past 30 m one sample of a step misses a house or a crown: at a low sun the bright sky near the horizon comes in. On the green at a low sun the paving reads 936, 843 and 800 cd/m² with 12, 24 and 48 steps, where the path has 775.
+
+| Sums of the errors, stops | 15:00 (six views) | Noon (five) | Low sun (five) | In all |
+|---|---|---|---|---|
+| As pushed | 2.026 | 1.225 | 2.297 | 5.548 |
+| A: 24 steps | 2.002 | 1.219 | 1.800 | 5.021 |
+| B: A, and the crowns as drawn, holes filled | 1.709 | 1.170 | 1.894 | 4.773 |
+| C: B with the crowns grown outwards by 0.75 m | 1.915 | 1.359 | 1.409 | 4.683 |
+
+| The shade over the path's | As pushed | A | B | C |
+|---|---|---|---|---|
+| Main street, the lawn in shade, 15:00 | 1.75 | 1.56 | 1.19 | 1.00 |
+| Main street, the paving in shade, 15:00 | 1.71 | 1.57 | 1.23 | 0.96 |
+| Main street, the lawn in shade, low sun | 1.59 | 1.36 | 1.29 | 1.09 |
+| The garden's tree, the lawn in shade, 15:00 | 0.82 | 0.78 | 0.94 | 0.66 |
+| The garden's tree, the lawn in shade, noon | 1.04 | 1.01 | 0.96 | 0.67 |
+| The garden's tree, the lawn in shade, low sun | 1.02 | 0.88 | 1.58 | 1.07 |
+
+| The march and its filter, ms at 1600 × 900 | Main street | The garden's tree |
+|---|---|---|
+| As pushed | 0.71 | 1.32 |
+| A (the steps spread by direction) | 0.98 | 1.61 |
+| B and C, as a build would read the crowns | 1.30 | 2.10 |
+
+The frame without rays there is 14.6 and 16.2 ms. B and C also hold one more level, the plants drawn from below: 16 MiB.
+
+**The options.**
+
+- **A. A finer march alone.** 24 steps for a direction that goes the whole reach; a march ends where it stands over everything, and a steep direction's steps go to the low ones (on the seven view-hours tried, the same scores as 24 for every direction for 16 to 22 % less of the pass). The low sun gains in every view (the five views' errors 2.30 → 1.80). By day the main street and the house gain 0.06 and no view loses more than 0.04; the wood's shade stays 1.56 times the path's. No new image, +0.27 to 0.29 ms.
+- **B. A, and the crowns as drawn.** A crown stands between its top and its underside, the plants drawn from below as a second level (#421's patch); a hole between two crown texels that face each other is filled; for a march that sets out from outside a crown, what the crown stops is dark. A plant's own leaves keep their model (#462). Nearer the path than the pushed frame in 12 of the 16 view-hours, and the nearest by day both in the wood (1.75 → 1.19) and under the single tree (0.82 → 0.94, 1.04 → 0.96). **Its loss:** the garden's tree at a low sun, the lawn in its shade at 1.58 times the path's (the view's error 0.409 → 0.538): the low sky comes in under the crown's real underside, and what stops it in the path is not found (not the hedges: four times as dense, 1.49; not the steps: at 48, 1.48). +0.6 to 0.8 ms, 16 MiB.
+- **C. B with the crowns grown outwards.** The closing that takes the highest top and the lowest underside of a texel and four at 0.75 m also grows each crown by that much. The best sum, the wood's shade on the path's and the low sun the nearest, by darkening everything near a tree: under a single tree the shade is a third too dark by day (0.66, 0.67), and noon is worse than the pushed frame. The same cost as B.
+- **D. Leave it,** and record the two as the tier's limits by day.
+
+**Recommended:** B. Each of its parts answers a measured cause, where C's growth is a fit that hides the march's leak, and by day, when the village is mostly seen, it is the nearest in both kinds of place. A is the small step if the 0.6 to 0.8 ms is too much for this tier: it costs under half of B's and loses 0.04 at most in any view. If B, the loss under a single tree at a low sun is the next thing to look into, before or after the build.
+
+**What a build adds to the trial:** the closed tops and undersides made when their tiles are drawn (the trial closes them in the march, ten texels a step); the height nothing stands over, from the scene (the trial takes 24 m over the origin's column, the village's); console switches; the sets without rays by day accepted again, every outdoor view. The frame with rays reads none of it. No technique here is new to the engine: the march is D-108's, the second level is a depth map from the other side.
+
+**For the owner:** A, B, C or D.
+
+Figures, the trial's patch, the scripts and pictures: `reports/2026-12-29-day-survey/` (`day-survey.txt`, `crowns-and-steps.txt`).

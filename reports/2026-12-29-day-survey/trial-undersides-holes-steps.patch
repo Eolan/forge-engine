@@ -1,0 +1,405 @@
+diff --git a/crates/forge-render/src/height_light.rs b/crates/forge-render/src/height_light.rs
+index ac91b46c..d00abde3 100644
+--- a/crates/forge-render/src/height_light.rs
++++ b/crates/forge-render/src/height_light.rs
+@@ -117,6 +117,8 @@ pub struct CityHeights {
+     pub layers: [ImageHandle; HEIGHT_LEVELS],
+     /// The plants' tops (#418), where the set names them.
+     pub crowns: Option<ImageHandle>,
++    /// The plants' undersides (#421), where the set names them.
++    pub undersides: Option<ImageHandle>,
+ }
+ 
+ /// What a frame's pass needs of the camera's view.
+@@ -544,6 +546,7 @@ impl HeightLight {
+             .layers
+             .into_iter()
+             .chain(scene.heights.crowns)
++            .chain(scene.heights.undersides)
+             .chain(clouds.map(|c| c.image))
+         {
+             builder = builder.image(layer, ImageAccess::Sampled(compute));
+diff --git a/crates/forge-render/src/meshlet.rs b/crates/forge-render/src/meshlet.rs
+index 89a840a3..97ba954a 100644
+--- a/crates/forge-render/src/meshlet.rs
++++ b/crates/forge-render/src/meshlet.rs
+@@ -1122,6 +1122,8 @@ struct HeightsGpu {
+     levels: Vec<GraphImage>,
+     /// The plants' tops (#418), one level as the fine one: what the heights leave out.
+     crowns: GraphImage,
++    /// The plants' undersides (#421): that level drawn from below.
++    undersides: GraphImage,
+     /// Per frame slot, the `HeightSet` the marches read.
+     sets: Vec<Buffer>,
+     /// The passes that gather the light against them.
+@@ -5670,6 +5672,8 @@ pub struct MeshletRenderer {
+     height_cache: RefCell<crate::shadow_rings::RingCache>,
+     /// The plants' tops' (#418).
+     crown_cache: RefCell<crate::shadow_rings::RingCache>,
++    /// The plants' undersides' level, planned as the crowns' from below (#421).
++    underside_cache: RefCell<crate::shadow_rings::RingCache>,
+     /// Whether, with no probes, the open sky's light is what the heights leave of it
+     /// (`r.gi.heights`). Needs the shadow rings, whose chains draw the heights.
+     pub height_light_on: bool,
+@@ -6402,6 +6406,7 @@ impl MeshletRenderer {
+             heights: None,
+             height_cache: RefCell::new(crate::shadow_rings::RingCache::heights()),
+             crown_cache: RefCell::new(crate::shadow_rings::RingCache::crowns()),
++            underside_cache: RefCell::new(crate::shadow_rings::RingCache::crowns()),
+             height_light_on: false,
+             height_settings: crate::height_light::HeightLightSettings::default(),
+             height_light_frame: Cell::new(None),
+@@ -8531,6 +8536,7 @@ impl MeshletRenderer {
+         self.ring_cache.get_mut().clear();
+         self.height_cache.get_mut().clear();
+         self.crown_cache.get_mut().clear();
++        self.underside_cache.get_mut().clear();
+         self.lamp_atlas.get_mut().clear();
+         if let Some(heights) = &self.heights {
+             heights.light.invalidate();
+@@ -8731,6 +8737,7 @@ impl MeshletRenderer {
+         self.ring_cache.get_mut().clear();
+         self.height_cache.get_mut().clear();
+         self.crown_cache.get_mut().clear();
++        self.underside_cache.get_mut().clear();
+         self.lamp_atlas.get_mut().clear();
+     }
+ 
+@@ -8781,6 +8788,18 @@ impl MeshletRenderer {
+                 name: "plants' tops from above",
+             },
+         )?;
++        let undersides = GraphImage::new(
++            device,
++            ImageDesc {
++                width: RING_TEXELS,
++                height: RING_TEXELS,
++                format: vk::Format::D32_SFLOAT,
++                usage: vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
++                aspect: vk::ImageAspectFlags::DEPTH,
++                mip_levels: 1,
++                name: "plants' undersides from below",
++            },
++        )?;
+         let sets = (0..FRAMES_IN_FLIGHT)
+             .map(|i| {
+                 device.create_buffer(BufferDesc {
+@@ -8801,12 +8820,14 @@ impl MeshletRenderer {
+         self.heights = Some(HeightsGpu {
+             levels,
+             crowns,
++            undersides,
+             sets,
+             light,
+         });
+         // New images hold nothing.
+         self.height_cache.get_mut().clear();
+         self.crown_cache.get_mut().clear();
++        self.underside_cache.get_mut().clear();
+         tracing::info!("the heights seen from above are made (D-108 step 6)");
+         Ok(())
+     }
+@@ -8980,6 +9001,7 @@ impl MeshletRenderer {
+             cache.clear();
+             self.height_cache.borrow_mut().clear();
+             self.crown_cache.borrow_mut().clear();
++            self.underside_cache.borrow_mut().clear();
+             self.lamp_atlas.borrow_mut().redraw_all();
+             grown
+         } else {
+@@ -9275,15 +9297,66 @@ impl MeshletRenderer {
+                     crown_level.clear();
+                     None
+                 };
++                // Their undersides (#421): the same plants drawn from below, the lowest leaf in
++                // each texel. A march goes through a crown between the two: under a tree's edge,
++                // where its crown rounds up, and not under a hedge's leaves to the ground.
++                let mut under_level = self.underside_cache.borrow_mut();
++                let undersides = if settings.crowns {
++                    for &(center, radius) in &atlas_changes {
++                        under_level.mark_changed(center, radius);
++                    }
++                    let under_plan = under_level.plan(
++                        camera,
++                        DVec3::NEG_Y,
++                        self.ring_budget,
++                        RingMovers::None,
++                        &[],
++                        frame,
++                        refresh,
++                    );
++                    let image = graph.import(&h.undersides);
++                    for draw in &under_plan.draws {
++                        let rect = vk::Rect2D {
++                            offset: vk::Offset2D {
++                                x: texels(draw.rect.x) as i32,
++                                y: texels(draw.rect.y) as i32,
++                            },
++                            extent: vk::Extent2D {
++                                width: texels(draw.rect.w),
++                                height: texels(draw.rect.h),
++                            },
++                        };
++                        let block = block_for(
++                            under_level.ring(draw.ring),
++                            false,
++                            draw.tile,
++                            [draw.rect.w, draw.rect.h],
++                            OPTION_RING_CROWNS,
++                        );
++                        chain(graph, block, image, rect, true, RING_TEXELS);
++                    }
++                    Some(image)
++                } else {
++                    under_level.clear();
++                    None
++                };
+                 let mut set = GpuHeightSet {
+                     levels: [GpuHeightLevel::none(); crate::shadow_rings::HEIGHT_LEVELS],
+                     crowns: crowns.map_or(GpuHeightLevel::none(), |_| {
+                         crown_level.ring(0).heights(camera, h.crowns.sampled().0)
+                     }),
++                    // TRIAL CROWNS: FORGE_TRIAL_UNDERSIDES=0 leaves the guess of a clear share
++                    undersides: undersides
++                        .filter(|_| std::env::var("FORGE_TRIAL_UNDERSIDES").as_deref() != Ok("0"))
++                        .map_or(GpuHeightLevel::none(), |_| {
++                            under_level.ring(0).heights(camera, h.undersides.sampled().0)
++                        }),
+                     range: (2.0 * DEPTH_HALF_RANGE) as f32,
+-                    crown_clear: settings.crown_clear.clamp(0.0, 1.0),
+-                    crown_density: settings.crown_density.max(0.0),
+-                    crown_through: settings.crown_through.clamp(0.0, 1.0),
++                    // TRIAL CROWNS: FORGE_TRIAL_CROWN=density,clear,through
++                    crown_clear: trial_crown(1).unwrap_or(settings.crown_clear).clamp(0.0, 1.0),
++                    // (a density under 0: the model as pushed, at its size)
++                    crown_density: trial_crown(0).unwrap_or(settings.crown_density),
++                    crown_through: trial_crown(2).unwrap_or(settings.crown_through).clamp(0.0, 1.0),
+                 };
+                 for (i, level) in set.levels.iter_mut().enumerate() {
+                     *level = levels.ring(i).heights(camera, h.levels[i].sampled().0);
+@@ -9293,6 +9366,7 @@ impl MeshletRenderer {
+                     set: h.sets[slot.index].address(),
+                     layers,
+                     crowns,
++                    undersides,
+                 }
+             });
+         // The lamps' atlas (D-108, step 2), as the rings: what stays, laid, the movers over it.
+@@ -12076,3 +12150,8 @@ mod tests {
+         assert_eq!(px(&builder, shells), 40.0);
+     }
+ }
++
++// TRIAL CROWNS
++fn trial_crown(k: usize) -> Option<f32> {
++    std::env::var("FORGE_TRIAL_CROWN").ok()?.split(',').nth(k)?.parse().ok()
++}
+diff --git a/crates/forge-render/src/shadow_rings.rs b/crates/forge-render/src/shadow_rings.rs
+index 62e2abf4..c36bed54 100644
+--- a/crates/forge-render/src/shadow_rings.rs
++++ b/crates/forge-render/src/shadow_rings.rs
+@@ -594,6 +594,9 @@ pub struct GpuHeightSet {
+     pub levels: [GpuHeightLevel; HEIGHT_LEVELS],
+     /// The plants' tops (#418), one level, or a level not to read.
+     pub crowns: GpuHeightLevel,
++    /// The plants' undersides (#421): the same level drawn from below, its lowest leaf in each
++    /// texel; or a level not to read, and the crowns' undersides are then `crown_clear`'s guess.
++    pub undersides: GpuHeightLevel,
+     /// The metres of height an image's 0 to 1 hold.
+     pub range: f32,
+     /// The share of a plant's height past a shrub's that stands clear under its crown.
+@@ -1362,8 +1365,18 @@ mod tests {
+         for f in 2..200 {
+             crowns.plan(camera, DVec3::Y, 2, RingMovers::None, &[], f, true);
+         }
++        // The undersides: the same level seen from below, over the same ground. Its axes across
++        // run along -z and x where the tops' run along z and x (`underside_in`).
++        let mut undersides = RingCache::crowns();
++        let plan = undersides.plan(camera, DVec3::NEG_Y, 2, RingMovers::None, &[], 0, false);
++        assert_eq!(plan.draws.len(), 1);
++        let u = undersides.ring(0).heights(camera, 8);
++        assert_eq!((u.texel, u.width), (c.texel, c.width));
++        let axes = undersides.ring(0).axes().expect("planned");
++        assert!(axes.right.abs_diff_eq(DVec3::NEG_Z, 1e-12));
++        assert!(axes.up.abs_diff_eq(DVec3::X, 1e-12));
+         // The record the marches read, as `HeightSet` in `heights.slang`.
+-        assert_eq!(std::mem::size_of::<GpuHeightSet>(), 112);
++        assert_eq!(std::mem::size_of::<GpuHeightSet>(), 144);
+     }
+ 
+     #[test]
+diff --git a/shaders/height_light.slang b/shaders/height_light.slang
+index 091db42b..5ce57aba 100644
+--- a/shaders/height_light.slang
++++ b/shaders/height_light.slang
+@@ -276,8 +276,10 @@ float3 change_along(Gather* g, HeightHit hit, float3 d, float turn, out float3 o
+         return float3(0.0);
+     open_d = sky_towards(g[0].sky, d);
+     light = hit.blocked ? hit_light(g, hit, turn) : open_d;
++    // TRIAL CROWNS: from outside a crown, what it stops is dark (a path's leaves send 8 % of the
++    // light that lands in a wood's shade); a plant's own leaves keep their crown's light (#462).
+     if (hit.through < 1.0)
+-        light = lerp(crown_light(g, hit, turn), light, hit.through);
++        light = lerp(hit.leafy ? crown_light(g, hit, turn) : float3(0.0), light, hit.through);
+     return light - open_d;
+ }
+ 
+diff --git a/shaders/heights.slang b/shaders/heights.slang
+index 739a6824..3033647e 100644
+--- a/shaders/heights.slang
++++ b/shaders/heights.slang
+@@ -29,6 +29,7 @@ public struct HeightSet
+ {
+     public HeightLevel levels[HEIGHT_LEVELS];
+     public HeightLevel crowns;  // the plants' tops (#418), one level; its image 0xFFFFFFFF: none
++    public HeightLevel undersides; // the plants' undersides (#421), that level drawn from below; its image 0xFFFFFFFF: `crown_clear`'s guess
+     public float range;         // the metres of height an image's 0 to 1 hold
+     public float crown_clear;   // the share of a plant's height past CROWN_SHRUB that stands clear under its crown
+     public float crown_density; // what a crown stops of the light through it: an extinction, per metre
+@@ -58,6 +59,23 @@ bool height_in(HeightLevel l, float range, float3 relative, out float top)
+     return true;
+ }
+ 
++// The underside over `relative` (relative to the camera, as its y) from the plants' level drawn
++// from below (#421): its lowest leaf there. That level's axes across run along -z and x, and its
++// depth grows downwards. Where no plant stands it is the top of the range: no underside.
++bool underside_in(HeightLevel l, float range, float3 relative, out float under)
++{
++    under = 1e30;
++    if (l.image == 0xFFFFFFFFu)
++        return false;
++    float2 across = float2(-relative.z, relative.x) + l.window;
++    if (any(across < float2(l.texel)) || any(across >= float2(l.width - l.texel)))
++        return false;
++    float2 wrapped = frac((across + l.wrap) / l.width) * HEIGHT_TEXELS;
++    int2 texel = min(int2(wrapped), int2(int(HEIGHT_TEXELS) - 1));
++    under = l.bottom - g_sampled_images_r[NonUniformResourceIndex(l.image)].Load(int3(texel, 0)) * range;
++    return true;
++}
++
+ // The top of the column `relative` stands in, from the finest level at or past `from` that holds
+ // it, and that level's texel; false where none does.
+ public bool height_over(HeightSet* set, float3 relative, uint from, out float top, out float texel)
+@@ -82,8 +100,58 @@ public struct HeightHit
+     public float3 n;  // the face it met: a wall facing back along the march, or a top facing up
+     public float through; // the share of the direction's light the crowns it went through let pass, up to where it ended (1: none met)
+     public float3 crown;  // with `through` under 1: the top of the first crown it went into, relative as the march's origin
++    public bool leafy;    // TRIAL CROWNS: the march set out from inside a plant's crown: a leaf, a branch
+ };
+ 
++// TRIAL CROWNS: how far round a point a crown is looked for, metres, for what stands outside the
++// crowns: a crown's leaves seen from above or from below leave gaps.
++static const float CROWN_CLOSED = 0.75;
++// TRIAL CROWNS: how far past a crown's top or underside a point still counts as the crown's own, metres.
++static const float CROWN_OWN = 0.5;
++// TRIAL CROWNS: a plant this tall over the ground is a tree, whose crown closes, metres.
++static const float CROWN_TREE = 3.0;
++// TRIAL STEPS: nothing stands this far over a march's origin's column, metres (the village's).
++static const float TRIAL_CEILING = 24.0;
++
++// TRIAL CROWNS: the crown over `p`, its top and its underside: its own texel's, or with `closed`
++// the highest top and the lowest underside of it and four round it (a tree's alone: a hedge or a
++// shrub keeps its own outline). The underside is the lowest leaf drawn from below (#421), or the
++// guess of a clear share of the height where that is not drawn.
++bool crown_span_at(HeightSet* set, float3 p, bool closed, bool guess, float ground, out float crown_top, out float under)
++{
++    under = 1e30;
++    if (!height_in(set[0].crowns, set[0].range, p, crown_top))
++        return false;
++    bool drawn = set[0].undersides.image != 0xFFFFFFFFu && !guess;
++    if (drawn)
++        underside_in(set[0].undersides, set[0].range, p, under);
++    if (closed)
++    {
++        // TRIAL CROWNS: holes filled, the outline kept: between two of a tree's crown's texels
++        // that face each other across the point, the crown runs on at their mean.
++        float r = max(4.0 * set[0].crowns.texel, CROWN_CLOSED);
++        float least = ground + CROWN_TREE;
++        for (uint axis = 0u; axis < 2u; axis++)
++        {
++            float3 across = axis == 0u ? float3(r, 0.0, 0.0) : float3(0.0, 0.0, r);
++            float top_a;
++            float top_b;
++            if (!height_in(set[0].crowns, set[0].range, p + across, top_a) || top_a <= least
++                || !height_in(set[0].crowns, set[0].range, p - across, top_b) || top_b <= least)
++                continue;
++            crown_top = max(crown_top, 0.5 * (top_a + top_b));
++            float under_a;
++            float under_b;
++            if (drawn && underside_in(set[0].undersides, set[0].range, p + across, under_a)
++                && underside_in(set[0].undersides, set[0].range, p - across, under_b))
++                under = min(under, 0.5 * (under_a + under_b));
++        }
++    }
++    if (!drawn)
++        under = ground + set[0].crown_clear * max(crown_top - ground - CROWN_SHRUB, 0.0);
++    return true;
++}
++
+ // Marches from `origin` along the unit `d` against the heights, in `steps` steps that lengthen
+ // with the distance out to `reach` metres, the first `jitter` (0 to 1) of a step on. A step's level
+ // comes from its index: the first half read the fine level where it holds them. Open while it
+@@ -102,21 +170,42 @@ public HeightHit height_march(HeightSet* set, float3 origin, float3 d, float rea
+     hit.n = float3(0.0, 1.0, 0.0);
+     hit.through = 1.0;
+     hit.crown = origin;
++    hit.leafy = false;
+     float top;
+     float texel;
+     if (!height_over(set, origin, 0u, top, texel))
+         return hit;
+-    bool crowns = set[0].crowns.image != 0xFFFFFFFFu && set[0].crown_density > 0.0;
++    bool crowns = set[0].crowns.image != 0xFFFFFFFFu && set[0].crown_density != 0.0;
++    // TRIAL CROWNS: a density under 0 is the model as pushed, for every march.
++    float density = abs(set[0].crown_density);
++    // TRIAL CROWNS: a march that sets out from a crown (its own leaves) goes as before; one from
++    // outside meets the crowns closed, between their top and their underside as drawn.
++    if (set[0].crown_density < 0.0)
++        hit.leafy = true;
++    else if (crowns)
++    {
++        float own_top;
++        float own_under;
++        hit.leafy = crown_span_at(set, origin, true, false, top, own_top, own_under) && origin.y < own_top + CROWN_OWN
++            && origin.y > own_under - (set[0].undersides.image != 0xFFFFFFFFu ? CROWN_OWN : 0.0);
++    }
+     float before = 0.0;
+     float grace = origin.y < top ? max(HEIGHT_GRACE, 6.0 * texel) : 0.0;
+     float first = 2.0 * texel;
+-    float growth = pow(max(reach / first, 1.0), 1.0 / float(max(steps, 1u)));
++    // TRIAL STEPS: a march ends where it stands over everything (TRIAL_CEILING over its origin's
++    // column), and takes of `steps` the share its own length is of the whole reach's, in octaves:
++    // a steep direction's steps go to the low ones.
++    float whole = max(reach / first, 1.0001);
++    float reach_own = d.y > 1e-3 ? min(reach, max((top + TRIAL_CEILING - origin.y) / d.y, 4.0 * first)) : reach;
++    uint steps_own = clamp(uint(ceil(float(steps) * log(max(reach_own / first, 1.0001)) / log(whole))), 4u, max(steps, 4u));
++    float growth = pow(max(reach_own / first, 1.0), 1.0 / float(steps_own));
++    float fine_to = sqrt(first * reach);
+     float open_to = 0.0;
+     float t = first * pow(growth, jitter);
+-    for (uint k = 0u; k < steps; k++)
++    for (uint k = 0u; k < steps_own; k++)
+     {
+         float3 p = origin + d * t;
+-        uint level = k * 2u < steps ? 0u : 1u;
++        uint level = t < fine_to ? 0u : 1u;
+         if (!height_over(set, p, level, top, texel))
+             return hit;
+         if (p.y >= top)
+@@ -124,12 +213,13 @@ public HeightHit height_march(HeightSet* set, float3 origin, float3 d, float rea
+             grace = 0.0;
+             open_to = t;
+             float crown_top;
+-            if (crowns && height_in(set[0].crowns, set[0].range, p, crown_top) && p.y < crown_top
+-                && p.y > top + set[0].crown_clear * max(crown_top - top - CROWN_SHRUB, 0.0))
++            float under;
++            // Under its top and over its underside.
++            if (crowns && crown_span_at(set, p, !hit.leafy, hit.leafy, top, crown_top, under) && p.y < crown_top && p.y > under)
+             {
+                 if (hit.through >= 1.0)
+                     hit.crown = float3(p.x, crown_top, p.z);
+-                hit.through *= exp(-set[0].crown_density * (t - before));
++                hit.through *= exp(-density * (t - before));
+                 if (hit.through < CROWN_LEAST)
+                 {
+                     hit.through = 0.0;
