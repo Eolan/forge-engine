@@ -1,0 +1,222 @@
+diff --git a/crates/forge-render/src/height_light.rs b/crates/forge-render/src/height_light.rs
+index 69088c26..985098bd 100644
+--- a/crates/forge-render/src/height_light.rs
++++ b/crates/forge-render/src/height_light.rs
+@@ -63,6 +63,12 @@ struct GpuGather {
+     first: [u32; 2],
+     pad: u32,
+     panes: GpuPanes,
++    // TRIAL D-122 B: the frame's lamps (`Lamp` in `meshlet.slang`) and how many, lux in the
++    // resolve's units, and where the heights' camera stands in the scene's frame.
++    lamps: u64,
++    lamp_count: u32,
++    lamp_units: f32,
++    lamp_origin: [f32; 4],
+ }
+ 
+ /// The end of `Gather`, which the panes' pass alone reads (#465).
+@@ -144,6 +150,11 @@ pub struct HeightLightScene {
+     /// Where the camera the heights and the rings were drawn for stands, in the scene's frame:
+     /// the clouds' shadow map is laid over the scene's ground.
+     pub camera: Vec3,
++    /// TRIAL D-122 B: the frame's lamps (their buffer's address and how many), whose light on
++    /// what a blocked direction meets comes back with the sun's; `None`: none.
++    pub lamps: Option<(u64, u32)>,
++    /// TRIAL D-122 B: a lux in the resolve's units (one over the frame's reference illuminance).
++    pub lamp_units: f32,
+ }
+ 
+ /// A glass's panes as the panes' pass reads and writes them (#465, [`crate::Glass::pane_light`]).
+@@ -429,6 +440,10 @@ impl HeightLight {
+             },
+             pad: 0,
+             panes: GpuPanes::zeroed(),
++            lamps: scene.lamps.map_or(0, |l| l.0),
++            lamp_count: scene.lamps.map_or(0, |l| l.1),
++            lamp_units: scene.lamp_units,
++            lamp_origin: scene.camera.extend(0.0).to_array(),
+         };
+         let buffer = &self.blocks[slot.index];
+         buffer.write(index * BLOCK_STRIDE, &[block]);
+diff --git a/crates/forge-render/src/meshlet.rs b/crates/forge-render/src/meshlet.rs
+index 6e8f73d9..c6a39db9 100644
+--- a/crates/forge-render/src/meshlet.rs
++++ b/crates/forge-render/src/meshlet.rs
+@@ -5015,6 +5015,14 @@ impl MeshletScene {
+         self.lamp_counts[slot.index].get()[0]
+     }
+ 
++    /// TRIAL D-122 B: frame `slot`'s lamps, their buffer's address and how many.
++    pub fn lamp_source(&self, slot: FrameSlot) -> (u64, u32) {
++        (
++            self.lamp_buffers[slot.index].address(),
++            self.lamp_counts[slot.index].get()[0],
++        )
++    }
++
+     /// The planet the frames drawn from now on stand on (#220), for the layered rows that take
+     /// their layers from it ([`forge_core::material::RenderLayer::planet_layers`]). The camera's
+     /// height over the sea is worked out here in `f64`, where the shaders could not.
+@@ -8374,6 +8382,8 @@ impl MeshletRenderer {
+                         offset: draw.center - camera,
+                         clouds: ambient.clouds,
+                         camera,
++                        lamps: None,
++                        lamp_units: 0.0,
+                     },
+                     self.height_settings,
+                 )
+@@ -8815,6 +8825,7 @@ impl MeshletRenderer {
+         targets: DrawTargets,
+         ambient: &AmbientLight,
+         view: crate::height_light::HeightLightView,
++        lamps: Option<(u64, u32)>,
+     ) {
+         let Some(gpu) = self.heights.as_ref().filter(|_| self.height_light_live()) else {
+             return;
+@@ -8834,6 +8845,8 @@ impl MeshletRenderer {
+             offset: Vec3::ZERO,
+             clouds: ambient.clouds,
+             camera: view.camera,
++            lamps,
++            lamp_units: 1.0 / self.sun_illuminance.max(1e-9),
+         };
+         self.height_light_frame.set(Some(gpu.light.draw(
+             graph,
+@@ -8877,6 +8890,8 @@ impl MeshletRenderer {
+             offset: Vec3::ZERO,
+             clouds: ambient.clouds,
+             camera: view.camera,
++            lamps: None,
++            lamp_units: 0.0,
+         };
+         Some(
+             gpu.light
+diff --git a/demos/city-blocks/src/lib.rs b/demos/city-blocks/src/lib.rs
+index a63f7e68..e203f165 100644
+--- a/demos/city-blocks/src/lib.rs
++++ b/demos/city-blocks/src/lib.rs
+@@ -4787,6 +4787,10 @@ impl Demo for Gallery {
+             targets,
+             &ambient,
+             height_view,
++            // TRIAL D-122 B: `FORGE_TRIAL_LAMP_BOUNCE=0` leaves the lamps out.
++            std::env::var("FORGE_TRIAL_LAMP_BOUNCE")
++                .map_or(true, |v| v != "0")
++                .then(|| self.scene.lamp_source(frame.slot)),
+         );
+         // And each pane of the glass (#465): its cloths take it as the wall round them does.
+         let pane_light = self
+diff --git a/shaders/height_light.slang b/shaders/height_light.slang
+index f3c21804..8a430ec9 100644
+--- a/shaders/height_light.slang
++++ b/shaders/height_light.slang
+@@ -16,6 +16,18 @@ import shadow_rings;
+ import sh;
+ import skyview;
+ 
++// TRIAL D-122 B: `Lamp` in meshlet.slang, as far as a street lamp's light needs it.
++struct Lamp
++{
++    float4 position_radius;
++    float4 colour_reach;
++    uint4 regions_a;
++    uint4 regions_b;
++    float4 beam;
++    float4 beam_edge;
++    uint4 flags;
++};
++
+ // Mirrors `GpuGather` in crates/forge-render/src/height_light.rs.
+ struct Gather
+ {
+@@ -41,6 +53,11 @@ struct Gather
+     float4* pane_rows;              // each pane's transform, three rows of a 3 x 4 matrix; all zero: hidden
+     float4* pane_light;             // out, a float4 a pane: rgb the share of the open sky's irradiance its outer face takes, a the frames it is the mean of
+     float4 pane_origin;             // xyz: where the heights' camera stands in the scene's frame, the panes'
++    // TRIAL D-122 B:
++    Lamp* lamps;                    // the frame's lamps, or null
++    uint lamp_count;
++    float lamp_units;               // a lux in the resolve's units
++    float4 lamp_origin;             // xyz: where the heights' camera stands in the scene's frame, the lamps'
+ };
+ 
+ struct Push
+@@ -144,6 +161,46 @@ float3 hit_light(Gather* g, HeightHit hit, float turn)
+     return g[0].sun_color.w * (g[0].sun_color.rgb * (ndl * lit) + sh_irradiance(g[0].sky, hit.n));
+ }
+ 
++// TRIAL D-122 B: the street lamps' unshadowed light on what a blocked direction met, in the
++// resolve's units (`lamp_lux` in meshlet.slang, for a lantern, a cone and a bare bulb), times the
++// reflectance the sun's takes.
++float3 hit_lamps(Gather* g, HeightHit hit)
++{
++    if (g[0].lamps == nullptr)
++        return float3(0.0);
++    float3 world = hit.at + g[0].lamp_origin.xyz;
++    float3 sum = float3(0.0);
++    for (uint i = 0u; i < g[0].lamp_count; i++)
++    {
++        Lamp lamp = g[0].lamps[i];
++        // The street's lamps (their first region the outside's); no flat piece, no tube.
++        if (lamp.regions_a.x != 0u || lamp.beam_edge.z > 0.0 || lamp.beam_edge.z < -1.5)
++            continue;
++        float3 d = lamp.position_radius.xyz - world;
++        float dist2 = dot(d, d);
++        float reach = lamp.colour_reach.w;
++        if (dist2 >= reach * reach)
++            continue;
++        float dist = sqrt(dist2);
++        float3 dir = d / max(dist, 1e-6);
++        float ndl = dot(hit.n, dir);
++        if (ndl <= 0.0)
++            continue;
++        float window = saturate(1.0 - pow(dist / reach, 4.0));
++        float beam = 1.0;
++        if (any(lamp.beam.xyz != 0.0))
++        {
++            float c = dot(-dir, lamp.beam.xyz);
++            beam = lamp.beam_edge.z < 0.0
++                ? sqrt(saturate(1.0 - c * c)) + lamp.beam_edge.x * max(c, 0.0) + lamp.beam_edge.y * max(-c, 0.0)
++                : smoothstep(lamp.beam_edge.x, lamp.beam.w, c);
++        }
++        float radius = lamp.position_radius.w;
++        sum += lamp.colour_reach.rgb / max(dist2, radius * radius) * (ndl * window * window * beam);
++    }
++    return sum * (g[0].lamp_units * g[0].sun_color.w);
++}
++
+ // How far over a crown's top its sun is read from the rings, metres: clear of its own leaves.
+ static const float CROWN_TOP_CLEAR = 0.5;
+ 
+@@ -247,6 +304,7 @@ void trace_main(uint3 id : SV_DispatchThreadID)
+     float start = noise_at(pixel, cycle, float2(0.0331, 0.0719));
+     uint count = max(g[0].directions, 1u);
+     float3 change = float3(0.0);
++    float3 lamps = float3(0.0); // TRIAL D-122 B
+     for (uint i = 0u; i < count; i++)
+     {
+         // Cosine-weighted round the normal: equal shares of the disc under the hemisphere.
+@@ -258,8 +316,13 @@ void trace_main(uint3 id : SV_DispatchThreadID)
+         float3 open_d;
+         float3 light;
+         change += change_along(g, hit, d, turn, open_d, light);
++        if (hit.blocked)
++            lamps += hit_lamps(g, hit) * hit.through;
+     }
+     float3 share = (open + change / float(count)) / max(open, float3(1e-5));
++    // TRIAL D-122 B: the lamps' light off what the directions met, over the sun's and the sky's
++    // share, which keeps its own bound.
++    float3 lamp_share = min(lamps / float(count) / max(open, float3(1e-5)), float3(4096.0));
+     // The mirror direction, once: the share of the sky there that what it meets sends, at most 1.
+     float mirror = 1.0;
+     float3 mirrored = reflect(-v, n);
+@@ -272,7 +335,7 @@ void trace_main(uint3 id : SV_DispatchThreadID)
+         if (hit.blocked || hit.through < 1.0)
+             mirror = saturate(luminance(light) / max(luminance(open_d), 1e-5));
+     }
+-    float4 written = float4(clamp(share, float3(-MOST_SHARE), float3(MOST_SHARE)), mirror);
++    float4 written = float4(clamp(share, float3(-MOST_SHARE), float3(MOST_SHARE)) + lamp_share, mirror);
+     if (any(isnan(written)) || any(isinf(written)))
+         written = float4(1.0);
+     result[id.xy] = written;

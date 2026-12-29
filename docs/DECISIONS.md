@@ -16295,4 +16295,26 @@ without occlusion, with the reach at 0.6 m, and by the path).
 
 **For the owner:** A, B (a trial first), C, or D.
 
+**The trial of B** (2026-12-29; the owner the day before: "B, a trial first"). Measured and taken out again: `reports/2026-12-28-night-walls/trial-lamp-bounce.patch` applies to dc298922.
+- **What it does:** where a direction of the heights' march is blocked, what it met is lit by the street lamps too, unshadowed (a lantern's, a cone's and a bare bulb's light as `lamp_lux` has it), times the reflectance the sun's light takes there, and comes back as the sun's and the sky's do. Every lamp of the frame's set is looked at for each blocked direction; the camera's view alone, not the panes' march nor the cubes' faces.
+
+| 21:00, cd/m² at one exposure, by the median | As pushed | The trial | The path, 1 bounce | In full |
+|---|---|---|---|---|
+| Garden view, the far house's wall | 0.019 | 0.054 | 0.067 | 0.077 |
+| Garden view, the low house's side wall | 0.043 | 0.058 | 0.057 | 0.063 |
+| Garden view, a front under a lamp | 0.417 | 0.483 | 0.459 | 0.474 |
+| Garden view, the paving | 0.320 | 0.321 | 0.320 | 0.322 |
+| Junction view, the left house's wall | 0.010 | 0.021 | 0.033 | 0.067 |
+| Junction view, a wall beside a street lamp | 0.039 | 0.062 | 0.061 | 0.113 |
+| Junction view, a front under a lamp | 0.325 | 0.419 | 0.487 | 0.557 |
+| House view, the wall beside a lit window, no street lamp near | 0.0073 | 0.0074 | | 0.0141 |
+
+- **It carries most of the first bounce and no more, as expected:** the walls land between what they were and the path's first bounce, the garden's front 5 % over it. A third of the garden frame's pixels move by more than a tenth (130,822 of 360,000) and 84 % of them end nearer the path; of the junction's 57,682, 86 %.
+- **Where no street lamp stands near, nothing changes:** the house view's wall is lit, in the path, by its rooms' light through the windows, which the trial leaves out.
+- **Nothing else moves.** By day the map check without rays is at 0 on its 13 views (the street lamps are off). By night the hall, the door view and the landing do not move by a pixel, the room by 24. A still view's frames three apart differ on 40 pixels with it and without.
+- **Cost, with every lamp looked at:** `gi/height trace` and `gi/height filter` together 0.71 → 0.79 ms in the garden view and 0.85 → 0.97 in the junction's at 800 x 450; the trace 0.72 and 0.76 → 0.81 and 0.91 ms at 1600 x 900 (two runs each by turns).
+- **A build would add:** the lamps by their grid's columns in place of the whole set; the same light in the panes' march, so that a window's cloths keep their wall's share (#465); a console switch; the docs and a test.
+
+**Recommended after the trial:** build B.
+
 Figures, the captures' commands and pictures: `reports/2026-12-28-night-walls/`.

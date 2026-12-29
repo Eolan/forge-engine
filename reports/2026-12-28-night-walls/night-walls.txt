@@ -73,3 +73,34 @@ Views: garden --view=222.7,1.7,-84.7,137.4,0; junction --view=21.6,12,-36.5,-0.0
    the room and the landing not at all. Both sets without rays accepted anew.
 
 3. What is still missing is the bounce: the proposal is D-122 (docs/DECISIONS.md).
+
+4. The trial of D-122's option B, 2026-12-29 (trial-lamp-bounce.patch applies to dc298922)
+   Where a direction of the heights' march is blocked, what it met is lit by the street
+   lamps too, unshadowed, times the reflectance the sun's light takes there. Every lamp of
+   the frame's set for each blocked direction; the camera's view alone.
+   FORGE_TRIAL_LAMP_BOUNCE=0 gave the frame as pushed from the same build.
+
+   21:00, cd/m2                                as pushed   the trial   path, 1 bounce   in full
+   garden, the far house's wall                0.0188      0.0536      0.0667           0.0767
+   garden, the low house's side wall           0.0433      0.0584      0.0573           0.0632
+   garden, a front under a lamp                0.4167      0.4827      0.4591           0.4738
+   garden, the paving                          0.3203      0.3213      0.3199           0.3217
+   junction, the left house's wall             0.0097      0.0211      0.0330           0.0672
+   junction, a wall beside a street lamp       0.0385      0.0622      0.0609           0.1129
+   junction, a front under a lamp              0.3246      0.4193      0.4867           0.5570
+   house view, the wall beside a lit window    0.0073      0.0074      -                0.0141
+   (no street lamp stands near the house view's wall: the path's light there is its rooms'
+   through the windows, which the trial leaves out.)
+
+   Pixels that move by more than a tenth (moved.py): garden 130,822 lighter, median 0.0083 ->
+   0.0177 where the path has 0.0192, 84 % nearer the path; junction 57,682 lighter, 0.0111 ->
+   0.0222, the path 0.0367, 86 % nearer.
+   The map check without rays: by day 13 of 13 views at 0; by night the outdoor views change
+   (garden 0.039, the walk over the garden wall 0.041, the walk 0.024, junction 0.016, main
+   0.014, green 0.009, house 0.005) and the rooms do not: hall, door and landing 0 pixels by
+   more than two levels, the room 24.
+   A still view (the garden's), frames 560 and 563: 40 pixels differ by more than two levels
+   with the trial, 40 without.
+   Cost: gi/height trace + filter 0.714 -> 0.791 ms (garden) and 0.847 -> 0.965 (junction) at
+   800 x 450; the trace at 1600 x 900, two runs each by turns: 0.719, 0.757 -> 0.805, 0.913.
+   bounce-trial-garden.png, bounce-trial-junction.png: as pushed, the trial, the path.
