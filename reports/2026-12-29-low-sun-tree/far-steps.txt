@@ -1,0 +1,44 @@
+The march's far steps: how far more steps go, and what a march that cannot miss would give (#476, D-124)
+2026-12-29, as low-sun-tree.txt (the build 42fb4475). The steps past 48 by a temporary factor on the count in
+height_march (steps = steps * K), r.gi.heights_steps 48; the shader put back after.
+
+1. The sky's light alone at 15:00 (both reflectances 0), cd/m2 medians, against the path with nothing a ray
+   meets sending light on:
+                                    24     48     96     192    384    the path
+   the garden's tree, lawn in shade  514    456    431    420    417    291
+   the garden's tree, the wall       502    432    402    390    386    360
+   the wood's shade, the lawn        510    472    458    451    447    400
+   the wood's shade, the paving      1258   1168   1127   1109   1098   969
+   a house front in shade            1071   1009   989    975    967    858
+   the paving before it              1324   1233   1177   1155   1145   1088
+   the march and its filter, ms      0.39   0.61   0.96   1.56   2.79   (800 x 450, the main street)
+
+2. The sixteen view-hours (table-steps.py; the blocks' median, % under 0.71, % over 1.41, the error):
+   hour   view     | 24 steps              | 48 steps              | 192 steps             | 192, 0.4              | 192, 0.5              
+   0.75   g418     | 0.87 <21 >6  e0.385  | 0.86 <23 >5  e0.402  | 0.85 <23 >5  e0.409  | 0.91 <17 >8  e0.354  | 0.98 <12 >11 e0.346  
+   0.75   main     | 1.09 <1  >19 e0.419  | 1.02 <2  >18 e0.384  | 0.99 <3  >18 e0.375  | 1.00 <1  >19 e0.392  | 1.00 <1  >20 e0.412  
+   0.75   house    | 1.05 <3  >5  e0.228  | 1.01 <3  >5  e0.220  | 0.99 <5  >4  e0.220  | 1.07 <1  >11 e0.239  | 1.16 <1  >19 e0.327  
+   0.75   green    | 0.92 <5  >0  e0.160  | 0.91 <6  >0  e0.176  | 0.90 <7  >0  e0.188  | 0.90 <3  >0  e0.162  | 0.91 <2  >2  e0.157  
+   0.75   garden   | 0.90 <6  >4  e0.250  | 0.88 <9  >4  e0.266  | 0.87 <10 >4  e0.277  | 0.90 <3  >5  e0.245  | 0.98 <2  >6  e0.244  
+   0.75   junction | 0.93 <1  >1  e0.159  | 0.91 <1  >1  e0.166  | 0.90 <1  >1  e0.175  | 0.91 <1  >1  e0.162  | 0.92 <1  >1  e0.159  
+   0.5    g418     | 0.90 <17 >5  e0.332  | 0.89 <18 >4  e0.346  | 0.88 <19 >4  e0.354  | 0.97 <11 >7  e0.301  | 1.02 <7  >12 e0.308  
+   0.5    main     | 1.00 <1  >17 e0.303  | 1.00 <2  >16 e0.292  | 0.99 <2  >16 e0.288  | 1.00 <1  >18 e0.306  | 1.00 <0  >19 e0.330  
+   0.5    house    | 0.97 <7  >2  e0.209  | 0.96 <15 >1  e0.229  | 0.95 <20 >1  e0.244  | 0.99 <2  >3  e0.137  | 1.03 <1  >8  e0.150  
+   0.5    green    | 1.01 <4  >0  e0.094  | 1.00 <5  >0  e0.095  | 1.00 <6  >0  e0.099  | 1.00 <2  >1  e0.073  | 1.00 <1  >2  e0.077  
+   0.5    garden   | 1.00 <9  >4  e0.195  | 0.99 <9  >4  e0.202  | 0.99 <10 >4  e0.208  | 0.99 <5  >5  e0.175  | 1.00 <3  >7  e0.175  
+   0.95   g418     | 1.24 <5  >26 e0.453  | 1.16 <7  >20 e0.400  | 1.11 <8  >17 e0.377  | 1.24 <5  >34 e0.496  | 1.36 <4  >46 e0.626  
+   0.95   main     | 1.21 <2  >25 e0.558  | 1.12 <3  >22 e0.485  | 1.06 <3  >21 e0.455  | 1.07 <3  >23 e0.498  | 1.09 <2  >25 e0.538  
+   0.95   house    | 1.19 <2  >13 e0.313  | 1.13 <3  >10 e0.264  | 1.09 <3  >9  e0.235  | 1.19 <2  >17 e0.338  | 1.28 <2  >28 e0.436  
+   0.95   green    | 1.18 <1  >6  e0.237  | 1.10 <1  >3  e0.172  | 1.05 <1  >2  e0.132  | 1.06 <0  >5  e0.155  | 1.07 <0  >10 e0.183  
+   0.95   garden   | 1.09 <0  >7  e0.207  | 1.03 <0  >6  e0.171  | 1.00 <0  >5  e0.159  | 1.03 <0  >7  e0.173  | 1.06 <0  >10 e0.215  
+   sums of the errors by hour and in all:
+     24 steps  0.75 1.601  0.5 1.133  0.95 1.768   all 4.502
+     48 steps  0.75 1.614  0.5 1.164  0.95 1.492   all 4.270
+     192 steps 0.75 1.644  0.5 1.193  0.95 1.358   all 4.195
+     192, 0.4  0.75 1.554  0.5 0.992  0.95 1.660   all 4.206
+     192, 0.5  0.75 1.645  0.5 1.040  0.95 1.998   all 4.683
+
+   At 192 steps the low sun's five views gain a quarter (1.768 -> 1.358) and the day's eleven lose a
+   little (2.734 -> 2.837): open views that stood at 0.90 to 0.93 of the path's go to 0.87 to 0.90.
+   Their sky alone was right; they lack bounced light. The one reflectance at 0.4 gives the day back
+   (2.546) and takes the low sun (1.660): a blocked direction's face is given the open sky's light.

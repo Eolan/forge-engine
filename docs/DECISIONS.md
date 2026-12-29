@@ -16422,3 +16422,50 @@ The frame without rays there is 14.6 and 16.2 ms. B and C also hold one more lev
 Figures and the picture: `reports/2026-12-29-low-sun-tree/`.
 
 Figures, the trial's patch, the scripts and pictures: `reports/2026-12-29-day-survey/` (`day-survey.txt`, `crowns-and-steps.txt`, `built.txt`).
+
+## D-124 — Without rays the march's far steps let in too much sky: a march that cannot miss, more steps, or leave it 🟡 (proposed 2026-12-29, #476; D-108, D-123)
+
+**The question** (#476; the owner that evening, on what #474 left: "Yes, propose it"). Near buildings and trees the tier without rays lets in 1.2 to 1.3 times a path tracer's sky light, and at a low sun that is most of what stands over the path (the views' medians 1.09 to 1.24). A direction of the heights' march takes 24 steps out to 256 m, each 1.3 times the last: past 60 m a step is longer than a house, and one sample of it misses what stands there. Should the march be made one that cannot miss?
+
+**Measured** (RTX 5060 Laptop, the village at 600 m, 800 × 450; `reports/2026-12-29-low-sun-tree/far-steps.txt`). The sky's light alone, both reflectances at 0, against the path with nothing a ray meets sending light on, as the steps grow by a temporary factor:
+
+| The sky alone at 15:00, cd/m² | 24 steps | 48 | 96 | 192 | 384 | The path |
+|---|---|---|---|---|---|---|
+| The wood's shade: the lawn, the paving | 510, 1,258 | 472, 1,168 | 458, 1,127 | 451, 1,109 | 447, 1,098 | 400, 969 |
+| A house front in shade, the paving before it | 1,071, 1,324 | 1,009, 1,233 | 989, 1,177 | 975, 1,155 | 967, 1,145 | 858, 1,088 |
+| The garden's tree: the lawn in shade, the wall | 514, 502 | 456, 432 | 431, 402 | 420, 390 | 417, 386 | 291, 360 |
+| The march and its filter, ms | 0.39 | 0.61 | 0.96 | 1.56 | 2.79 | |
+
+D-123's sixteen view-hours, the sum of the views' errors in stops against the path:
+
+| | 15:00 | Noon | Low sun | In all |
+|---|---|---|---|---|
+| 24 steps, as built | 1.601 | 1.133 | 1.768 | 4.502 |
+| 48 steps | 1.614 | 1.164 | 1.492 | 4.270 |
+| 192 steps: what a march that cannot miss would give | 1.644 | 1.193 | 1.358 | 4.195 |
+| 192 steps, the one reflectance at 0.4 | 1.554 | 0.992 | 1.660 | 4.206 |
+
+- **A march that cannot miss closes a half to two thirds of the gap, not all of it.** The sky alone ends at 1.05 to 1.13 times the path's near buildings and trees (1.43 on the garden's lawn): what is left is what the levels hold loosely, a thin crown, a trunk, a hedge.
+- **The low sun gains a quarter:** its five views' medians go from 1.09 to 1.24 times the path's to 1.00 to 1.11.
+- **The day loses a little** (2.734 → 2.837 over its eleven views): open views that stood at 0.90 to 0.93 of the path's go to 0.87 to 0.90. Their sky was right already; they lack bounced light, and the leak was making up for it.
+- **A higher reflectance is not the answer to that:** at 0.4 the day comes back (2.546) and the low sun goes (1.660). A blocked direction's face is given the open sky's light on it, far more than it has at a low sun. What a face sends back is a question of its own, not this entry's.
+- **More steps are no way there:** each halving of what is left doubles the pass.
+
+**Researched** (`docs/research/height-field-march.md`). The published way is the walk down a pyramid of highest points (Tevs, Ihrke and Seidel 2008; Dick, Krüger and Westermann 2009; the same walk as a depth pyramid's on the screen): each pyramid texel is the highest of the four under it, a ray over a cell crosses it whole and goes up a level, one that is not goes down, and at the finest level it has met something. Dick's terrain caster, on a 1 m surface model with buildings and trees, ends nearly every ray within 50 reads where a texel-by-texel line takes up to 1,024; AMD's walk on the screen ends most within about 20. Cone maps rebuild across tiles; the horizon sweeps light the field's top alone, not a wall nor the ground under a crown.
+
+**The options.**
+
+- **A. The walk down a pyramid of highest points, as a trial first.** For each of the two levels, the highest of each 2 × 2 from 1024 × 1024 down to a texel a tile, whose top the tiles' kept highest points already are (D-123); for the closed crowns, their highest top and lowest underside the same way, so that a direction under a canopy passes without going to the finest level. Made again for a drawn tile (21,800 texels); about 17 MiB. The trial is measured three ways before anything is kept: the sky alone against the table's 384 column, the walk's reads a direction (a histogram), and the pass's time against today's (0.39 ms at 800 × 450; 1.2 and 2.0 ms at 1600 × 900 on the main street and under the garden's tree). **Its cost is not known:** the published counts put it between today's and twice today's.
+- **B. 48 steps.** Two thirds of A's low sun (1.768 → 1.492) for half as much again of the pass (0.39 → 0.61 ms at 800 × 450), and the day the same little worse.
+- **C. Leave it,** and record it as the tier's limit: by day a view stands at 0.87 to 1.09 of the path's by its median, at a low sun at 1.09 to 1.24.
+
+**Patents** (the research note has the table; no legal reading).
+
+- **For A's walk, none found,** and it has been published since 1993.
+- **Not proposed, because of one:** reading a pyramid at a level picked by a step's length (nothing missed at today's cost, too little sky in its place) is the pattern of NVIDIA's US 9,111,393 B2, D-119's patent, active to 2033-10-26.
+- **Not taken:** the horizon sweeps, near Adobe's US 8,379,021 B1 (active to 2031-08-23).
+- **Met on the way, and the owner's to decide apart from this entry (#477):** Aechelon's US 8,436,855 B1, United States, active to 2031-12-07, claims an illumination map made from a raster elevation map for an area of interest, applied to the objects there, and made again in part when the area changes. The tier's heights are such a raster; what is gathered from them is a light image of the screen, made again every frame. Whether that is the claim's map is not for a session to say. A, B and C leave that as it is; none builds a map over the ground.
+
+**Recommended:** A as a trial, after #475 (the shade breaking into dots at 20 m/s is a fault a player sees; this is a level against a reference). A is kept only if its pass costs no more than a tenth over today's: at that price it takes the low sun to within a tenth of the path's and, more than that, ends the leak that two fits of this tier were made on (#418's crowns and reflectance, which #474 had to take apart). If the trial costs more, C. Not B: it pays half the pass again for a part of the gain and leaves the march as it is.
+
+**For the owner:** A (a trial first), B, or C; and #477 apart.

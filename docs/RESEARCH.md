@@ -547,6 +547,15 @@ virtual shadow maps, a contact march, a lamp atlas, screen-space reflections ove
 probes with a screen-space near term. Screen space carries the last few metres, never the base term.
 D-108.
 
+## A march against a height field that cannot miss
+
+[`research/height-field-march.md`](research/height-field-march.md): the tier without rays marches
+directions against the heights seen from above, and its far steps miss what stands there. The walk
+down a pyramid of highest points (Tevs 2008, Dick 2009) cannot miss and rebuilds with a tile; cone
+maps and horizon sweeps do not fit. Measured: such a march would close a half to two thirds of the
+gap to a path tracer's sky. Patents near the alternatives (NVIDIA's US 9,111,393, Adobe's US
+8,379,021) and one near what is built (Aechelon's US 8,436,855, #477). D-124.
+
 ## Still to research
 
 - Tools and editor: creation graphs and the editor itself. The data model and hot reload are
