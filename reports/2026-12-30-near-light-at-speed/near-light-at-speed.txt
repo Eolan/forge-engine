@@ -59,6 +59,10 @@ linear captures, one exposure a table (EV100 13 by day, 1 by night). The tree: c
    another case: one frame of it is four directions a pixel, dots, and it keeps its history
    through the move, shortened as a surface nears (#475).
 
+   Noted the same evening (#482): a glide's capture stands one step past the place it was
+   aimed at (the front was 4.0 m ahead, not 4.3). Every table here holds gliding frames against
+   gliding frames at one frame number, so nothing in it moves.
+
 5. Checks
    The shader's change is its comment and the test's 0.05 by its name (SAME_SURFACE): the
    approach by day is the frame before to the pixel (0 of 360 000).

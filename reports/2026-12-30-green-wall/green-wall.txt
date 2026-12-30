@@ -125,22 +125,18 @@ sixteen view-hours); they read boxlum.py and ratio.py of reports/2026-12-29-day-
    the house view        0.248, 0.638       0.229, 0.636
 
    Indoors at 15:00 the rooms' cubes see the outdoors in its new colour: the hall's colour error
-   0.145 -> 0.161 and the living room's 0.278 -> 0.285, their amounts the same (1.13 and 1.22 of
-   the path's).
+   0.145 -> 0.161, its amount the same (1.13 of the path's). (A living room's figure given here
+   at first was read against another view's reference; 9d has the indoor views again.)
 
 6. Cost
    The house view at 1600 x 900, one run each: gi/height trace 1.156 ms before, 1.172 now, its
    filter 0.730 and 0.733: within the runs' spread.
 
 7. Found on the way, not fixed
-   a. The panes. After the walk the two windows' glass is still green (house-front-fixed.png, top
-      right): a pane mirrors what the street cubes hold (#464), and the cube 28 m back on the lawn
-      shows it lawn and trees. Standing, the cube by the wall shows it the paving. Filed as #481.
-   b. The amount on arrival. The wall's foot and the planter's face read lighter arriving than
-      standing: at 20 m/s 1 323 and 1 391 cd/m2 against 1 097 and 1 128 (the path: 986 and
-      1 196), as it was before this change. With the screen's near light off in both: 1 236 and
-      1 144 against 1 006 and 879. Not the light's history: with none and 32 directions a pixel
-      the arrival reads 1 196 and 1 100. Filed as #482.
+   a. The panes. After the walk the two windows' glass was still green: a pane mirrors what the
+      street cubes hold (#464), and the cube 28 m back on the lawn shows it lawn and trees.
+      Standing, the cube by the wall shows it the paving. Filed as #481; see 9 for what was done.
+   b. The amount on arrival, filed as #482, was read wrong: see 9.
 
 8. Checks
    The gate: 65 suites, with a test for the colour (grey to the bit by default, the luminance
@@ -149,3 +145,48 @@ sixteen view-hours); they read boxlum.py and ratio.py of reports/2026-12-29-day-
    was equal on a second, #437) and by night. Without rays every view changes, as meant: by day
    the largest mean 0.071 (the main street), by night 0.010; both sets accepted again on this
    machine.
+
+9. Corrected and followed up, the same evening (the tree at be023918, then with the follow-up)
+   a. A glide's capture stands one step past the place. With --dolly V the frame captured at
+      --capture-frame N is N + 1 steps of V / 60 m from the start. The walked captures above
+      stood 8 cm past the standing place, the 20 m/s ones 33 cm. A region drawn on the picture
+      then holds another part of a surface: the wall's foot read 1 251 cd/m2 arriving at 20 m/s
+      against 1 007 standing, and 1 173 standing one step ahead; backing away 886, and 880
+      standing one step short (the screen's near light off, frame 180 in all). Whole frames, the
+      mean |log2| over blocks: arriving against standing 0.323 stops, against standing one step
+      ahead 0.066; backing away 0.333 and 0.094. So #482 was the measure, not the light, and is
+      closed. What is left of it is the history's lag coming up to a surface (#475): placed
+      exactly, at 5 m/s the wall's foot reads 4 % and the planter 8 % over standing.
+   b. The house front with the walk placed exactly (--view=108.458,1.7,-231.667,146.8,0
+      --dolly 5, frame 720; standing at frame 720 too), the colour error against the path:
+        walked up to, before (the old settings)   0.427 stops (0.441 in 1)
+        walked up to, 4's build                   0.137        (0.147)
+        started standing, 4's build               0.128        (0.125 at frame 560)
+      The walk against standing: the colour's error 0.029 stops, the amount's 0.049.
+   c. The cubes' own faces still took the tint: a face is drawn with the heights' light, and its
+      options kept #420's switch without #480's. Passed on (meshlet.rs, the faces' options), the
+      panes after the walk, red, green and blue over the luminance:
+                                             the left window        the right window
+        walked up to, before #480            0.75  1.10  0.75       0.76  1.10  0.75
+        walked up to, 4's build              0.81  1.08  0.81       0.80  1.08  0.77
+        walked up to, the faces untinted     0.85  1.06  0.88       0.86  1.06  0.86
+        started standing                     0.88  1.04  0.96       0.89  1.04  0.93
+        with rays                            0.88  1.04  0.99       0.90  1.03  0.96
+        the path                             0.89  1.03  0.99       0.92  1.03  0.95
+      The walk against standing, whole frame: the colour's error 0.029 -> 0.023 stops, blocks
+      with a channel over 10 % off 4 -> 2 %; against the path the walk reads 0.129, as standing.
+      The panes are within 8 % a channel of standing (the blue), which is #481's measure; what
+      is left is where the cube stands. panes.png: the six states.
+      house-front-fixed.png is made again with the walk placed exactly and the faces untinted.
+      The sixteen view-hours with it: the colour's errors 1.933 -> 1.934 in all, the amounts'
+      4.493 both: the standing views do not move.
+   d. Indoors at 15:00, the map check's own views against the path, the colour's error before
+      #480 and with the follow-up (the amounts' errors do not move):
+        the hall      0.145 -> 0.115      the living room   0.144 -> 0.143
+        the door      0.137 -> 0.130      the landing       0.285 -> 0.296
+   e. Checks of the follow-up: the gate (65 suites); every demo started on both tiers (the
+      planet fails for its assets); the map check with rays at 0 on 13 views by day and by night
+      (one view parted on a first run each time and was equal on a second, #437). Without rays
+      the outdoor views move by a mean of 0.001 at most and the indoor ones by 0.02 to 0.04 by
+      day (the rooms' cubes hold the outdoors untinted), one view by 0.0002 by night; both sets
+      accepted again on this machine.

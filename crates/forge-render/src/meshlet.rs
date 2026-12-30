@@ -8329,8 +8329,13 @@ impl MeshletRenderer {
                 options: OPTION_CUBE_FACE
                     | (base.options & OPTION_CUBE_AMBIENT)
                     | if face_heights.is_some() {
+                        // Its colour as the camera's view has it (#480): a face that still
+                        // took the street cubes' was the colour of where the camera had been.
                         base.options
-                            & (OPTION_HEIGHT_LIGHT | OPTION_HEIGHT_STREETS | OPTION_HEIGHT_COLOUR)
+                            & (OPTION_HEIGHT_LIGHT
+                                | OPTION_HEIGHT_STREETS
+                                | OPTION_HEIGHT_COLOUR
+                                | OPTION_HEIGHT_OWN_COLOUR)
                     } else {
                         0
                     },
