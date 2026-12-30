@@ -306,8 +306,16 @@ void temporal_main(uint3 id : SV_DispatchThreadID)
         return;
     }
     float4 kept = g_sampled_images[NonUniformResourceIndex(push.light_image)].SampleLevel(g_samplers[SAMPLER_LINEAR_CLAMP], last_uv, 0.0);
-    // Another surface, or a value that is no number (kept, it would stay for good).
-    if (!(abs(kept.a - now.a) <= 0.05 * now.a) || any(isnan(kept.rgb)) || any(isinf(kept.rgb)))
+    // Another surface, or a value that is no number (kept, it would stay for good). The kept depth
+    // is held against this frame's on purpose, not against the depth the last frame saw (this
+    // frame's times `before.w`, as `last_light` has it): where the camera closes on a surface by
+    // more than a twentieth of its depth a frame (nearer than 7 m at 20 m/s) the history is let go
+    // and the pixel shows this frame's light, which is the level to have and smooth enough alone.
+    // Tried against the last frame's depth (#478): the history kept there was gathered up to 3 m
+    // further back and read 1 to 2 % off by day and 5 to 8 % by night where the near light counts,
+    // for a roughness no eye sees (0.32 -> 0.27 % of a wall's level). The heights' light, whose
+    // one frame is dots, does keep it (#475).
+    if (!(abs(kept.a - now.a) <= SAME_SURFACE * now.a) || any(isnan(kept.rgb)) || any(isinf(kept.rgb)))
     {
         result[id.xy] = now;
         return;

@@ -1,0 +1,19 @@
+--- a/shaders/screen_gi.slang
++++ b/shaders/screen_gi.slang
+@@ -306,8 +306,14 @@
+         return;
+     }
+     float4 kept = g_sampled_images[NonUniformResourceIndex(push.light_image)].SampleLevel(g_samplers[SAMPLER_LINEAR_CLAMP], last_uv, 0.0);
+-    // Another surface, or a value that is no number (kept, it would stay for good).
+-    if (!(abs(kept.a - now.a) <= 0.05 * now.a) || any(isnan(kept.rgb)) || any(isinf(kept.rgb)))
++    // Another surface, or a value that is no number (kept, it would stay for good). The same
++    // surface stood at another depth in the last frame's view where the camera has moved along it
++    // or turned: its view depth then is this frame's times the w of the point taken to the last
++    // frame's clip space, as `last_light` has it. Against this frame's depth, a camera gliding
++    // forward at 20 m/s lost the history of everything nearer than 7 m (#478; the heights' light
++    // had the same test, #475).
++    float last_z = now.a * before.w;
++    if (!(abs(kept.a - last_z) <= SAME_SURFACE * last_z) || any(isnan(kept.rgb)) || any(isinf(kept.rgb)))
+     {
+         result[id.xy] = now;
+         return;
