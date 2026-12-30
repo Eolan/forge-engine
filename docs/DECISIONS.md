@@ -6318,6 +6318,18 @@ traced and 1.6 ms more without rays, and at 18:00 and 20:00 3.2 and 1.5 to 1.8 m
   at 18:00, 20:00 and midnight +1.0 ms (`shading/standard` +0.6, `shadow/lamp rays` +0.3); without
   rays +0.2 to +0.4 ms. Without rays the evening's frame is 1.1 to 1.5 ms under the morning's.
 
+**Amended 2026-12-30: RTXDI 3.2, whose fused pass is gone (#483).** NVIDIA took `RTXDI_DISpatioTemporalResampling` out of 3.2 (b67f61c); its temporal and spatial passes remain, in 3.1 too.
+- **Now** (`restir_reuse` in `shaders/restir.slang`): the temporal pass, then the spatial pass over the last frame's surfaces and reservoirs in place of this frame's. Forge's bridge hands them over (`g_restir_last_frame`), each lamp under this frame's index. So both run in the one dispatch and no third array of reservoirs is needed. Three of the last frame's reservoirs a pixel, as before. The shader fills RTXDI's parameter blocks from Forge's own (`RestirReuse`), so a layout changed by a release moves nothing. It compiles against 3.1 and 3.2.
+- **Two faults a review found before the first run:** the spatial pass asks for a lamp by this frame's index, so neighbours of the last frame counted as able to draw one ReSTIR did not have then, and a lamp just come would have started at a third of its light (`RAB_LoadLightInfo` answers with no lamp); and the fallback to the pixel's own sample, which the old pass needed, would have added light at the shadows' edges.
+- **Measured** at 1600 x 900 under DLAA, the exposure fixed, every lamp by ReSTIR (`--lamp-restir --all-lamps`), the old pass on 3.1 against this one on 3.2. "Off the lists": the mean |log2| of 16 x 9 tiles' light over the light lists' with every lamp; the shimmer: the pixels changing by over 2 levels between frames ten apart, a still camera, the mean of nine pairs:
+
+| | Light, new over old | Off the lists, old / new | Shimmer, old / new (the lists) | `shadow/lamp restir`, old / new |
+|---|---|---|---|---|
+| the Bistro at night | 1.001 | 0.138 / 0.115 | 22,317 / 22,051 (3,196) | 4.06 / 3.72 ms |
+| the same, moving 1.5 m/s, the 8 nearest by the lists | 1.000 | 0.176 / 0.167 | | 4.62 / 4.30 ms |
+| the Cornell box | 1.001 | 0.040 / 0.037 | | 0.65 / 0.61 ms |
+| the village's main street at 22:00 | 1.004 | 0.094 / 0.088 | 119 / 74 (32) | 2.26 / 2.20 ms |
+
 ## D-066 — Pieces with sockets: one connector schema for generation, the anomaly check and player building ✅ (proposed 2026-10-16 on the owner's walk of #266; the owner's go the same evening)
 
 **The question:** the owner, walking the village: "would using some kind of snap system with the

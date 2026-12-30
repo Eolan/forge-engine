@@ -19,9 +19,10 @@
 //!   (lamps picked uniformly, or every one in turn where it has no more; from the frame's grid by
 //!   columns, #386, [`RestirSettings::column_candidates`] of the pixel's column's lamps), one kept
 //!   by its light, its shadow ray traced;
-//! - RTXDI's spatiotemporal resampling against the last frame's reservoirs (TAA's
-//!   reprojection) and three neighbours, its bias correction with visibility (`RayTraced`), its
-//!   permutation sampling and naive discount off (#372);
+//! - RTXDI's temporal, then spatial resampling against the last frame's reservoirs: the pixel's
+//!   own (TAA's reprojection) and its neighbours', three in all, their bias correction with
+//!   visibility (`RayTraced`), their permutation sampling and naive discount off (#372). RTXDI 3.1
+//!   had one pass for the two; 3.2 has not, and the shader takes what both versions have;
 //! - the kept sample's shadow ray, and its light times the reservoir's weight.
 
 use std::collections::HashMap;
@@ -72,13 +73,6 @@ const NEIGHBOR_OFFSETS: usize = 8192;
 const TO_PREVIOUS: u64 = 512;
 const TO_CURRENT: u64 = TO_PREVIOUS + 4 * LAMP_CAPACITY as u64;
 const FRAME_BYTES: u64 = TO_CURRENT + 4 * LAMP_CAPACITY as u64;
-
-/// RTXDI's bias correction with visibility (`RTXDI_BIAS_CORRECTION_RAY_TRACED`, #372): a shadow
-/// ray from each neighbour to the kept sample. Without it (`Basic`, pairwise MIS) a neighbour
-/// counted the lamps round a wall from it as its own, and over three neighbours the Bistro's night
-/// lost 40 % of its light. (`Basic` and `RayTraced` first darkened the Cornell box's lit walls
-/// 10-15 %: RTXDI's naive discount, below, not the correction.)
-const BIAS_CORRECTION_RAY_TRACED: u32 = 3;
 
 /// How the lamps are resampled.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -161,22 +155,18 @@ struct GpuReservoirParams {
     pad: [u32; 2],
 }
 
-/// Mirrors `RTXDI_DISpatioTemporalResamplingParameters`.
+/// Mirrors `RestirReuse` in `restir.slang`: Forge's own, from which the shader fills RTXDI's
+/// parameter blocks, whose layouts change with its versions.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
-struct GpuSpatioTemporal {
+struct GpuReuse {
     depth_threshold: f32,
     normal_threshold: f32,
-    bias_correction: u32,
+    radius: f32,
     max_history: u32,
-    permutation_sampling: u32,
-    uniform_random: u32,
-    visibility_shortcut: u32,
     samples: u32,
     disocclusion_samples: u32,
-    radius: f32,
-    material_test: u32,
-    discount_naive: u32,
+    pad: [u32; 2],
 }
 
 /// Mirrors `RestirFrame` in `restir.slang`.
@@ -187,7 +177,7 @@ struct GpuRestirFrame {
     previous_from_current: [f32; 16],
     runtime: GpuRuntime,
     reservoir_params: GpuReservoirParams,
-    spatiotemporal: GpuSpatioTemporal,
+    reuse: GpuReuse,
     reservoirs: u64,
     neighbor_offsets: u64,
     surfaces: u64,
@@ -205,7 +195,7 @@ struct GpuRestirFrame {
     column_candidates: u32,
 }
 
-const _: () = assert!(std::mem::size_of::<GpuRestirFrame>() == 296);
+const _: () = assert!(std::mem::size_of::<GpuRestirFrame>() == 280);
 const _: () = assert!(std::mem::size_of::<GpuRestirFrame>() as u64 <= TO_PREVIOUS);
 
 /// Mirrors `RestirPush` in `restir.slang`.
@@ -494,27 +484,14 @@ impl LampRestir {
                 array_pitch,
                 pad: [0; 2],
             },
-            spatiotemporal: GpuSpatioTemporal {
+            reuse: GpuReuse {
                 depth_threshold: s.thresholds[0],
                 normal_threshold: s.thresholds[1],
-                bias_correction: BIAS_CORRECTION_RAY_TRACED,
+                radius: s.radius,
                 max_history: s.max_history,
-                // Off (#372): reusing the last frame's reservoir of a pixel up to 3 px away
-                // (RTXDI's permutation, for a denoiser's sake) darkened the Bistro's night by
-                // 0.2 stops against the light lists with the same lamps, whichever bias
-                // correction; without it the reuse matches the resampling without reuse.
-                permutation_sampling: 0,
-                uniform_random: hash(self.frame_index),
-                visibility_shortcut: 0,
                 samples: s.spatial_samples[0],
                 disocclusion_samples: s.spatial_samples[1],
-                radius: s.radius,
-                material_test: 0,
-                // Off (#372): RTXDI skips a neighbour of two samples or fewer as naive, and a
-                // reservoir starts with one, so a pixel's history never grew past it; under `Basic`
-                // the skipped neighbour still counted in the normalisation, half the light (the
-                // Cornell box's lit walls 0.892 of the lists' light, 0.995 without it).
-                discount_naive: 0,
+                pad: [0; 2],
             },
             reservoirs: self.reservoirs.address(),
             neighbor_offsets: self.offsets.address(),
@@ -728,16 +705,6 @@ fn neighbor_offsets() -> Vec<[f32; 2]> {
         n += 1.0;
     }
     out
-}
-
-/// A frame's random number for RTXDI's permutation sampling (a 32-bit integer hash, Wellons'
-/// "lowbias32").
-fn hash(mut x: u32) -> u32 {
-    x ^= x >> 16;
-    x = x.wrapping_mul(0x7feb_352d);
-    x ^= x >> 15;
-    x = x.wrapping_mul(0x846c_a68b);
-    x ^ (x >> 16)
 }
 
 #[cfg(test)]

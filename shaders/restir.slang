@@ -32,6 +32,20 @@
 #include "Rtxdi/DI/Reservoir.hlsli"
 #include "Rtxdi/DI/ReSTIRDIParameters.h"
 
+// How the last frame's reservoirs are reused (`restir_reuse`). Forge's own, not RTXDI's parameter
+// blocks, whose layouts change with its versions. Mirrors `GpuReuse` in restir.rs.
+struct RestirReuse
+{
+    float depth_threshold;           // how far a neighbour's depth (relative) and normal (a cosine) may stray
+    float normal_threshold;
+    float radius;                    // pixels round the pixel the neighbours come from
+    uint max_history;                // the most frames a reservoir's history counts
+    uint samples;                    // the last frame's reservoirs taken, the pixel's own first
+    uint disocclusion_samples;       // the neighbours taken where the last frame shows nothing of the pixel
+    uint pad0;
+    uint pad1;
+};
+
 // Mirrors `GpuRestirFrame` in crates/forge-render/src/restir.rs.
 struct RestirFrame
 {
@@ -39,7 +53,7 @@ struct RestirFrame
     float4x4 previous_from_current;  // the previous frame's unjittered clip from this frame's (TAA's)
     RTXDI_RuntimeParameters runtime;
     RTXDI_ReservoirBufferParameters reservoir_params;
-    RTXDI_DISpatioTemporalResamplingParameters spatiotemporal;
+    RestirReuse reuse;
     RTXDI_PackedDIReservoir* reservoirs; // two arrays, `current` and the other
     float2* neighbor_offsets;        // the spatial reuse's, in the unit disc
     uint4* surfaces;                 // per pixel of the two frames: the scene's frame (xyz, a float's bits), the normal (w, octahedral, 16 bits each)
@@ -79,12 +93,15 @@ struct RestirPush
 RestirPush restir_push;
 
 // RTXDI's reservoirs, read and written as D3D12 reads and writes a buffer: past the two arrays a
-// read gives an empty reservoir and a write is dropped. RTXDI's pairwise reuse loads the reservoir
-// of the pixel it reprojected to even where it found no surface there, which can lie off the
-// screen: by device address, Vulkan faulted and lost the device in the Bistro and the rooms
-// (#372), whose surfaces reach the screen's edges. A negative position's index wraps round and
-// can land in the arrays, on some other pixel's reservoir: harmless, as that load only feeds
-// RTXDI's test of naive samples, but not always empty.
+// read gives an empty reservoir and a write is dropped. A guard: RTXDI 3.1's pairwise reuse
+// loaded the reservoir of the pixel it reprojected to even where it found no surface there, off
+// the screen, and by device address Vulkan faulted and lost the device in the Bistro and the rooms
+// (#372). The passes used now load one only where they found a surface.
+//
+// While `g_restir_last_frame` is set, RTXDI's spatial pass reads the last frame's reservoirs as if
+// they were this frame's (`restir_reuse`): they are given as `restir_carried` carries them over.
+static bool g_restir_last_frame = false;
+
 struct RestirReservoirs
 {
     __subscript(uint i) -> RTXDI_PackedDIReservoir
@@ -93,7 +110,7 @@ struct RestirReservoirs
         {
             RestirFrame* r = restir_push.restir;
             if (i < 2u * r->reservoir_params.reservoirArrayPitch)
-                return r->reservoirs[i];
+                return g_restir_last_frame ? restir_carried(r->reservoirs[i]) : r->reservoirs[i];
             RTXDI_PackedDIReservoir none;
             none.lightData = 0u;
             none.uvData = 0u;
@@ -119,6 +136,22 @@ static RestirReservoirs g_restir_reservoirs;
 // `RestirFrame::places`' code for REGION_NONE, and for a pixel where nothing was drawn.
 static const uint RESTIR_NO_REGION = 0xFFFEu;
 static const uint RESTIR_EMPTY = 0xFFFFFFFFu;
+
+// A reservoir of the last frame as one of this frame's: its history held to the settings', its lamp
+// under this frame's index, no sample where the lamp is no longer kept.
+RTXDI_PackedDIReservoir restir_carried(RTXDI_PackedDIReservoir stored)
+{
+    uint history = (stored.mVisibility >> RTXDI_PackedDIReservoir_MShift) & RTXDI_PackedDIReservoir_MaxM;
+    stored.mVisibility = (stored.mVisibility & RTXDI_PackedDIReservoir_VisibilityMask)
+        | (min(history, restir_push.restir->reuse.max_history) << RTXDI_PackedDIReservoir_MShift);
+    if (stored.lightData == 0u)
+        return stored;
+    int now = RAB_TranslateLightIndex(stored.lightData & RTXDI_DIReservoir_LightIndexMask, false);
+    stored.lightData = now < 0 ? 0u : uint(now) | RTXDI_DIReservoir_LightValidBit;
+    if (now < 0)
+        stored.weight = 0.0;
+    return stored;
+}
 
 // ---------------------------------------------------------------- the bridge's surfaces ---
 
@@ -182,16 +215,18 @@ float2 restir_pixel(float4 clip, uint width, uint height)
     return float2((ndc.x + 1.0) * 0.5 * float(width), (1.0 - ndc.y) * 0.5 * float(height));
 }
 
-// The surface stored at `pixel` this frame (`previous` false) or the last.
+// The surface stored at `pixel` this frame (`previous` false) or the last; the last's too while
+// `g_restir_last_frame` is set, its depth then this frame's view of it, as the pixel's own is.
 RAB_Surface RAB_GetGBufferSurface(int2 pixel, bool previous)
 {
+    bool last = previous || g_restir_last_frame;
     RestirFrame* r = restir_push.restir;
     RAB_Surface s = RAB_EmptySurface();
     if (any(pixel < 0) || pixel.x >= int(restir_push.width) || pixel.y >= int(restir_push.height))
         return s;
-    if (previous && r->history == 0u)
+    if (last && r->history == 0u)
         return s;
-    uint array = previous ? 1u - r->current : r->current;
+    uint array = last ? 1u - r->current : r->current;
     uint i = array * r->surface_pitch + uint(pixel.y) * r->surface_width + uint(pixel.x);
     uint place = r->places[i];
     if (place == RESTIR_EMPTY)
@@ -211,8 +246,12 @@ RAB_Surface RAB_GetGBufferSurface(int2 pixel, bool previous)
     return s;
 }
 
+// A neighbour of the last frame off the screen is left there, where it has no surface: held at the
+// edge, the edge's pixels were taken many times over.
 int2 RAB_ClampSamplePositionIntoView(int2 pixel, bool previous)
 {
+    if (g_restir_last_frame)
+        return pixel;
     return clamp(pixel, int2(0), int2(int(restir_push.width) - 1, int(restir_push.height) - 1));
 }
 
@@ -267,6 +306,16 @@ RAB_LightInfo RAB_LoadLightInfo(uint index, bool previous)
     // past the nearest down to a share of its light, #372's review).
     if (previous && index < r->first_lamp)
         return RAB_EmptyLightInfo();
+    // The spatial pass over the last frame (`restir_reuse`) asks for the lamp the pixel holds by
+    // this frame's index, to say which neighbours could have drawn it: none of them, if ReSTIR did
+    // not have it a frame ago. Counted as able, they took a lamp just come (switched on, or moving
+    // past the nearest) down to a third of its light, back over a second or two.
+    if (!previous && g_restir_last_frame)
+    {
+        uint then = index < MAX_RESTIR_LAMPS ? r->to_previous[index] : 0xFFFFFFFFu;
+        if (then == 0xFFFFFFFFu || then < r->first_lamp)
+            return RAB_EmptyLightInfo();
+    }
     uint i = index;
     if (previous)
         i = index < MAX_RESTIR_LAMPS ? r->to_current[index] : 0xFFFFFFFFu;
@@ -471,17 +520,68 @@ bool RAB_GetConservativeVisibility(RAB_Surface surface, RAB_LightSample s)
     return !ray_blocked(f, ray);
 }
 
-// Whether a sample lights a neighbour of the last frame, for the reuse's `RayTraced` bias
-// correction: RTXDI passes the neighbour's surface first (the pixel's own for its reprojected
-// one), whose shadow ray starts 2 cm off it (`RAB_GetGBufferSurface` keeps no bias).
+// Whether a sample lights the pixel as the last frame saw it, for the temporal pass's `RayTraced`
+// bias correction: from the pixel's own surface of this frame. The neighbours' rays, in the spatial
+// pass, go through `RAB_GetConservativeVisibility`, 2 cm off their surfaces
+// (`RAB_GetGBufferSurface` keeps no bias).
 bool RAB_GetTemporalConservativeVisibility(RAB_Surface current, RAB_Surface previous, RAB_LightSample s)
 {
     return RAB_GetConservativeVisibility(current, s);
 }
 
-#include "Rtxdi/DI/SpatioTemporalResampling.hlsli"
+#include "Rtxdi/DI/TemporalResampling.hlsli"
+#include "Rtxdi/DI/SpatialResampling.hlsli"
 
 // ---------------------------------------------------------------- the pass ---
+
+// The pixel's reservoir `initial` with the last frame's: its own there (`motion` pixels away, and
+// that much nearer), then its neighbours'. RTXDI's temporal pass, then its spatial pass over the
+// last frame's surfaces and reservoirs in place of this frame's (`g_restir_last_frame`), so that
+// both run in one dispatch and need no third array of reservoirs. RTXDI 3.1 had one pass for the
+// two, which 3.2 took out; these two are in both.
+//
+// Both with visibility in their bias correction (`RayTraced`, #372): a shadow ray from each
+// neighbour to the kept sample. Without it (`Basic`, pairwise MIS) a neighbour counted the lamps
+// round a wall from it as its own, and over three neighbours the Bistro's night lost 40 % of its
+// light.
+//
+// Left off, as the zeroed parameters leave them (#372):
+// - The permutation: reusing the last frame's reservoir of a pixel up to 3 px away (for a
+//   denoiser's sake) darkened the Bistro's night by 0.2 stops against the light lists with the
+//   same lamps, whichever bias correction.
+// - The naive discount: RTXDI skips a neighbour of two samples or fewer, and a reservoir starts
+//   with one, so a pixel's history never grew past it; under `Basic` the skipped neighbour still
+//   counted in the normalisation (the Cornell box's lit walls 0.892 of the lists' light, 0.995
+//   without it).
+// - 3.2's fallback, which takes the same pixel of the last frame whatever its surface.
+RTXDI_DIReservoir restir_reuse(uint2 pixel, RAB_Surface surface, RTXDI_DIReservoir initial, inout RTXDI_RandomSamplerState rng, float3 motion, inout RAB_LightSample chosen)
+{
+    RestirFrame* r = restir_push.restir;
+    // A place without lamps takes none of its neighbours'.
+    if (initial.M <= 0.0)
+        return initial;
+    RTXDI_DITemporalResamplingParameters temporal = {};
+    temporal.maxHistoryLength = r->reuse.max_history;
+    temporal.biasCorrectionMode = RTXDI_BIAS_CORRECTION_RAY_TRACED;
+    temporal.depthThreshold = r->reuse.depth_threshold;
+    temporal.normalThreshold = r->reuse.normal_threshold;
+    int2 found;
+    RTXDI_DIReservoir state = RTXDI_DITemporalResampling(pixel, surface, initial, rng, r->runtime, r->reservoir_params, motion, 1u - r->current, temporal, found, chosen);
+    RTXDI_DISpatialResamplingParameters spatial = {};
+    spatial.numSamples = max(r->reuse.samples, 1u) - 1u;
+    spatial.numDisocclusionBoostSamples = r->reuse.disocclusion_samples;
+    // The pixel's own reservoir counts one; more, and the last frame's was found.
+    spatial.targetHistoryLength = 2u;
+    spatial.samplingRadius = r->reuse.radius;
+    spatial.biasCorrectionMode = RTXDI_BIAS_CORRECTION_RAY_TRACED;
+    spatial.depthThreshold = r->reuse.depth_threshold;
+    spatial.normalThreshold = r->reuse.normal_threshold;
+    uint2 before = uint2(int2(round(float2(pixel) + motion.xy)));
+    g_restir_last_frame = true;
+    state = RTXDI_DISpatialResampling(before, surface, state, rng, r->runtime, r->reservoir_params, 1u - r->current, spatial, chosen);
+    g_restir_last_frame = false;
+    return state;
+}
 
 // The pixel's initial reservoir: `candidates` (`column_candidates` from the grid's column, #386)
 // points of the lamps of its place, one kept by its
@@ -636,8 +736,8 @@ void lamp_restir_main(uint3 id : SV_DispatchThreadID)
         bool reached = place.region == REGION_NONE || place.region == REGION_OUTSIDE || place.other == REGION_OUTSIDE;
         if (!reached || f[0].lamp_lists == nullptr)
         {
-            // No neighbour of the next frame's: an empty reservoir counts among the pairwise
-            // reuse's neighbours but gives it nothing, which darkens the pixels it lit (#372).
+            // No neighbour of the next frame's: an empty reservoir counts among the reuse's
+            // neighbours but gives it nothing, which darkens the pixels it lit (#372).
             r->places[at] = RESTIR_EMPTY;
             RTXDI_StoreDIReservoir(RTXDI_EmptyDIReservoir(), r->reservoir_params, pixel, r->current);
             light[pixel] = float4(0.0);
@@ -659,19 +759,11 @@ void lamp_restir_main(uint3 id : SV_DispatchThreadID)
         // Where the pixel was a frame ago (TAA's reprojection), and how much nearer.
         float4 before = mul(r->previous_from_current, clip);
         float3 motion = float3(restir_pixel(before, p.width, p.height) - restir_pixel(clip, p.width, p.height), before.w - clip.w);
-        int2 temporal_pixel;
-        RTXDI_DIReservoir initial = state;
-        RAB_LightSample initial_chosen = chosen;
-        state = RTXDI_DISpatioTemporalResampling(pixel, surface, state, rng, motion, 1u - r->current, r->runtime, r->reservoir_params, r->spatiotemporal, temporal_pixel, chosen);
-        // Where the pairwise reuse (once the bias correction) found no neighbour (a disocclusion, the screen's edge as the
-        // camera turns), RTXDI's spatiotemporal pass leaves the pixel's own sample a weight of 0
-        // (its spatial pass sets it to 1): the pixel's own reservoir then, not none, which went
-        // black and darkened the frames after (#372's review).
-        if (!RTXDI_IsValidDIReservoir(state) && RTXDI_IsValidDIReservoir(initial))
-        {
-            state = initial;
-            chosen = initial_chosen;
-        }
+        // It can leave no sample: the temporal pass took the last frame's and found it hidden from
+        // the pixel. That zero is part of the estimate, the frames that keep such a sample being
+        // weighted up for it: the pixel's own sample in its place would add light at the shadows'
+        // edges.
+        state = restir_reuse(pixel, surface, state, rng, motion, chosen);
     }
     float3 lux = float3(0.0);
     float3 diffuse_lux = float3(0.0);
@@ -718,7 +810,7 @@ void lamp_restir_main(uint3 id : SV_DispatchThreadID)
         specular_reach = reblur_specular_hit_distance(dist, clip.w, p.hit_distance.xyz, roughness);
     }
     // A reservoir of no sample (a place without lamps) is no neighbour of the next frame's: the
-    // pairwise reuse counts it and takes nothing from it.
+    // reuse would count it and take nothing from it.
     if (state.M <= 0.0)
         r->places[at] = RESTIR_EMPTY;
     RTXDI_StoreDIReservoir(state, r->reservoir_params, pixel, r->current);
