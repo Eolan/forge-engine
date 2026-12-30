@@ -1,0 +1,638 @@
+diff --git a/crates/forge-render/src/height_light.rs b/crates/forge-render/src/height_light.rs
+index 22a78f05..1263dd0f 100644
+--- a/crates/forge-render/src/height_light.rs
++++ b/crates/forge-render/src/height_light.rs
+@@ -122,6 +122,9 @@ pub struct CityHeights {
+     pub closed: Option<ImageHandle>,
+     /// The tiles' highest points and the frame's ceiling (D-123), where the set names them.
+     pub tops: Option<BufferHandle>,
++    /// The pyramids of highest points (D-124), where the set names them: the two levels', and
++    /// the closed crowns'.
++    pub pyramids: Option<([ImageHandle; HEIGHT_LEVELS], ImageHandle)>,
+ }
+ 
+ /// What [`HeightLight::prepare`] makes ready in a frame (D-123), from what the frame drew of the
+@@ -145,6 +148,10 @@ pub struct HeightPrepare {
+     /// The tiles drawn this frame: the level (the heights' by their index, then the crowns) and
+     /// its slots.
+     pub drawn: Vec<(u32, crate::shadow_rings::SlotRect)>,
++    /// The pyramids of highest points (D-124), written: the two levels', and the closed crowns'.
++    pub pyramids: Option<([ImageHandle; HEIGHT_LEVELS], ImageHandle)>,
++    /// Every tile's pyramids are to be made, not the drawn tiles' alone: they are new.
++    pub pyramid_all: bool,
+ }
+ 
+ /// Mirrors `Push` in `height_prepare.slang`.
+@@ -299,6 +306,10 @@ pub struct HeightLightSettings {
+     /// keep the three numbers above, which #462 fitted their light on. Off, those numbers are
+     /// every march's: in a wood the shade was 1.7 times a path tracer's.
+     pub undersides: bool,
++    /// Whether a march that sets out from outside every crown walks down pyramids of highest
++    /// points and cannot miss what stands in its way (`r.gi.heights_walk`, D-124's trial). Off,
++    /// it takes its steps, and past 60 m one sample of a step misses a house.
++    pub walk: bool,
+     /// Whether a march ends where it stands over everything and gives the steps that saves to
+     /// the low directions (`r.gi.heights_spread`, D-123): `steps` is then what a direction that
+     /// goes the whole reach takes. Off, every direction takes `steps`.
+@@ -326,6 +337,7 @@ impl Default for HeightLightSettings {
+             crown_through: 0.085,
+             closed_density: 1.4,
+             undersides: true,
++            walk: false,
+             spread: true,
+         }
+     }
+@@ -354,6 +366,9 @@ pub struct HeightLight {
+     close: Pipeline,
+     tile_tops: Pipeline,
+     ceiling: Pipeline,
++    /// The pyramids of highest points (D-124): the levels', the closed crowns'.
++    pyramid: Pipeline,
++    crown_pyramid: Pipeline,
+     /// The camera's light of the frames before, written in turn, and their view depths.
+     history: [GraphImage; 2],
+     depths: [GraphImage; 2],
+@@ -456,6 +471,8 @@ impl HeightLight {
+             close: prepare("close_main", "crowns closed")?,
+             tile_tops: prepare("tops_main", "heights' tiles' tops")?,
+             ceiling: prepare("ceiling_main", "heights' ceiling")?,
++            pyramid: prepare("pyramid_main", "heights' pyramids")?,
++            crown_pyramid: prepare("crown_pyramid_main", "crowns' pyramid")?,
+             history: [
+                 image(size, light, "height light history 0")?,
+                 image(size, light, "height light history 1")?,
+@@ -640,6 +657,11 @@ impl HeightLight {
+         if let Some(tops) = scene.heights.tops {
+             builder = builder.buffer(tops, BufferAccess::ShaderRead(compute));
+         }
++        if let Some((levels, crowns)) = scene.heights.pyramids {
++            for pyramid in levels.into_iter().chain([crowns]) {
++                builder = builder.image(pyramid, ImageAccess::Sampled(compute));
++            }
++        }
+         SunRings::declare(scene.rings, builder, compute).run(move |resources, commands| {
+             commands.bind_pipeline(trace);
+             commands.push_constants(
+@@ -670,6 +692,11 @@ impl HeightLight {
+             slot: [0; 2],
+             tiles: [0; 2],
+         };
++        // Whether any crown is closed again this frame: their pyramid then follows.
++        let closing = work.closed.is_some()
++            && work.crowns.is_some()
++            && work.undersides.is_some()
++            && !work.close.is_empty();
+         if let (Some(closed), Some(crowns), Some(undersides), false) = (
+             work.closed,
+             work.crowns,
+@@ -703,6 +730,86 @@ impl HeightLight {
+                 Ok(())
+             });
+         }
++        // The pyramids of highest points (D-124): a drawn tile's, each level straight from the
++        // level's own texels, and the closed crowns' whole where any were closed again.
++        if let Some((levels, crown_pyramid)) = work.pyramids {
++            use crate::shadow_rings::{PYRAMID_MIPS, RING_TILES, SlotRect, TILE_TEXELS};
++            let whole = SlotRect {
++                x: 0,
++                y: 0,
++                w: RING_TILES as u32,
++                h: RING_TILES as u32,
++            };
++            let tiles: Vec<(u32, SlotRect)> = if work.pyramid_all {
++                (0..HEIGHT_LEVELS as u32).map(|level| (level, whole)).collect()
++            } else {
++                work.drawn
++                    .iter()
++                    .copied()
++                    .filter(|(level, _)| (*level as usize) < HEIGHT_LEVELS)
++                    .collect()
++            };
++            // One thread a pyramid texel: a tile holds this many a side at level `mip`.
++            let groups = |rect: SlotRect, mip: u32| {
++                let side = TILE_TEXELS >> (mip + 1);
++                ((rect.w * side).div_ceil(8), (rect.h * side).div_ceil(8))
++            };
++            if !tiles.is_empty() {
++                let pipeline = &self.pyramid;
++                let mut builder = graph.pass("gi/height pyramids");
++                for (pyramid, layer) in levels.into_iter().zip(work.layers) {
++                    builder = builder
++                        .image(pyramid, ImageAccess::StorageWrite(compute))
++                        .image(layer, ImageAccess::Sampled(compute));
++                }
++                builder.run(move |resources, commands| {
++                    commands.bind_pipeline(pipeline);
++                    for (level, rect) in &tiles {
++                        for mip in 0..PYRAMID_MIPS {
++                            commands.push_constants(
++                                pipeline,
++                                &PreparePush {
++                                    size: [mip, 0],
++                                    output_image: resources.storage(levels[*level as usize], mip).0,
++                                    level: *level,
++                                    slot: [rect.x, rect.y],
++                                    tiles: [rect.w, rect.h],
++                                    ..base
++                                },
++                            );
++                            let (x, y) = groups(*rect, mip);
++                            commands.dispatch(x, y, 1);
++                        }
++                    }
++                    Ok(())
++                });
++            }
++            if let (Some(closed), true) = (work.closed, work.pyramid_all || closing) {
++                let pipeline = &self.crown_pyramid;
++                graph
++                    .pass("gi/crown pyramid")
++                    .image(crown_pyramid, ImageAccess::StorageWrite(compute))
++                    .image(closed, ImageAccess::Sampled(compute))
++                    .run(move |resources, commands| {
++                        commands.bind_pipeline(pipeline);
++                        for mip in 0..PYRAMID_MIPS {
++                            commands.push_constants(
++                                pipeline,
++                                &PreparePush {
++                                    size: [mip, 0],
++                                    output_image: resources.storage(crown_pyramid, mip).0,
++                                    slot: [0, 0],
++                                    tiles: [whole.w, whole.h],
++                                    ..base
++                                },
++                            );
++                            let (x, y) = groups(whole, mip);
++                            commands.dispatch(x, y, 1);
++                        }
++                        Ok(())
++                    });
++            }
++        }
+         let Some(tops) = work.tops else {
+             return;
+         };
+@@ -801,6 +908,11 @@ impl HeightLight {
+         if let Some(tops) = scene.heights.tops {
+             builder = builder.buffer(tops, BufferAccess::ShaderRead(compute));
+         }
++        if let Some((levels, crowns)) = scene.heights.pyramids {
++            for pyramid in levels.into_iter().chain([crowns]) {
++                builder = builder.image(pyramid, ImageAccess::Sampled(compute));
++            }
++        }
+         SunRings::declare(scene.rings, builder, compute).run(move |resources, commands| {
+             commands.bind_pipeline(pipeline);
+             commands.push_constants(
+diff --git a/crates/forge-render/src/meshlet.rs b/crates/forge-render/src/meshlet.rs
+index 59adaf20..96d72532 100644
+--- a/crates/forge-render/src/meshlet.rs
++++ b/crates/forge-render/src/meshlet.rs
+@@ -1141,6 +1141,13 @@ struct HeightsGpu {
+     close_all: Cell<bool>,
+     /// The levels' tiles' highest points and the frame's ceiling (D-123).
+     tops: GraphBuffer,
++    /// The pyramids of highest points (D-124): the two levels', and the closed crowns' (their
++    /// highest top and lowest underside).
++    pyramids: [GraphImage; crate::shadow_rings::HEIGHT_LEVELS],
++    closed_pyramid: GraphImage,
++    /// The pyramids hold what the levels do: not when they are new, or a frame went by without
++    /// the walk.
++    pyramids_made: Cell<bool>,
+     /// Per frame slot, the `HeightSet` the marches read.
+     sets: Vec<Buffer>,
+     /// The passes that gather the light against them.
+@@ -8838,6 +8845,25 @@ impl MeshletRenderer {
+         })?);
+         // A tile not drawn yet holds nothing: the lowest there is.
+         tops.write(0, &[0.0_f32; crate::shadow_rings::HEIGHT_TOPS_FLOATS]);
++        let pyramid = |format: vk::Format, name: &'static str| {
++            GraphImage::new(
++                device,
++                ImageDesc {
++                    width: RING_TEXELS / 2,
++                    height: RING_TEXELS / 2,
++                    format,
++                    usage: vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE,
++                    aspect: vk::ImageAspectFlags::COLOR,
++                    mip_levels: crate::shadow_rings::PYRAMID_MIPS,
++                    name,
++                },
++            )
++        };
++        let pyramids = [
++            pyramid(vk::Format::R32_SFLOAT, "heights' pyramid, fine")?,
++            pyramid(vk::Format::R32_SFLOAT, "heights' pyramid, wide")?,
++        ];
++        let closed_pyramid = pyramid(vk::Format::R16G16_SFLOAT, "plants' crowns' pyramid")?;
+         let sets = (0..FRAMES_IN_FLIGHT)
+             .map(|i| {
+                 device.create_buffer(BufferDesc {
+@@ -8863,6 +8889,9 @@ impl MeshletRenderer {
+             closed_floor: Cell::new(f64::NAN),
+             close_all: Cell::new(true),
+             tops,
++            pyramids,
++            closed_pyramid,
++            pyramids_made: Cell::new(false),
+             sets,
+             light,
+         });
+@@ -9447,6 +9476,18 @@ impl MeshletRenderer {
+                     h.close_all.set(true);
+                 }
+                 let tops = settings.spread.then(|| graph.import_buffer(&h.tops));
++                // The pyramids of highest points (D-124): with the closed crowns and the tiles'
++                // tops, which the walk reads beside them.
++                let pyramids = (settings.walk && closed.is_some() && tops.is_some()).then(|| {
++                    (
++                        std::array::from_fn(|i| graph.import(&h.pyramids[i])),
++                        graph.import(&h.closed_pyramid),
++                    )
++                });
++                let pyramid_all = pyramids.is_some() && !h.pyramids_made.replace(true);
++                if pyramids.is_none() {
++                    h.pyramids_made.set(false);
++                }
+                 let mut set = GpuHeightSet {
+                     levels: [GpuHeightLevel::none(); crate::shadow_rings::HEIGHT_LEVELS],
+                     crowns: crowns.map_or(GpuHeightLevel::none(), |_| {
+@@ -9465,7 +9506,11 @@ impl MeshletRenderer {
+                     closed_floor: (h.closed_floor.get() - camera.y) as f32,
+                     tops: tops.map_or(0, |_| h.tops.address()),
+                     closed_density: settings.closed_density.max(0.0),
+-                    pad: 0.0,
++                    closed_pyramid: pyramids
++                        .map_or(u32::MAX, |_| h.closed_pyramid.sampled().0),
++                    pyramids: std::array::from_fn(|i| {
++                        pyramids.map_or(u32::MAX, |_| h.pyramids[i].sampled().0)
++                    }),
+                 };
+                 for (i, level) in set.levels.iter_mut().enumerate() {
+                     *level = levels.ring(i).heights(camera, h.levels[i].sampled().0);
+@@ -9482,6 +9527,8 @@ impl MeshletRenderer {
+                         close,
+                         tops,
+                         drawn,
++                        pyramids,
++                        pyramid_all,
+                     },
+                 );
+                 crate::height_light::CityHeights {
+@@ -9490,6 +9537,7 @@ impl MeshletRenderer {
+                     crowns,
+                     closed,
+                     tops,
++                    pyramids,
+                 }
+             });
+         // The lamps' atlas (D-108, step 2), as the rings: what stays, laid, the movers over it.
+diff --git a/crates/forge-render/src/shadow_rings.rs b/crates/forge-render/src/shadow_rings.rs
+index 0ab7d1d4..64662355 100644
+--- a/crates/forge-render/src/shadow_rings.rs
++++ b/crates/forge-render/src/shadow_rings.rs
+@@ -629,10 +629,18 @@ pub struct GpuHeightSet {
+     pub tops: u64,
+     /// What a closed crown stops of the light through it: an extinction, per metre (#474).
+     pub closed_density: f32,
+-    /// Unused.
+-    pub pad: f32,
++    /// The closed crowns' pyramid (D-124): sampled, each texel of a level the highest top and the
++    /// lowest underside of the four under it; `u32::MAX`: none, and no march walks.
++    pub closed_pyramid: u32,
++    /// The two levels' pyramids of highest points (D-124), sampled; `u32::MAX`: none.
++    pub pyramids: [u32; HEIGHT_LEVELS],
+ }
+ 
++/// Levels of a pyramid of highest points (D-124): from two of its level's texels a side to
++/// sixty-four, a quarter of a tile. A tile's own highest point is kept apart
++/// ([`GpuHeightSet::tops`]).
++pub const PYRAMID_MIPS: u32 = 6;
++
+ /// Floats a level's tiles' highest points take (`HEIGHT_TOPS` in `heights.slang`): one a tile.
+ pub const HEIGHT_TOPS: usize = (RING_TILES * RING_TILES) as usize;
+ /// Floats of [`GpuHeightSet::tops`]: the two levels' tiles', the crowns', and the frame's
+@@ -1443,7 +1451,8 @@ mod tests {
+             assert!(camera.z > w0.z.min(w1.z) && camera.z < w0.z.max(w1.z));
+         }
+         // The record the marches read, as `HeightSet` in `heights.slang`.
+-        assert_eq!(std::mem::size_of::<GpuHeightSet>(), 168);
++        assert_eq!(std::mem::size_of::<GpuHeightSet>(), 176);
++        assert_eq!(std::mem::offset_of!(GpuHeightSet, pyramids), 168);
+         assert_eq!(std::mem::offset_of!(GpuHeightSet, closed_density), 160);
+         assert_eq!(std::mem::offset_of!(GpuHeightSet, closed), 144);
+         assert_eq!(std::mem::offset_of!(GpuHeightSet, tops), 152);
+diff --git a/demos/city-blocks/src/vars.rs b/demos/city-blocks/src/vars.rs
+index 86a14695..1fc53347 100644
+--- a/demos/city-blocks/src/vars.rs
++++ b/demos/city-blocks/src/vars.rs
+@@ -124,6 +124,7 @@ pub(crate) struct RenderVars {
+     height_lamps: Var<bool>,
+     height_crowns: Var<bool>,
+     height_undersides: Var<bool>,
++    height_walk: Var<bool>,
+     height_spread: Var<bool>,
+     /// The rings' filter and cost (`r.shadows.*`, D-108).
+     ring_search_taps: Var<i64>,
+@@ -577,6 +578,13 @@ impl Gallery {
+                  drawn, between its top and its underside, its holes filled, and dark for what \
+                  it stops (D-123). Off, every direction takes the crowns as #418 guessed them.",
+             )),
++            height_walk: s.add(Spec::bool(
++                "r.gi.heights_walk",
++                self.renderer.height_settings.walk,
++                "Light from the heights: a direction from outside every crown walks down \
++                 pyramids of highest points and cannot miss what stands in its way (D-124's \
++                 trial). Off, it takes r.gi.heights_steps.",
++            )),
+             height_spread: s.add(Spec::bool(
+                 "r.gi.heights_spread",
+                 self.renderer.height_settings.spread,
+@@ -781,6 +789,7 @@ impl Gallery {
+             lamps: s.get(v.height_lamps),
+             crowns: s.get(v.height_crowns),
+             undersides: s.get(v.height_undersides),
++            walk: s.get(v.height_walk),
+             spread: s.get(v.height_spread),
+             ..self.renderer.height_settings
+         };
+diff --git a/shaders/height_prepare.slang b/shaders/height_prepare.slang
+index 44f87a79..46e76bfd 100644
+--- a/shaders/height_prepare.slang
++++ b/shaders/height_prepare.slang
+@@ -18,7 +18,7 @@ struct Push
+ {
+     HeightSet* set;
+     float2 origin;     // close: the middle of the rectangle's first texel, relative as a march's origin: its x and z
+-    uint2 size;        // close: the rectangle's texels along x and z
++    uint2 size;        // close: the rectangle's texels along x and z; the pyramids: x, the pyramid's level
+     uint output_image; // close: storage (rg16f), the closed crowns
+     uint level;        // tops: 0 and 1, the heights' levels; 2, the crowns
+     uint2 slot;        // tops: the first tile's slot in the level's image
+@@ -109,6 +109,56 @@ void tops_main(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID, uint i
+     set[0].tops[push.level * HEIGHT_TOPS + tile.y * 8u + tile.x] = top;
+ }
+ 
++// The pyramids of highest points (D-124), which a march walks down so as not to miss what stands
++// in its way. One thread a pyramid texel of level `push.size.x`, over the tiles from `push.slot`:
++// the highest of the level's own texels under it, read straight from the level so that no pyramid
++// level waits on another. A tile is 128 pyramid texels a side at level 0 and 4 at level 5.
++[shader("compute")]
++[numthreads(8, 8, 1)]
++void pyramid_main(uint3 id : SV_DispatchThreadID)
++{
++    HeightSet* set = push.set;
++    uint mip = push.size.x;
++    uint side = TILE >> (mip + 1u);
++    uint image = set[0].levels[min(push.level, HEIGHT_LEVELS - 1u)].image;
++    if (any(id.xy >= push.tiles * side) || image == 0xFFFFFFFFu)
++        return;
++    uint2 texel = push.slot * side + id.xy;
++    uint span = 2u << mip;
++    uint2 first = texel * span;
++    float top = 0.0;
++    for (uint y = 0u; y < span; y++)
++        for (uint x = 0u; x < span; x++)
++            top = max(top, g_sampled_images_r[NonUniformResourceIndex(image)].Load(int3(int2(first + uint2(x, y)), 0)));
++    g_storage_images_r32f[NonUniformResourceIndex(push.output_image)][texel] = top;
++}
++
++// The closed crowns' pyramid: the highest top and the lowest underside of the closed crowns'
++// texels under each of its own.
++[shader("compute")]
++[numthreads(8, 8, 1)]
++void crown_pyramid_main(uint3 id : SV_DispatchThreadID)
++{
++    HeightSet* set = push.set;
++    uint mip = push.size.x;
++    uint side = TILE >> (mip + 1u);
++    if (any(id.xy >= push.tiles * side) || set[0].closed == 0xFFFFFFFFu)
++        return;
++    uint2 texel = push.slot * side + id.xy;
++    uint span = 2u << mip;
++    uint2 first = texel * span;
++    float2 bound = float2(-CROWN_NONE, CROWN_NONE);
++    for (uint y = 0u; y < span; y++)
++    {
++        for (uint x = 0u; x < span; x++)
++        {
++            float2 crown = g_sampled_images[NonUniformResourceIndex(set[0].closed)].Load(int3(int2(first + uint2(x, y)), 0)).rg;
++            bound = float2(max(bound.x, crown.x), min(bound.y, crown.y));
++        }
++    }
++    g_storage_images_rg16f[NonUniformResourceIndex(push.output_image)][texel] = bound;
++}
++
+ // The frame's ceiling near the camera from the tiles' highest points: what the levels that reach
+ // no further than the fine one hold (the wide level's tiles are read round each march,
+ // `height_ceiling`), as this frame's camera reads their heights.
+diff --git a/shaders/heights.slang b/shaders/heights.slang
+index 257ade64..b3201ea8 100644
+--- a/shaders/heights.slang
++++ b/shaders/heights.slang
+@@ -42,7 +42,8 @@ public struct HeightSet
+     public float closed_floor;  // metres to add to the closed crowns' values for a relative point's y
+     public float* tops;         // the levels' tiles' highest points and, at HEIGHT_CEILING, the frame's ceiling near the camera; null: every direction marches its whole reach
+     public float closed_density; // what a closed crown stops of the light through it, per metre (#474)
+-    public float pad;
++    public uint closed_pyramid;  // the closed crowns' pyramid (D-124), sampled: rg, the highest top and the lowest underside under each texel; 0xFFFFFFFF: none
++    public uint pyramids[HEIGHT_LEVELS]; // the levels' pyramids of highest points (D-124), sampled; 0xFFFFFFFF: none, and a march takes its steps
+ };
+ 
+ // `HeightSet::tops`: each tile's highest point as its image holds it (HEIGHT_TOPS a level: the two
+@@ -172,8 +173,176 @@ public struct HeightHit
+     public float through; // the share of the direction's light the crowns it went through let pass, up to where it ended (1: none met)
+     public float3 crown;  // with `through` under 1: the top of the first crown it went into, relative as the march's origin
+     public bool leafy;    // the march went through the crowns as #418 took them: it set out from one (a leaf, a twig), or they are not closed
++    public uint reads;    // the cells a walk looked at (D-124); 0 for a march by steps
++    public bool cut;      // a walk that ran out of reads before it ended
+ };
+ 
++// The walk down the pyramids of highest points (D-124). A cell is 2^k fine texels a side, and the
++// world's: the windows of both levels start on a tile's corner. Its widest, 64 m (a fine level's
++// tile); the most cells a direction looks at.
++static const int WALK_WIDEST = 8;
++static const uint WALK_READS = 48u;
++// The levels a pyramid holds (`PYRAMID_MIPS` in shadow_rings.rs): cells of 2 to 64 of its level's texels.
++static const int PYRAMID_LEVELS = 6;
++
++// What a level holds of the heights' highest point over the cell of 2^kl of its own texels a side
++// that holds its texel `texel`: its own texel at 0, its pyramid to PYRAMID_LEVELS, the tile's kept
++// highest point past that (the fine level alone is asked for it).
++float walk_held(HeightSet* set, uint level, int2 texel, int kl)
++{
++    if (kl <= 0)
++        return g_sampled_images_r[NonUniformResourceIndex(set[0].levels[level].image)].Load(int3(texel, 0));
++    if (kl <= PYRAMID_LEVELS)
++        return g_sampled_images_r[NonUniformResourceIndex(set[0].pyramids[level])].Load(int3(texel >> kl, kl - 1));
++    return set[0].tops[level * HEIGHT_TOPS + uint(texel.y >> 8) * 8u + uint(texel.x >> 8)];
++}
++
++// The closed crowns' bound over the cell of 2^k fine texels a side that holds their texel `texel`:
++// no crown's top over `crown_top`, no underside under `under`. Past the pyramid's widest cell, the
++// tile's highest top alone.
++void walk_crowns(HeightSet* set, int2 texel, int k, out float crown_top, out float under)
++{
++    if (k > PYRAMID_LEVELS)
++    {
++        crown_top = set[0].tops[HEIGHT_LEVELS * HEIGHT_TOPS + uint(texel.y >> 8) * 8u + uint(texel.x >> 8)] * set[0].range - set[0].crowns.bottom;
++        under = -1e30;
++        return;
++    }
++    float2 span = k <= 0
++        ? g_sampled_images[NonUniformResourceIndex(set[0].closed)].Load(int3(texel, 0)).rg
++        : g_sampled_images[NonUniformResourceIndex(set[0].closed_pyramid)].Load(int3(texel >> k, k - 1)).rg;
++    crown_top = span.x + set[0].closed_floor;
++    under = span.y + set[0].closed_floor;
++}
++
++// A march that cannot miss (D-124), for a direction that sets out from outside every crown: from
++// cell to cell of the pyramids. Over a cell's highest point, and clear of its crowns, it crosses
++// the cell whole and looks at a wider one where the edge crossed is a wider cell's; else it looks
++// at a narrower one, and at the narrowest it has met something: the heights end it, a crown takes
++// what its length there stops. Near (`fine_to`) the narrowest cell is the fine level's texel, past
++// that the wide level's. It sets out at the narrowest: a wider cell round its origin holds the
++// surface it stands on.
++//
++// It goes in fine texels on the wide level's window, whole numbers for the cells: every level's
++// window starts a whole number of tiles from it.
++HeightHit height_walk(HeightSet* set, float3 origin, float3 d, float reach, float fine_to, float grace, float start, HeightHit hit)
++{
++    HeightLevel fine_level = set[0].levels[0];
++    HeightLevel wide = set[0].levels[HEIGHT_LEVELS - 1u];
++    HeightLevel crown_level = set[0].crowns;
++    float unit = fine_level.texel;
++    bool crowns = crown_level.image != 0xFFFFFFFFu && set[0].closed != 0xFFFFFFFFu && set[0].closed_density > 0.0;
++    if (wide.image == 0xFFFFFFFFu)
++        return hit;
++    // A point's place in fine texels on the wide window, and from there each level's own texel.
++    float2 u0 = (origin.zx + wide.window) / unit;
++    float2 du = d.zx / unit;
++    float2 pace = max(abs(du), float2(1e-6));
++    int2 fine_from = int2(round((fine_level.window - wide.window) / unit));
++    int2 fine_wrap = int2(round(fine_level.wrap / unit));
++    int2 crown_from = int2(round((crown_level.window - wide.window) / unit));
++    int2 crown_wrap = int2(round(crown_level.wrap / unit));
++    int2 wide_wrap = int2(round(wide.wrap / wide.texel));
++    const int last = int(HEIGHT_TEXELS) - 2;
++    const int mask = int(HEIGHT_TEXELS) - 1;
++    float t = start;
++    int k = 0;
++    for (uint i = 0u; i < WALK_READS; i++)
++    {
++        hit.reads = i + 1u;
++        if (t >= reach)
++            return hit;
++        float2 u = u0 + du * t;
++        int2 iu = int2(floor(u));
++        float y0 = origin.y + d.y * t;
++        int2 in_fine = iu + fine_from;
++        bool fine = t < fine_to && all(in_fine >= int2(1)) && all(in_fine <= int2(last));
++        int narrowest = fine ? 0 : 2;
++        k = max(k, narrowest);
++        float top;
++        if (fine)
++            top = walk_held(set, 0u, (in_fine + fine_wrap) & mask, k) * set[0].range - fine_level.bottom;
++        else
++        {
++            int2 in_wide = iu >> 2;
++            if (any(in_wide < int2(1)) || any(in_wide > int2(last)))
++                return hit;
++            top = walk_held(set, HEIGHT_LEVELS - 1u, (in_wide + wide_wrap) & mask, k - 2) * set[0].range - wide.bottom;
++        }
++        // The cell, and the way out of it.
++        int2 corner = (iu >> k) << k;
++        int side = 1 << k;
++        float2 ahead = float2(du.x > 0.0 ? float(corner.x + side) - u.x : u.x - float(corner.x), du.y > 0.0 ? float(corner.y + side) - u.y : u.y - float(corner.y)) / pace;
++        float cross = min(ahead.x, ahead.y) + 0.02 * unit;
++        float y1 = y0 + d.y * cross;
++        float lowest = min(y0, y1);
++        bool over = lowest >= top;
++        if (over)
++            grace = 0.0;
++        if (!over && t >= grace)
++        {
++            // Under the cell's highest point: a narrower cell, or at the narrowest, the end.
++            if (k > narrowest)
++            {
++                k--;
++                continue;
++            }
++            hit.blocked = true;
++            if (y0 >= top)
++            {
++                // Down through the cell's top: the ground, or a roof.
++                float3 q = origin + d * (t + (y0 - top) / max(-d.y, 1e-6));
++                hit.at = float3(q.x, top + 0.5 * unit * float(side), q.z);
++            }
++            else
++            {
++                float flat_length = length(d.xz);
++                hit.n = flat_length > 0.2 ? float3(-d.x, 0.0, -d.z) / flat_length : -d;
++                hit.at = origin + d * max(t - 0.04 * unit, 0.0);
++            }
++            return hit;
++        }
++        float crown_top = -1e30;
++        float under = 1e30;
++        int2 in_crowns = iu + crown_from;
++        if (crowns && all(in_crowns >= int2(1)) && all(in_crowns <= int2(last)))
++            walk_crowns(set, (in_crowns + crown_wrap) & mask, k, crown_top, under);
++        if (lowest >= crown_top || max(y0, y1) <= under)
++        {
++            // Across, and wider where the edge crossed is a cell's of twice the side.
++            int edge = ahead.x <= ahead.y ? (corner.x >> k) + (du.x > 0.0 ? 1 : 0) : (corner.y >> k) + (du.y > 0.0 ? 1 : 0);
++            t += cross;
++            if (k < WALK_WIDEST && (edge & 1) == 0)
++                k++;
++            continue;
++        }
++        if (k > narrowest)
++        {
++            k--;
++            continue;
++        }
++        // In a crown at the narrowest cell: what its length between the underside and the top stops.
++        if (hit.through >= 1.0)
++            hit.crown = float3(origin.x + d.x * t, crown_top, origin.z + d.z * t);
++        float inside = cross;
++        if (abs(d.y) > 1e-4)
++        {
++            float ta = (under - y0) / d.y;
++            float tb = (crown_top - y0) / d.y;
++            inside = max(min(max(ta, tb), cross) - max(min(ta, tb), 0.0), 0.0);
++        }
++        hit.through *= exp(-set[0].closed_density * inside);
++        if (hit.through < CROWN_LEAST)
++        {
++            hit.through = 0.0;
++            return hit;
++        }
++        t += cross;
++    }
++    hit.cut = true;
++    return hit;
++}
++
+ // Marches from `origin` along the unit `d` against the heights, in `steps` steps that lengthen
+ // with the distance out to `reach` metres, the first `jitter` (0 to 1) of a step on. A step's level
+ // comes from its index: the first half read the fine level where it holds them. Open while it
+@@ -201,6 +370,8 @@ public HeightHit height_march(HeightSet* set, float3 origin, float3 d, float rea
+     hit.through = 1.0;
+     hit.crown = origin;
+     hit.leafy = true;
++    hit.reads = 0u;
++    hit.cut = false;
+     float top;
+     float texel;
+     if (!height_over(set, origin, 0u, top, texel))
+@@ -228,6 +399,9 @@ public HeightHit height_march(HeightSet* set, float3 origin, float3 d, float rea
+     float growth = pow(max(reach_own / first, 1.0), 1.0 / float(max(steps_own, 1u)));
+     // Where the fine level gives way to the wide one: half the octaves out, as a count's first half.
+     float fine_to = sqrt(first * reach);
++    // The walk (D-124), for a direction from outside every crown; a plant's own leaves keep their steps.
++    if (!hit.leafy && spread && set[0].pyramids[0] != 0xFFFFFFFFu)
++        return height_walk(set, origin, d, reach_own, fine_to, grace, first * (1.0 + 0.3 * jitter), hit);
+     float open_to = 0.0;
+     float t = first * pow(growth, jitter);
+     for (uint k = 0u; k < steps_own; k++)

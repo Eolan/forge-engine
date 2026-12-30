@@ -16423,7 +16423,7 @@ Figures and the picture: `reports/2026-12-29-low-sun-tree/`.
 
 Figures, the trial's patch, the scripts and pictures: `reports/2026-12-29-day-survey/` (`day-survey.txt`, `crowns-and-steps.txt`, `built.txt`).
 
-## D-124 — Without rays the march's far steps let in too much sky: a march that cannot miss, more steps, or leave it 🟡 (proposed 2026-12-29, #476; D-108, D-123)
+## D-124 — Without rays the march's far steps let in too much sky: a march that cannot miss, more steps, or leave it 🟡 (proposed 2026-12-29, #476; the owner 2026-12-30: "A, a trial first"; tried that day: the sky right, the pass over its bar, the day a little darker: for the owner again; D-108, D-123)
 
 **The question** (#476; the owner that evening, on what #474 left: "Yes, propose it"). Near buildings and trees the tier without rays lets in 1.2 to 1.3 times a path tracer's sky light, and at a low sun that is most of what stands over the path (the views' medians 1.09 to 1.24). A direction of the heights' march takes 24 steps out to 256 m, each 1.3 times the last: past 60 m a step is longer than a house, and one sample of it misses what stands there. Should the march be made one that cannot miss?
 
@@ -16469,3 +16469,33 @@ D-123's sixteen view-hours, the sum of the views' errors in stops against the pa
 **Recommended:** A as a trial, after #475 (the shade breaking into dots at 20 m/s is a fault a player sees; this is a level against a reference). A is kept only if its pass costs no more than a tenth over today's: at that price it takes the low sun to within a tenth of the path's and, more than that, ends the leak that two fits of this tier were made on (#418's crowns and reflectance, which #474 had to take apart). If the trial costs more, C. Not B: it pays half the pass again for a part of the gain and leaves the march as it is.
 
 **For the owner:** A (a trial first), B, or C; and #477 apart.
+
+**Tried 2026-12-30: option A** (the owner: "A, a trial first"; `reports/2026-12-30-height-walk/`, the trial kept as `trial-height-walk.patch`, nothing built). Pyramids of the two levels' highest points and of the closed crowns' highest top and lowest underside, made for a drawn tile; a direction from outside every crown walks from cell to cell of them, wider where it passes over a cell, narrower where it does not, down to the level's own texel, 48 cells at most. A plant's own leaves keep their steps. Behind a switch of its own: off, the frame is the pushed build's to the pixel.
+
+| The sky alone at 15:00, cd/m² | 24 steps | 384 steps | The walk | The path |
+|---|---|---|---|---|
+| The wood's shade: the lawn, the paving | 510, 1,258 | 447, 1,098 | 399, 939 | 400, 969 |
+| A house front in shade, the paving before it | 1,071, 1,324 | 967, 1,145 | 935, 1,089 | 858, 1,088 |
+| The garden's tree: the wall, the lawn in shade | 502, 514 | 386, 417 | 398, 410 | 360, 291 |
+
+| Sums of the errors, stops | 15:00 | Noon | Low sun | In all |
+|---|---|---|---|---|
+| 24 steps, as built | 1.601 | 1.133 | 1.768 | 4.502 |
+| The walk | 1.739 | 1.241 | 1.376 | 4.356 |
+
+| The march and its filter, ms at 1600 × 900 (two runs each) | The steps | The walk | |
+|---|---|---|---|
+| Main street | 1.36, 1.33 | 1.75, 1.78 | 1.31 times |
+| The garden's tree | 2.21, 2.20 | 2.55, 2.57 | 1.16 times |
+| The house | 1.89, 1.89 | 2.30, 2.34 | 1.23 times |
+
+- **The walk does what was asked, and better than its 384-step stand-in:** the sky at 0.97 to 1.11 of the path's where the steps give 1.22 to 1.39 (the garden's lawn, 1.41, is not the march's).
+- **The low sun is right:** the five views' medians at 0.99 to 1.12 of the path's (1.09 to 1.24).
+- **The day is darker, as measured beforehand:** its open views at 0.86 to 0.88 of the path's (0.90 to 0.93), the main street at 0.94. With the sky right, what the tier lacks shows whole: the light a blocked direction's face sends back.
+- **It is over the bar:** 1.16 to 1.31 times today's pass, 0.35 to 0.45 ms more. A direction looks at 16 to 18 cells where it took 24 steps, but a cell costs more than a step and a group of threads waits for its longest walk; 0.6 to 2.9 % of the directions run out at 48.
+- **Tried to bring it down:** from 1.7 to 1.8 times as first written. At most 24 cells: 1.14 to 1.22 times, and the walls leak. Cells no narrower than a sixteenth of the way out: 1.13 to 1.26, the sky a little under the path's; no narrower than an eighth: 1.03 to 1.12, and the wood's sky at 0.8. A narrowest cell picked by the distance is also near the pattern of NVIDIA's US 9,111,393 (D-119): not for a build without the owner's word.
+- **Not done:** the validation layers and a glide with the walk on; the crowns' pyramid by tile.
+
+**Recommended now:** C, by this entry's own bar, and the walk kept as its patch. Alone it buys the low sun with a tenth of the day's open light and a fifth to a third of the pass. It is worth its price the day the bounce is put right: what a blocked direction's face sends back is then the tier's whole gap by day (0.86 to 0.94 of the path's), and a fit of it on a leaking march would have to be taken apart again, as #474 took #418's apart. That is a proposal of its own.
+
+**For the owner, again:** C (leave it: the tier's limit recorded, the walk kept as a patch), or go on to the bounce, with the walk under it.
