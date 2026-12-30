@@ -13366,7 +13366,21 @@ assumption fails, and it failed exactly where the owner saw it. Found by turning
 - **Kept: 1 cm.** Two still views against the finest cut at one exposure: 0.36 % and 0.13 % of the pixels over 2 codes, the level of two runs of one setting. At 3 cm one of the two views changed over 20 % of its pixels for 113 MiB more.
 - **What the error is:** in the mesh's own metres, and each level's against the one below, not the distance from the finest. A host whose instances are larger than their mesh divides it by their largest scale (the shadow rays' start grows with the instance's scale): done so, the flight reads the same (5,376 MiB, 75.6 %).
 - **The room's slack:** sized by the cuts, the room no longer holds twice what is taken; a host keeps its own margin for the holes that coming and going leave (the flight took 25.2 M vertices at most of 32.2 M).
-- **Left:** the structures themselves are built without compaction.
+- **Left:** the structures themselves are built without compaction. (Done 2026-12-30, below.)
+
+**Amended 2026-12-30: the rays' structures compacted.** The driver sizes a build for its worst case. Each mesh's structure is now copied into one of the size it needs and the first is dropped (`Device::build_blases_compacted`): a fixed scene's at load, a streamed scene's new meshes' in their edit, off the frames. A structure comes out at about a third of its size (0.34 in the village, 0.35 in the private district). `FORGE_NO_BLAS_COMPACTION=1` leaves them as built.
+- **Measured, streamed:** the city flight in real time, 6,200 frames at 2560 x 1440 under DLSS Quality, the pool at 1,536 MiB, on the engine of 2026-11-11 with this change; two flights as built, three compacted:
+
+| | Geometry | Card memory in use | p50 / p99 | Frames over 33 ms |
+|---|---|---|---|---|
+| as built | 5,426 and 5,420 MiB | 10,877 and 11,133 MiB | 10.4 / 13.9 and 10.2 / 13.5 ms | 3 and 4 |
+| compacted | 4,656, 4,654 and 4,704 MiB | 10,109, 10,111 and 10,174 MiB | 10.5 / 13.2, 10.2 / 13.1 and 10.3 / 13.3 ms | 4, 3 and 4 |
+
+- **Measured, fixed:** the village at 600 m, 1920 x 1080, two runs each way from the air and on the main street. Its meshes' structures 145 to 49 MiB, every structure 175 to 79 MiB; the pictures the same to the pixel; the frame 8.31 and 8.39 ms as built, 8.58 and 8.38 compacted (the air), 11.19 and 11.22 against 11.13 and 11.10 (the street). The copies take 20 ms of the load.
+- **What it costs an edit:** two more submissions, 7 to 9 ms at the median and 29 at most, on the worker's thread, most of it waiting for its turn on the compute queue. The edits as a whole take as long as before (their mean 11 to 14 ms against 11 to 12).
+- **What the card gets back** depends on the allocator's 256 MiB blocks: 770 to 1,020 MiB in the district, 2 MiB in the village, whose 96 MiB are free inside blocks it keeps.
+- **Short of memory** for the copies, the structures are kept as built and the log says so. Both copies stand until the second is done, so a load's peak is higher by the compacted size.
+- **Not compacted:** the crowns' volumes (boxes, D-114), the skinned meshes' structures (refitted every frame), the top-level ones.
 
 **Amended 2026-11-11: a streamed scene's small meshes share pages (#387 for the edits).** A built scene packed its small meshes into shared pages; a mesh an edit brought took whole pages of its own, one at least pinned for its roots. The private district holds 16,000 meshes at once in its centre, most of a few kilobytes: their roots alone filled the 16,384 pages, pieces were refused (up to 768 in one update), and what was left for the finer pages thrashed.
 - **Now:** a mesh whose clusters fill at most half a page takes no page of its own (`SceneEditor::add_mesh`). Its bytes go at an offset of a page pinned for the small meshes, the first with room; its records point there; the page leaves with its last mesh. `FORGE_NO_PAGE_PACKING=1` gives each mesh its pages back, in a built scene and in the edits alike. `SceneEditor::mesh_pinned_bytes` says what a mesh keeps resident, `SceneEditor::page_room` what the pool has left.

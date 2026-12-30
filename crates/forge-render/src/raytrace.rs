@@ -588,6 +588,20 @@ pub struct SceneRays {
     materials: u64,
 }
 
+/// The meshes' bottom-level structures, compacted: made off the frames and kept as long as their
+/// meshes, they are most of what a scene's rays hold. `FORGE_NO_BLAS_COMPACTION=1` leaves them
+/// as built, for the A/B.
+pub(crate) fn build_mesh_blases(
+    device: &Arc<Device>,
+    meshes: &[BlasTriangles<'_>],
+) -> Result<Vec<AccelerationStructure>> {
+    if std::env::var("FORGE_NO_BLAS_COMPACTION").is_ok_and(|v| v != "0") {
+        device.build_blases(meshes, "mesh BLAS")
+    } else {
+        device.build_blases_compacted(meshes, "mesh BLAS")
+    }
+}
+
 impl SceneRays {
     /// The scene's material table, at `address`: the instance passes mark an instance whose
     /// rows are all opaque (no cut-out, no jelly), so the rays skip their query loop for it
@@ -666,7 +680,7 @@ impl SceneRays {
                 }),
             })
             .collect();
-        let blases = device.build_blases(&statics, "mesh BLAS")?;
+        let blases = build_mesh_blases(device, &statics)?;
         if let (Some(baked), Some(micromap)) = (opacity, &micromap) {
             let s = &baked.stats;
             tracing::info!(

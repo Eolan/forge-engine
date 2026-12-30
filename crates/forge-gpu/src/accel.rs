@@ -216,18 +216,22 @@ impl Device {
         geometries: Vec<(vk::AccelerationStructureGeometryKHR<'static>, u32)>,
         ty: vk::AccelerationStructureTypeKHR,
         opacity: Option<(Arc<OpacityMicromap>, Vec<OpacityLink>)>,
+        compact: bool,
         name: &str,
     ) -> Result<Build> {
         let loader = self.acceleration()?;
         let descriptions: Vec<_> = geometries.iter().map(|g| g.0).collect();
         let primitives: Vec<u32> = geometries.iter().map(|g| g.1).collect();
         // An instance may turn the micromaps off (one whose rows the maps were not made from).
-        let flags = if opacity.is_some() {
+        let mut flags = if opacity.is_some() {
             vk::BuildAccelerationStructureFlagsKHR::PREFER_FAST_TRACE
                 | vk::BuildAccelerationStructureFlagsKHR::ALLOW_DISABLE_OPACITY_MICROMAPS_EXT
         } else {
             vk::BuildAccelerationStructureFlagsKHR::PREFER_FAST_TRACE
         };
+        if compact {
+            flags |= vk::BuildAccelerationStructureFlagsKHR::ALLOW_COMPACTION;
+        }
         let (micromap, links) = opacity.map_or((None, Vec::new()), |(m, l)| (Some(m), l));
         let info = vk::AccelerationStructureBuildGeometryInfoKHR::default()
             .ty(ty)
@@ -372,6 +376,159 @@ impl Device {
         meshes: &[BlasTriangles<'_>],
         name: &str,
     ) -> Result<Vec<AccelerationStructure>> {
+        self.build_blases_as(meshes, false, name)
+    }
+
+    /// [`Device::build_blases`], each structure then copied into one of the size it needs
+    /// (the driver sizes a build for its worst case): two more submissions, for the builds a
+    /// scene keeps a long time and makes off the frames. Both copies stand until the second is
+    /// done; where there is no room for the second, the structures are given as built.
+    pub fn build_blases_compacted(
+        self: &Arc<Self>,
+        meshes: &[BlasTriangles<'_>],
+        name: &str,
+    ) -> Result<Vec<AccelerationStructure>> {
+        let built = self.build_blases_as(meshes, true, name)?;
+        self.compacted(built, name)
+    }
+
+    /// Copies each of `built` (structures built to allow it) into one of its compacted size and
+    /// waits for the copies; the structures given are dropped. If that fails, they are given back.
+    fn compacted(
+        self: &Arc<Self>,
+        built: Vec<AccelerationStructure>,
+        name: &str,
+    ) -> Result<Vec<AccelerationStructure>> {
+        if built.is_empty() {
+            return Ok(built);
+        }
+        let start = std::time::Instant::now();
+        let loader = self.acceleration()?;
+        let count = built.len() as u32;
+        let kind = vk::QueryType::ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR;
+        let info = vk::QueryPoolCreateInfo::default()
+            .query_type(kind)
+            .query_count(count);
+        // SAFETY: a query pool on a live device, destroyed below on every path.
+        let pool = unsafe { self.raw().create_query_pool(&info, None)? };
+        let made = (|| -> Result<Vec<AccelerationStructure>> {
+            let sources: Vec<vk::AccelerationStructureKHR> = built.iter().map(|b| b.raw).collect();
+            // SAFETY: host query reset is on (the timers' too); the pool is live and unused.
+            unsafe { self.raw().reset_query_pool(pool, 0, count) };
+            self.execute_transient_on(QueueKind::Compute, |_, cb| {
+                // SAFETY: the structures are built (their builds were waited for) and allow
+                // compaction; one query each.
+                unsafe {
+                    loader
+                        .cmd_write_acceleration_structures_properties(cb, &sources, kind, pool, 0);
+                }
+            })?;
+            let mut sizes = vec![0_u64; built.len()];
+            // SAFETY: the submission that wrote the queries was waited for.
+            unsafe {
+                self.raw().get_query_pool_results(
+                    pool,
+                    0,
+                    &mut sizes,
+                    vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT,
+                )?;
+            }
+            let mut compact = Vec::with_capacity(built.len());
+            for (source, &size) in built.iter().zip(&sizes) {
+                let buffer = self.create_buffer(BufferDesc {
+                    size: size.max(1),
+                    usage: vk::BufferUsageFlags::ACCELERATION_STRUCTURE_STORAGE_KHR,
+                    location: MemoryLocation::GpuOnly,
+                    category: MemoryCategory::Geometry,
+                    name,
+                })?;
+                let create = vk::AccelerationStructureCreateInfoKHR::default()
+                    .buffer(buffer.raw())
+                    .size(size.max(1))
+                    .ty(vk::AccelerationStructureTypeKHR::BOTTOM_LEVEL);
+                // SAFETY: the buffer is live, large enough and has the storage usage.
+                let raw = unsafe { loader.create_acceleration_structure(&create, None)? };
+                let address_info = vk::AccelerationStructureDeviceAddressInfoKHR::default()
+                    .acceleration_structure(raw);
+                // SAFETY: `raw` is a live structure.
+                let address =
+                    unsafe { loader.get_acceleration_structure_device_address(&address_info) };
+                self.set_name(raw, name);
+                compact.push(AccelerationStructure {
+                    device: Arc::clone(self),
+                    raw,
+                    buffer,
+                    address,
+                    _micromap: source._micromap.clone(),
+                });
+            }
+            let build = vk::PipelineStageFlags2::ACCELERATION_STRUCTURE_BUILD_KHR;
+            let before = [vk::MemoryBarrier2::default()
+                .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+                .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
+                .dst_stage_mask(build)
+                .dst_access_mask(vk::AccessFlags2::ACCELERATION_STRUCTURE_READ_KHR)];
+            let after = [vk::MemoryBarrier2::default()
+                .src_stage_mask(build)
+                .src_access_mask(vk::AccessFlags2::ACCELERATION_STRUCTURE_WRITE_KHR)
+                .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+                .dst_access_mask(vk::AccessFlags2::ACCELERATION_STRUCTURE_READ_KHR)];
+            self.execute_transient_on(QueueKind::Compute, |raw, cb| {
+                // SAFETY: recorded into the transient command buffer; the sources and their
+                // copies outlive the call, which waits for the fence.
+                unsafe {
+                    raw.cmd_pipeline_barrier2(
+                        cb,
+                        &vk::DependencyInfo::default().memory_barriers(&before),
+                    );
+                    for (source, copy) in built.iter().zip(&compact) {
+                        loader.cmd_copy_acceleration_structure(
+                            cb,
+                            &vk::CopyAccelerationStructureInfoKHR::default()
+                                .src(source.raw)
+                                .dst(copy.raw)
+                                .mode(vk::CopyAccelerationStructureModeKHR::COMPACT),
+                        );
+                    }
+                    raw.cmd_pipeline_barrier2(
+                        cb,
+                        &vk::DependencyInfo::default().memory_barriers(&after),
+                    );
+                }
+            })?;
+            Ok(compact)
+        })();
+        // SAFETY: every submission that used the pool was waited for.
+        unsafe { self.raw().destroy_query_pool(pool, None) };
+        // The structures as built are whole: short of memory for the copies, they are kept.
+        let made = match made {
+            Ok(made) => made,
+            Err(error) => {
+                tracing::warn!(structures = count, %error, "{name}: left as built, not compacted");
+                return Ok(built);
+            }
+        };
+        let kib = |s: &[AccelerationStructure]| s.iter().map(|b| b.size()).sum::<u64>() >> 10;
+        tracing::debug!(
+            structures = count,
+            built_kib = kib(&built),
+            compacted_kib = kib(&made),
+            ms = format_args!("{:.1}", start.elapsed().as_secs_f64() * 1e3),
+            "{name}: compacted"
+        );
+        Ok(made)
+    }
+
+    fn build_blases_as(
+        self: &Arc<Self>,
+        meshes: &[BlasTriangles<'_>],
+        compact: bool,
+        name: &str,
+    ) -> Result<Vec<AccelerationStructure>> {
+        // A build command of no structure is not a valid one.
+        if meshes.is_empty() {
+            return Ok(Vec::new());
+        }
         let input = vk::BufferUsageFlags::ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_KHR;
         // Every mesh's positions in one buffer and its indices in another: two uploads, not
         // two a mesh. Each upload waits for its submission, which queues behind the frames in
@@ -460,6 +617,7 @@ impl Device {
                 geometries,
                 vk::AccelerationStructureTypeKHR::BOTTOM_LEVEL,
                 micromap.map(|m| (m, links)),
+                compact,
                 name,
             )?);
             first_position += mesh.positions.len() as u64;
@@ -510,6 +668,7 @@ impl Device {
                 vec![(geometry, set.boxes.len() as u32)],
                 vk::AccelerationStructureTypeKHR::BOTTOM_LEVEL,
                 None,
+                false,
                 name,
             )?);
             first += set.boxes.len() as u64;
@@ -676,6 +835,7 @@ impl Device {
             vec![(geometry, count)],
             vk::AccelerationStructureTypeKHR::TOP_LEVEL,
             None,
+            false,
             name,
         )?;
         self.run_builds(std::slice::from_ref(&build))?;
@@ -1125,4 +1285,75 @@ pub(crate) fn dynamic_tlas_build(
         vk::AccelerationStructureBuildRangeInfoKHR::default()
             .primitive_count(count.min(tlas.capacity)),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::headless::{Headless, shaders_of};
+
+    /// A GPU test (`FORGE_GPU_TESTS=1`): structures compacted hold no more than as built, in
+    /// the order given, each at an address of its own, with no validation error on the way.
+    #[test]
+    fn compacted_structures_are_no_larger_than_built() {
+        let Some(gpu) = Headless::for_test(shaders_of(env!("CARGO_MANIFEST_DIR"))) else {
+            return;
+        };
+        if gpu.device.acceleration_loader().is_none() {
+            return;
+        }
+        // Grids of `n` by `n` quads over a bumpy sheet, one far larger than the others.
+        let grid = |n: u32| {
+            let positions: Vec<[f32; 3]> = (0..=n)
+                .flat_map(|z| {
+                    (0..=n).map(move |x| [x as f32, ((x * 7 + z * 3) % 5) as f32, z as f32])
+                })
+                .collect();
+            let indices: Vec<u32> = (0..n)
+                .flat_map(|z| (0..n).map(move |x| z * (n + 1) + x))
+                .flat_map(|a| [a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1])
+                .collect();
+            (positions, indices)
+        };
+        let grids = [grid(1), grid(64), grid(5)];
+        let meshes: Vec<BlasTriangles<'_>> = grids
+            .iter()
+            .map(|(positions, indices)| BlasTriangles {
+                positions,
+                indices,
+                opaque: (indices.len() / 3) as u32,
+                opacity: None,
+            })
+            .collect();
+        let built = gpu
+            .device
+            .build_blases(&meshes, "test BLAS")
+            .expect("the builds");
+        let compact = gpu
+            .device
+            .build_blases_compacted(&meshes, "test BLAS")
+            .expect("the compacted builds");
+        assert_eq!(compact.len(), built.len());
+        for (c, b) in compact.iter().zip(&built) {
+            assert!(
+                c.size() > 0 && c.size() <= b.size(),
+                "{} > {}",
+                c.size(),
+                b.size()
+            );
+        }
+        assert!(compact[1].size() > compact[2].size() && compact[1].size() > compact[0].size());
+        let mut addresses: Vec<u64> = compact.iter().map(|c| c.address()).collect();
+        addresses.sort_unstable();
+        addresses.dedup();
+        assert_eq!(addresses.len(), compact.len());
+        assert!(addresses[0] != 0);
+        assert!(
+            gpu.device
+                .build_blases_compacted(&[], "no BLAS")
+                .expect("no build")
+                .is_empty()
+        );
+        gpu.finish().expect("no validation error");
+    }
 }

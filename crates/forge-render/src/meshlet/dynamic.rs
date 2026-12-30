@@ -1457,8 +1457,7 @@ impl SceneEditor {
                 })
                 .collect();
             blases.extend(
-                device
-                    .build_blases(&triangles, "mesh BLAS")?
+                raytrace::build_mesh_blases(&device, &triangles)?
                     .into_iter()
                     .map(Some),
             );
