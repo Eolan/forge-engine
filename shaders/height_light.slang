@@ -545,8 +545,21 @@ void temporal_main(uint3 id : SV_DispatchThreadID)
     float4 kept = g_sampled_images[NonUniformResourceIndex(push.last_image)].SampleLevel(g_samplers[SAMPLER_LINEAR_CLAMP], last_uv, 0.0);
     float frames = g_sampled_images[NonUniformResourceIndex(push.last_count_image)].SampleLevel(g_samplers[SAMPLER_NEAREST_CLAMP], last_uv, 0.0).r;
     // Another surface, nothing kept, or a value that is no number (kept, it would stay for good).
-    if (!(abs(kept_z - z) <= 0.05 * z) || !(frames >= 1.0) || any(isnan(kept)) || any(isinf(kept)))
+    // The same surface stood at another depth in the last frame's view where the camera has moved
+    // along it: `before` comes from this frame's clip space over its w, so its w is the last
+    // frame's depth over this one's. Against this frame's depth, a camera gliding forward at 20 m/s
+    // (a third of a metre a frame) lost the history of everything nearer than 7 m, and the shade
+    // there showed each frame's few directions as dots (#475).
+    float last_z = z * before.w;
+    if (!(abs(kept_z - last_z) <= 0.05 * last_z) || !(frames >= 1.0) || any(isnan(kept)) || any(isinf(kept)))
         return;
+    // What was gathered while the surface stood further off was gathered coarser: a marched pixel
+    // covered more of it, by the square of how much further. As the camera comes nearer, the
+    // frames kept count for that much less, so the history shortens with the approach: kept whole
+    // at 20 m/s, the shade near the camera was 13 % too light, of light gathered 10 to 20 m back.
+    float nearer = z / last_z;
+    if (nearer < 0.999)
+        frames = max(frames * nearer * nearer, 1.0);
     if (none)
     {
         result[id.xy] = kept;

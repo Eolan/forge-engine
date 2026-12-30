@@ -1,0 +1,70 @@
+Without rays the shade under trees broke into dots at 20 m/s: the history's depth test (#475)
+2026-12-30, RTX 5060 Laptop, the serial frame, the village at 600 m, 800 x 450, one exposure
+(EV100 11), linear captures. The tree as pushed: 528103e0. A glide straight ahead by --dolly, the
+frame taken at 1200 of 1260 while still moving:
+  20 m/s  --view=-79.8,1.7,128.0,0,0 --dolly 20     5 m/s  --view=-79.8,1.7,-172.0,0,0 --dolly 5
+  standing  --view=-79.8,1.7,-272.0,0,0 (frame 560 of 600)
+rough.py gives a region's mean and how rough it is: the mean difference between a pixel and its
+four neighbours' mean, as a share of the region's mean (it needs boxlum.py of
+reports/2026-12-29-day-survey/ beside it).
+
+1. The cause
+   The heights' light (D-108 step 6) marches one half-resolution pixel in four a frame, four
+   directions each, and a history pass (temporal_main, height_light.slang) averages each pixel
+   with what its place held over up to 64 frames, where the depth kept there says it is the same
+   surface: within 5 % of the pixel's depth. It compared the kept depth with the pixel's depth in
+   this frame. A surface the camera moves towards stood further off in the last frame, by what
+   the camera moved along its view: a third of a metre a frame at 20 m/s. Everything nearer than
+   6.7 m was then another surface by the test (1.7 m at 5 m/s, which the view does not hold), its
+   history was thrown away every frame, and it showed one frame's few directions: dots.
+   With the heights' light off the glide's shade is clean (reports/2026-12-29-day-survey/built.txt,
+   5); with D-123's switches off the dots are the same: an old fault.
+
+2. The fix, in two parts
+   a. The kept depth is compared with the depth the last frame saw: this frame's depth times the
+      w of the point taken to the last frame's clip space (it is taken there from this frame's
+      clip space over its w, so its w is the last depth over this one).
+   b. Kept whole, the history then lags: half of it was gathered while the surface stood 10 to
+      20 m further off, where a marched pixel covered far more of it, and the shade near the
+      camera came out 16 % too light. As a surface comes nearer the frames kept count for the
+      square of how much nearer: the history shortens with the approach, to about 8 frames at
+      5 m and 20 m/s, 30 at 20 m, the whole 64 standing.
+
+3. Measured against the level to match: 32 directions a pixel and no history
+                                     shade, left        shade, right       sunlit paving      the lawn's far strip
+   20 m/s
+     the level to match              1368   2.03 %      3236   2.07 %      6402   1.34 %      5347   2.07 %
+     before                          1389   4.80 %      3193   2.98 %      6335   1.86 %      5430   2.25 %
+     a alone (the history whole)     1591   1.18 %      3635   1.76 %      6700   1.27 %      5162   1.86 %
+     a and b (kept)                  1377   2.05 %      3276   1.98 %      6406   1.36 %      5120   1.88 %
+     a, and b by the cube            1356   2.58 %      3228   2.14 %      6372   1.42 %      5103   1.90 %
+     a, and b by the fourth power    1355   2.90 %      3216   2.26 %      6361   1.48 %      5092   1.92 %
+   5 m/s
+     the level to match              1328   2.27 %      4363   2.34 %      6895   1.52 %      4880   2.23 %
+     before                          1352   1.43 %      4386   2.12 %      6895   1.44 %      5100   2.27 %
+     a and b                         1336   1.60 %      4373   2.14 %      6877   1.46 %      5036   2.28 %
+   (cd/m2 means, then the roughness.) The whole frame against the level to match, the mean of
+   |log2| over 16-pixel blocks: 20 m/s 0.075 -> 0.073 stops, 5 m/s 0.062 -> 0.057.
+   - At 20 m/s the near shade is as rough as the level to match (the paving's own joints, blurred
+     by the motion), and at its level: 1377 for 1368.
+   - The lawn's far strip, where the lawn meets a hedge, goes from 1.5 % over to 4 % under at
+     20 m/s and from 4.5 % over to 3 % over at 5 m/s: the history's one sample across the hedge's
+     edge, not looked into further.
+   Standing: 0 of 360 000 pixels differ from the build before.
+
+4. Pictures
+   shade-at-20.png           the glide at 20 m/s: before, now, the level to match
+   test-window-and-game.png  a measurement window (the exposure fixed at EV 11) beside the game's
+                             own metered frame (EV 13.1), for the owner's question of that day
+
+5. Met on the way
+   The screen's near light keeps its history by the same test (screen_gi.slang: the kept depth
+   against this frame's). Its light is a small term and the glide shows nothing of it; filed apart
+   as #478.
+
+6. Checks
+   The gate: 65 suites. Every demo started on both tiers (the planet fails for its assets, not
+   on this machine). The map check with rays: 13 of 13 views at 0 by day and by night. Without
+   rays the ten standing views are at 0 and the three walked paths change, as meant: by day the
+   walk's mean 0.0042, the way into the house 0.0027, the vault 0.0077; by night 0.0006 to
+   0.0015. Both sets accepted again on this machine.

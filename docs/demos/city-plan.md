@@ -3348,6 +3348,15 @@ light on by its own reflectance, the village's plaster at 0.7 (`r.gi.heights_clo
 path's, and 0.94 and 0.92 by day; the hedge beside it 0.75 → 0.94. Over the six views at three
 hours, nearer the path in 14 of 16.
 
+**The shade at speed (#475, 2026-12-30).** Gliding at 20 m/s, the shade under trees broke into
+dark dots near the camera: the light's history was kept by a depth test that took no account of
+the camera's own move, and everything nearer than 6.7 m lost it every frame. The test now goes
+by the depth the last frame saw, and the history shortens as a surface comes nearer. The near
+shade's roughness at 20 m/s: 4.80 → 2.05 %, where 32 directions a pixel give 2.03; standing,
+nothing changes.
+
+![The shade under trees gliding at 20 m/s without rays: before, now, and the level to match](images/city-plan-village-shade-at-speed.png)
+
 ![The main street and a house front at 15:00 without rays: before, now, and the path-traced reference](images/city-plan-village-shade-no-rays.png)
 
 ## The village's surroundings (D-113, #434, 2026-12-09)
