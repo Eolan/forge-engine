@@ -1536,6 +1536,11 @@ impl Gallery {
         if let Some(reflectance) = look.height_wall_reflectance {
             renderer.height_settings.wall_reflectance = reflectance;
         }
+        // The bounce in the look's colour, and then no colour from the street cubes (#480).
+        if let Some(blue) = look.height_bounce_blue {
+            renderer.height_settings.bounce_blue = blue;
+            renderer.height_settings.cube_tint = false;
+        }
         if let Some((darken, brighten)) = look.exposure_speeds {
             auto_exposure.speed_darken = darken;
             auto_exposure.speed_brighten = brighten;

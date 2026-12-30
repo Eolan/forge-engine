@@ -289,6 +289,7 @@ static const uint OPTION_RING_FAR = 1u << 18;
 static const float HEIGHT_COLOUR_SHARE = 0.75;
 static const uint OPTION_HEIGHT_COLOUR = 1u << 26; // the heights' light in the street cubes' colour where one stands (#420, `r.gi.heights_cube_colour`)
 static const uint OPTION_RING_HEIGHTS = 1u << 25; // a ring's draw that is the heights seen from above (D-108 step 6)
+static const uint OPTION_HEIGHT_OWN_COLOUR = 1u << 31; // with OPTION_HEIGHT_COLOUR: the heights' light keeps its own colour, the street cubes lay none on it (#480, `r.gi.heights_cube_tint`)
 static const uint OPTION_HEIGHT_PLANTS = 1u << 30; // a plant's own leaves and bark take the heights' light, read as their crown's (#462, `r.gi.heights_plants`)
 static const uint OPTION_RING_CROWNS = 1u << 27;  // a ring's draw that is the plants' tops seen from above (#418): what the heights leave out, and nothing else
 static const uint OPTION_RING_ORTHO = 1u << 19;
@@ -5243,7 +5244,10 @@ float3 sun_light(Frame* f, float3 albedo, float3 n, float3 geometric, float spec
                 bool colour_on = (f[0].options & OPTION_HEIGHT_COLOUR) != 0u;
                 bool plant = (f[0].options & OPTION_HEIGHT_LIGHT) != 0u && !g_in_heights;
                 bool streets = (!gathered && !(plant && colour_on)) || (f[0].options & OPTION_HEIGHT_STREETS) != 0u;
-                bool coloured = !streets && colour_on;
+                // Not where the heights' light has a colour of its own (#480): the cubes' is
+                // the colour of where the camera has been, and a white front reached across a
+                // lawn stood mint green by a cube 28 m back.
+                bool coloured = !streets && colour_on && (f[0].options & OPTION_HEIGHT_OWN_COLOUR) == 0u;
                 float4 rooms;
                 float4 round = cube_ambient_both(f[0].reflection_cubes, world, n, n, (f[0].options & OPTION_CUBE_FACE) != 0u, !streets && !coloured, rooms);
                 float4 room = streets ? round : rooms;

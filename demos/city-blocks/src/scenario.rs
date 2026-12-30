@@ -120,6 +120,12 @@ pub struct Look {
     /// (`HeightLightSettings::wall_reflectance`, `r.gi.heights_wall_reflectance`, #474); none,
     /// as `height_reflectance`.
     pub height_wall_reflectance: Option<f32>,
+    /// Without rays, the blue of what a direction meets sends back, against a grey's
+    /// (`HeightLightSettings::bounce_blue`, `r.gi.heights_bounce_blue`, #480); none, grey, and
+    /// the street cubes' colour laid on the light. A look that says it has the light keep its own
+    /// colour (`HeightLightSettings::cube_tint` off): the same at a place however the camera
+    /// came to it.
+    pub height_bounce_blue: Option<f32>,
     /// With `metered`: how fast the exposure darkens and brightens the image, per second
     /// (`AutoExposure::speed_darken`, `speed_brighten`); none, their defaults.
     pub exposure_speeds: Option<(f32, f32)>,
@@ -201,6 +207,7 @@ impl Default for Look {
             shade_adapt: None,
             height_reflectance: None,
             height_wall_reflectance: None,
+            height_bounce_blue: None,
             exposure_speeds: None,
             ray_glow: None,
             particle_lamps: false,

@@ -119,6 +119,8 @@ pub(crate) struct RenderVars {
     /// The street cubes' ambient light over it, else left out.
     height_street_cubes: Var<bool>,
     height_cube_colour: Var<bool>,
+    height_cube_tint: Var<bool>,
+    height_bounce_blue: Var<f64>,
     height_plants: Var<bool>,
     height_panes: Var<bool>,
     height_lamps: Var<bool>,
@@ -543,6 +545,17 @@ impl Gallery {
                  stands (what the shade faces, the sunlit paving and the lawn), not the grey of \
                  a blocked direction's guessed reflectance (#420).",
             )),
+            height_cube_tint: s.add(Spec::bool(
+                "r.gi.heights_cube_tint",
+                self.renderer.height_settings.cube_tint,
+                "Light from the heights, with r.gi.heights_cube_colour: the street cubes' colour                  laid on it. Off where the look gives the bounce a colour (#480): a cube stands                  where the camera has been, and a white front reached across a lawn stood green.",
+            )),
+            height_bounce_blue: s.add(Spec::float(
+                "r.gi.heights_bounce_blue",
+                f64::from(self.renderer.height_settings.bounce_blue),
+                0.2..=1.5,
+                "Light from the heights: the blue of what a blocked direction sends back,                  against a grey's of the same luminance (#480); 1, grey.",
+            )),
             height_panes: s.add(Spec::bool(
                 "r.gi.heights_panes",
                 self.renderer.height_settings.panes,
@@ -776,6 +789,8 @@ impl Gallery {
             steps: s.get(v.height_steps) as u32,
             street_cubes: s.get(v.height_street_cubes),
             cube_colour: s.get(v.height_cube_colour),
+            cube_tint: s.get(v.height_cube_tint),
+            bounce_blue: s.get(v.height_bounce_blue) as f32,
             plants: s.get(v.height_plants),
             panes: s.get(v.height_panes),
             lamps: s.get(v.height_lamps),

@@ -3348,6 +3348,19 @@ light on by its own reflectance, the village's plaster at 0.7 (`r.gi.heights_clo
 path's, and 0.94 and 0.92 by day; the hedge beside it 0.75 → 0.94. Over the six views at three
 hours, nearer the path in 14 of 16.
 
+**The shade's colour by the bounce's own (#480, 2026-12-30).** The street cubes' colour was the
+colour of where the camera had been: a cube is made every 32 m of the way and stands for 40 m
+round, and a white house front reached across a lawn stood mint green by the cube 28 m back
+(its red and blue a fifth and a quarter under a path's), while the same front started at was
+neutral. In the village what a blocked direction sends back now has the look's own colour, its
+blue 0.6 of a grey's (`r.gi.heights_bounce_blue`), and the cubes lay none on it
+(`r.gi.heights_cube_tint`). The front is the same walked up to or started at (each channel within
+1 %), and over six views at three hours the colour is nearer a path's in 11 of 16 (the errors'
+sum 2.16 → 1.93 stops), the amounts as before. The panes' reflections still come from those
+cubes.
+
+![A house front without rays, walked up to across a lawn before and now, started at, and the path-traced reference](images/city-plan-village-house-front-colour.png)
+
 **The shade at speed (#475, 2026-12-30).** Gliding at 20 m/s, the shade under trees broke into
 dark dots near the camera: the light's history was kept by a depth test that took no account of
 the camera's own move, and everything nearer than 6.7 m lost it every frame. The test now goes

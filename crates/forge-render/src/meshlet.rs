@@ -947,6 +947,9 @@ const OPTION_FULLER_CUTOUTS: u32 = 1 << 29;
 /// `options`, with the heights' light: it takes the street cubes' colour where one stands
 /// (`OPTION_HEIGHT_COLOUR`, #420).
 const OPTION_HEIGHT_COLOUR: u32 = 1 << 26;
+/// `options`, with `OPTION_HEIGHT_COLOUR`: the heights' light keeps its own colour, the street
+/// cubes lay none on it (`OPTION_HEIGHT_OWN_COLOUR`, #480).
+const OPTION_HEIGHT_OWN_COLOUR: u32 = 1 << 31;
 /// `options`, with the heights' light: a plant's own leaves and bark take it, read as their
 /// crown's (`OPTION_HEIGHT_PLANTS`, #462).
 const OPTION_HEIGHT_PLANTS: u32 = 1 << 30;
@@ -7069,6 +7072,11 @@ impl MeshletRenderer {
                     OPTION_HEIGHT_LIGHT
                         | if self.height_settings.cube_colour {
                             OPTION_HEIGHT_COLOUR
+                        } else {
+                            0
+                        }
+                        | if self.height_settings.cube_colour && !self.height_settings.cube_tint {
+                            OPTION_HEIGHT_OWN_COLOUR
                         } else {
                             0
                         }

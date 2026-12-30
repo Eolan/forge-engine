@@ -76,6 +76,9 @@ struct Gather
     float4 lamp_origin;             // xyz: where the heights' camera stands in the scene's frame, the lamps'
     uint lamp_count;
     float lamp_units;               // a lux in the resolve's units
+    // The colour of what a blocked direction sends back (#480): its red one, its luminance one.
+    float bounce_green;
+    float bounce_blue;              // under one: less blue than a grey sends back; both one: grey
 };
 
 struct Push
@@ -173,12 +176,24 @@ float cloud_light(Gather* g, float3 at)
     return g_sampled_images_r[NonUniformResourceIndex(push.cloud_shadow)].SampleLevel(g_samplers[SAMPLER_LINEAR_CLAMP], uv, 0.0);
 }
 
+// The colour what a blocked direction met sends its light back in (#480): one for a grey, to the
+// bit.
+float3 bounce_colour(Gather* g)
+{
+    return float3(1.0, g[0].bounce_green, g[0].bounce_blue);
+}
+
 // What a blocked direction met sends back, lit once: its sun from the rings at that point, the
 // open sky's light on its face, the reflectance a guess.
 //
 // A wall sends the sun's light on by a reflectance of its own (#474): the one guess also stands
 // for how little of the sky a face sees, which a sunlit front has no part in (its sun comes from
 // the rings). In a garden the shade's light is two thirds a sunlit front's.
+//
+// And it comes back in the look's colour, not grey (#480, `bounce_colour`): plaster, lawns and
+// paving send back less blue than red. Grey, the shade read the sky's blue (a house front's 26 %
+// over a path tracer's), and the street cubes' colour laid over it to mend that (#420) was the
+// colour of wherever the camera had last been.
 float3 hit_light(Gather* g, HeightHit hit, float turn)
 {
     float ndl = saturate(dot(hit.n, g[0].sun_dir.xyz));
@@ -186,8 +201,8 @@ float3 hit_light(Gather* g, HeightHit hit, float turn)
     float reflectance = g[0].sun_color.w;
     float sun_share = abs(hit.n.y) > 0.5 ? reflectance : g[0].wall_sun;
     if (sun_share == reflectance)
-        return reflectance * (g[0].sun_color.rgb * (ndl * lit) + sh_irradiance(g[0].sky, hit.n));
-    return sun_share * g[0].sun_color.rgb * (ndl * lit) + reflectance * sh_irradiance(g[0].sky, hit.n);
+        return bounce_colour(g) * (reflectance * (g[0].sun_color.rgb * (ndl * lit) + sh_irradiance(g[0].sky, hit.n)));
+    return bounce_colour(g) * (sun_share * g[0].sun_color.rgb * (ndl * lit) + reflectance * sh_irradiance(g[0].sky, hit.n));
 }
 
 // One street lamp's unshadowed light on a face at `world` (the scene frame) looking `n`, lux a
@@ -252,7 +267,7 @@ float3 hit_lamps(Gather* g, HeightHit hit)
         uint i = listed ? near[0].indices[first + e] : e;
         sum += street_lamp_lux(g[0].lamps[i], world, hit.n);
     }
-    return sum * (g[0].lamp_units * g[0].sun_color.w);
+    return bounce_colour(g) * (sum * (g[0].lamp_units * g[0].sun_color.w));
 }
 
 // How far over a crown's top its sun is read from the rings, metres: clear of its own leaves.

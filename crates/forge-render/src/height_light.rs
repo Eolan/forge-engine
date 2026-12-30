@@ -74,6 +74,20 @@ struct GpuGather {
     lamp_count: u32,
     /// A lux in the resolve's units: one over the frame's reference illuminance.
     lamp_units: f32,
+    /// The green and the blue of the colour a blocked direction's light comes back in, its red
+    /// one and its luminance one (`bounce_colour`, #480).
+    bounce_green: f32,
+    bounce_blue: f32,
+}
+
+/// The green and the blue of the colour a blocked direction's light is sent back in, its red one
+/// and its luminance one (`HeightLightSettings::bounce_blue`): both one for a grey, to the bit.
+fn bounce_colour(blue: f32) -> (f32, f32) {
+    let blue = blue.clamp(0.2, 1.5);
+    if blue == 1.0 {
+        return (1.0, 1.0);
+    }
+    ((1.0 - 0.2126 - 0.0722 * blue) / 0.7152, blue)
 }
 
 /// The end of `Gather`, which the panes' pass alone reads (#465).
@@ -262,6 +276,16 @@ pub struct HeightLightSettings {
     /// (`r.gi.heights_cube_colour`, #420): a blocked direction's guessed reflectance is grey, and
     /// the shade came out the sky's blue.
     pub cube_colour: bool,
+    /// With `cube_colour`: whether the cubes' colour is laid on (`r.gi.heights_cube_tint`). Off,
+    /// the light keeps its own colour (#480): a street cube stands where the camera has been, and
+    /// a white house front reached across a lawn took the lawn's green from a cube 28 m back. A
+    /// look that gives the bounce its colour (`bounce_blue`) turns it off.
+    pub cube_tint: bool,
+    /// The blue of what a blocked direction sends back, against a grey's of the same luminance
+    /// (`r.gi.heights_bounce_blue`, `Look::height_bounce_blue`, #480): 1, grey. Plaster, lawns
+    /// and paving send back less blue than red; with a grey bounce a house front in shade read
+    /// 26 % over a path tracer's blue.
+    pub bounce_blue: f32,
     /// Whether a plant's own leaves and bark take this light, read as their crown's
     /// (`r.gi.heights_plants`, #462). Off, they take the open sky's whole amount, as #418 left
     /// them: under a crown, six times a path tracer's.
@@ -317,6 +341,8 @@ impl Default for HeightLightSettings {
             steps: 24,
             street_cubes: false,
             cube_colour: true,
+            cube_tint: true,
+            bounce_blue: 1.0,
             plants: true,
             panes: true,
             lamps: true,
@@ -562,6 +588,8 @@ impl HeightLight {
             lamp_origin: scene.camera.extend(0.0).to_array(),
             lamp_count: scene.lamps.map_or(0, |l| l.count),
             lamp_units: scene.lamp_units,
+            bounce_green: bounce_colour(settings.bounce_blue).0,
+            bounce_blue: bounce_colour(settings.bounce_blue).1,
         };
         let buffer = &self.blocks[slot.index];
         buffer.write(index * BLOCK_STRIDE, &[block]);
@@ -1023,6 +1051,10 @@ mod tests {
         assert_eq!(std::mem::offset_of!(GpuGather, lamp_origin), 320);
         assert_eq!(std::mem::offset_of!(GpuGather, lamp_count), 336);
         assert_eq!(std::mem::offset_of!(GpuGather, lamp_units), 340);
+        // The bounce's colour (#480), two scalars after them.
+        assert_eq!(std::mem::offset_of!(GpuGather, bounce_green), 344);
+        assert_eq!(std::mem::offset_of!(GpuGather, bounce_blue), 348);
+        assert_eq!(std::mem::size_of::<GpuGather>(), 352);
         assert!(std::mem::size_of::<GpuGather>() as u64 <= BLOCK_STRIDE);
         // `Push` in `height_prepare.slang`: a pointer, then vectors of two and scalars, no padding.
         assert_eq!(std::mem::size_of::<PreparePush>(), 48);
@@ -1030,5 +1062,23 @@ mod tests {
         assert_eq!(std::mem::offset_of!(PreparePush, slot), 32);
         // On by default; off, the record names no lamp.
         assert!(HeightLightSettings::default().lamps);
+    }
+
+    #[test]
+    fn the_bounce_is_grey_unless_a_look_says_and_keeps_its_amount() {
+        // A scene that says nothing: grey to the bit, and the cubes' colour laid on, as before.
+        let settings = HeightLightSettings::default();
+        assert_eq!(bounce_colour(settings.bounce_blue), (1.0, 1.0));
+        assert!(settings.cube_tint);
+        // Less blue: the green rises so that the luminance stays one, whatever the blue.
+        for blue in [0.2_f32, 0.45, 0.6, 0.75, 1.5] {
+            let (green, b) = bounce_colour(blue);
+            assert_eq!(b, blue);
+            let luminance = 0.2126 + 0.7152 * green + 0.0722 * b;
+            assert!((luminance - 1.0).abs() < 1e-6, "{blue}: {luminance}");
+        }
+        // Out of range: held to it.
+        assert_eq!(bounce_colour(0.0).1, 0.2);
+        assert_eq!(bounce_colour(9.0).1, 1.5);
     }
 }

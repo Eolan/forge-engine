@@ -1,0 +1,151 @@
+Without rays a white house front turned green when reached across a lawn: the bounce's own colour (#480)
+2026-12-30, RTX 5060 Laptop, the serial frame, the village at 600 m, 800 x 450, without rays
+(r.rays 0), linear captures. The tree before: 0baeaf10.
+Scripts here: rgb.py (a box's luminance and its red, green and blue over it), hue.py (the colour
+error against a reference: the mean over 16-pixel blocks of the largest |log2| of the three
+channels' ratios, each channel over its block's luminance), huetable.py and lumtable.py (the
+sixteen view-hours); they read boxlum.py and ratio.py of reports/2026-12-29-day-survey/.
+
+1. The fault
+   The house front 4.3 m ahead at --view=75.557,1.7,-181.39,146.8,0, 15:00. The wall between its
+   two windows, red, green and blue each over the luminance, and the whole frame's colour error
+   against the path (r.gi.reference 4):
+                                                        red   green  blue    error       blocks over 10 % off
+   walked 60 m up to it at 5 m/s (--view=108.41,1.7,-231.60,146.8,0 --dolly 5, frame 720)
+                                                        0.76  1.09   0.77    0.441 stops  96 %
+   arrived at 20 m/s over 400 m                         0.80  1.07   0.86
+   started standing there (frame 560)                   0.90  1.02   1.05    0.115        31 %
+   with rays, the probes                                0.90  1.03   0.99    0.099        25 %
+   the path                                             0.92  1.02   1.03
+   house-front.png: the four at one exposure.
+
+2. The cause
+   Outdoors this tier's light kept the heights' amount and took its colour from the street cubes
+   where one stands (#420): a blocked direction brings back a grey guess, at too small an amount
+   under a sky's light that is over (D-124), and the shade read the sky's blue. A street cube is
+   made where the camera stands once 32 m from every other, and stands for 40 m round. Walking up,
+   the last one stood 28 m back on the sunlit lawn, and half of what it sees towards the wall's
+   facing is lawn. Standing at the wall from the first frame, the cube is by the wall. So the
+   colour of a place hung on how the camera came to it, and no cube is made by the wall however
+   long the camera stands there.
+
+3. Tried
+   The six views at 15:00, noon and a low sun against the path, frame 560, the cube at the camera
+   in each (the tint at its best). Sums of the colour errors, stops:
+                                                        15:00   noon    low sun  all     the house front: walked, standing
+   the cubes' tint (before)                             0.818   0.632   0.706    2.156   0.441, 0.115
+   no tint, the bounce grey                             1.175   1.178   0.728    3.081   0.230, 0.221
+   no tint, the bounce's blue 0.6 of a grey's (built)   0.645   0.573   0.715    1.933   0.147, 0.125
+   the ground's blue 0.5, the walls' 0.9                0.657   0.636   0.712    2.005   0.120, 0.111
+   the ground's blue 0.5, the walls grey                0.705   0.673   0.695    2.073   0.113, 0.104
+   the ground's blue 0.6, the walls' 0.8                0.666   0.629   0.672    1.967   0.113, 0.099
+   - A first round (the tint switched off by r.gi.heights_cube_colour, which also gives the plants
+     the cubes' light whole: its amounts are not the build's) ordered one colour's blue: 0.75
+     1.940, 0.6 1.897, 0.45 2.076.
+   - Two colours do no better in all: they read the house nearer and the garden's tree further.
+     tried-two-colours.patch is the last of them.
+   - Not tried: the tint kept on its blue-to-yellow axis alone (it would still hang on the way
+     come: a fifth on the blue), and the tint fading with the cube's distance (far from a cube
+     the wall is the grey bounce's blue).
+
+4. Built
+   What a blocked direction met sends its light back in the look's colour: red one, the blue a
+   look's number (the village's 0.6), the green what keeps the luminance one, so that the amount
+   is as before. The sun's and the sky's light on it, and the street lamps' (D-122). Where a look
+   gives that number the street cubes lay no colour on the light (the plants keep the heights'
+   amount as before). A scene that says nothing keeps the grey and the tint, to the bit.
+   r.gi.heights_bounce_blue (1: grey), r.gi.heights_cube_tint. With both put back
+   (--set r.gi.heights_bounce_blue=1 --set r.gi.heights_cube_tint=1) the standing frame is the
+   build's before: 0 of 360 000 pixels.
+
+   The house front now, as in 1:
+   walked 60 m up to it                                 0.88  1.03   1.05    0.147 stops  38 %
+   started standing there                               0.88  1.03   1.04    0.125        29 %
+   house-front-fixed.png: the walk before and now, standing now, the path.
+
+   The sixteen view-hours (huetable.py: the blocks' median red and blue over the path's, the
+   colour error, the share of blocks with a channel over 10 % off); b3 before, u0 no tint and
+   grey, b4 built, then the three of two colours:
+   hour   view     | b3                   | u0                   | b4                   | u6a                  | u6b                  | u6c                  
+   0.75   g418     | r0.99 b1.06 e0.155 39% | r0.99 b1.29 e0.395 88% | r0.98 b1.03 e0.160 49% | r0.98 b1.14 e0.204 68% | r0.98 b1.19 e0.251 79% | r0.98 b1.12 e0.191 62% 
+   0.75   main     | r1.03 b0.99 e0.223 58% | r1.02 b1.03 e0.186 33% | r1.02 b1.02 e0.129 27% | r1.02 b1.02 e0.120 26% | r1.02 b1.02 e0.120 26% | r1.02 b1.02 e0.130 27% 
+   0.75   house    | r1.05 b0.93 e0.157 35% | r1.00 b1.05 e0.195 48% | r1.00 b0.99 e0.111 22% | r1.00 b1.00 e0.092 20% | r1.00 b1.01 e0.089 18% | r1.00 b1.00 e0.094 19% 
+   0.75   green    | r1.00 b1.01 e0.106 24% | r0.99 b1.03 e0.153 25% | r0.99 b1.03 e0.090 15% | r0.99 b1.03 e0.080 14% | r0.99 b1.03 e0.081 14% | r0.99 b1.03 e0.091 16% 
+   0.75   garden   | r1.00 b1.00 e0.087 20% | r0.99 b1.05 e0.153 34% | r0.99 b1.03 e0.085 21% | r0.99 b1.03 e0.087 18% | r0.99 b1.03 e0.088 19% | r0.99 b1.03 e0.087 20% 
+   0.75   junction | r0.98 b1.04 e0.090 17% | r0.98 b1.06 e0.093 18% | r0.98 b1.03 e0.070  6% | r0.98 b1.04 e0.074  7% | r0.98 b1.04 e0.076  8% | r0.98 b1.04 e0.073  6% 
+   0.5    g418     | r1.00 b1.10 e0.158 56% | r1.03 b1.36 e0.460 86% | r1.02 b1.10 e0.184 58% | r1.02 b1.17 e0.241 68% | r1.02 b1.22 e0.278 73% | r1.02 b1.18 e0.242 70% 
+   0.5    main     | r1.01 b0.99 e0.179 36% | r1.00 b1.02 e0.210 35% | r1.00 b1.01 e0.142 29% | r1.00 b1.01 e0.130 29% | r1.00 b1.01 e0.130 29% | r1.00 b1.01 e0.142 30% 
+   0.5    house    | r1.00 b1.00 e0.083 18% | r1.00 b1.13 e0.209 54% | r0.99 b1.00 e0.092 19% | r0.99 b1.00 e0.116 40% | r0.99 b1.00 e0.113 37% | r0.99 b1.01 e0.085 14% 
+   0.5    green    | r1.00 b1.00 e0.112 25% | r1.00 b1.01 e0.146 26% | r1.00 b1.01 e0.075 16% | r1.00 b1.01 e0.066 14% | r1.00 b1.01 e0.067 14% | r1.00 b1.01 e0.076 16% 
+   0.5    garden   | r1.00 b1.00 e0.100 22% | r1.00 b1.01 e0.153 33% | r1.00 b1.01 e0.080 22% | r1.00 b1.01 e0.083 22% | r1.00 b1.01 e0.085 23% | r1.00 b1.01 e0.084 24% 
+   0.95   g418     | r0.98 b1.01 e0.160 43% | r1.00 b1.12 e0.257 63% | r0.99 b0.97 e0.154 45% | r1.00 b0.99 e0.137 37% | r1.00 b1.00 e0.134 34% | r1.00 b1.00 e0.136 37% 
+   0.95   main     | r1.03 b0.91 e0.208 69% | r1.05 b0.96 e0.168 39% | r1.05 b0.94 e0.167 41% | r1.05 b0.93 e0.175 42% | r1.05 b0.93 e0.174 42% | r1.05 b0.94 e0.166 41% 
+   0.95   house    | r1.02 b0.93 e0.143 38% | r1.03 b0.98 e0.114 24% | r1.03 b0.90 e0.203 60% | r1.03 b0.90 e0.197 58% | r1.03 b0.91 e0.187 55% | r1.03 b0.91 e0.184 55% 
+   0.95   green    | r1.01 b0.97 e0.089 14% | r1.03 b0.97 e0.097 15% | r1.03 b0.96 e0.093 15% | r1.03 b0.96 e0.100 18% | r1.03 b0.96 e0.099 18% | r1.03 b0.96 e0.092 15% 
+   0.95   garden   | r1.01 b0.98 e0.106 26% | r1.02 b1.00 e0.092 19% | r1.02 b0.96 e0.098 24% | r1.02 b0.96 e0.103 24% | r1.02 b0.96 e0.101 24% | r1.02 b0.96 e0.094 22% 
+   sums of the colour errors by hour and in all:
+     b3        0.75 0.818  0.5 0.632  0.95 0.706   all 2.156
+     u0        0.75 1.175  0.5 1.178  0.95 0.728   all 3.081
+     b4        0.75 0.645  0.5 0.573  0.95 0.715   all 1.933
+     u6a       0.75 0.657  0.5 0.636  0.95 0.712   all 2.005
+     u6b       0.75 0.705  0.5 0.673  0.95 0.695   all 2.073
+     u6c       0.75 0.666  0.5 0.629  0.95 0.672   all 1.967
+   Nearer the path's colour than before in 11 of the 16. The two that lose most: the house at a
+   low sun (0.143 -> 0.206: its blue 10 % under the path's, 7 % before) and the garden's tree at
+   noon (0.158 -> 0.184).
+
+   The amounts (lumtable.py: the blocks' median over the path's, the error in stops):
+   hour   view     | b3           | u0           | b4           | u6c          
+   0.75   g418     | 0.87 e0.385  | 0.87 e0.389  | 0.87 e0.384  | 0.87 e0.386  
+   0.75   main     | 1.09 e0.419  | 1.08 e0.415  | 1.09 e0.415  | 1.09 e0.415  
+   0.75   house    | 1.05 e0.228  | 1.04 e0.227  | 1.04 e0.227  | 1.04 e0.227  
+   0.75   green    | 0.92 e0.160  | 0.92 e0.161  | 0.92 e0.160  | 0.92 e0.160  
+   0.75   garden   | 0.90 e0.250  | 0.90 e0.251  | 0.90 e0.251  | 0.90 e0.251  
+   0.75   junction | 0.93 e0.159  | 0.93 e0.159  | 0.93 e0.159  | 0.93 e0.159  
+   0.5    g418     | 0.90 e0.332  | 0.90 e0.337  | 0.90 e0.333  | 0.90 e0.334  
+   0.5    main     | 1.00 e0.303  | 1.00 e0.302  | 1.00 e0.302  | 1.00 e0.302  
+   0.5    house    | 0.97 e0.209  | 0.97 e0.211  | 0.97 e0.210  | 0.97 e0.210  
+   0.5    green    | 1.01 e0.094  | 1.01 e0.094  | 1.01 e0.092  | 1.01 e0.092  
+   0.5    garden   | 1.00 e0.195  | 1.00 e0.196  | 1.00 e0.195  | 1.00 e0.195  
+   0.95   g418     | 1.24 e0.453  | 1.24 e0.449  | 1.24 e0.452  | 1.24 e0.451  
+   0.95   main     | 1.21 e0.558  | 1.21 e0.555  | 1.21 e0.556  | 1.21 e0.556  
+   0.95   house    | 1.19 e0.313  | 1.19 e0.313  | 1.19 e0.313  | 1.19 e0.313  
+   0.95   green    | 1.18 e0.237  | 1.18 e0.236  | 1.18 e0.237  | 1.18 e0.237  
+   0.95   garden   | 1.09 e0.207  | 1.09 e0.207  | 1.09 e0.207  | 1.09 e0.207  
+   sums of the errors by hour and in all:
+     b3        0.75 1.601  0.5 1.133  0.95 1.768   all 4.502
+     u0        0.75 1.602  0.5 1.140  0.95 1.760   all 4.502
+     b4        0.75 1.596  0.5 1.132  0.95 1.765   all 4.493
+     u6c       0.75 1.598  0.5 1.133  0.95 1.764   all 4.495
+
+5. By night (21:00, frame 560, against the path), the colour error and the amount's:
+                         before             now
+   the garden view       0.101, 0.259       0.073, 0.256
+   the junction view     0.149, 0.234       0.100, 0.232
+   the house view        0.248, 0.638       0.229, 0.636
+
+   Indoors at 15:00 the rooms' cubes see the outdoors in its new colour: the hall's colour error
+   0.145 -> 0.161 and the living room's 0.278 -> 0.285, their amounts the same (1.13 and 1.22 of
+   the path's).
+
+6. Cost
+   The house view at 1600 x 900, one run each: gi/height trace 1.156 ms before, 1.172 now, its
+   filter 0.730 and 0.733: within the runs' spread.
+
+7. Found on the way, not fixed
+   a. The panes. After the walk the two windows' glass is still green (house-front-fixed.png, top
+      right): a pane mirrors what the street cubes hold (#464), and the cube 28 m back on the lawn
+      shows it lawn and trees. Standing, the cube by the wall shows it the paving. Filed as #481.
+   b. The amount on arrival. The wall's foot and the planter's face read lighter arriving than
+      standing: at 20 m/s 1 323 and 1 391 cd/m2 against 1 097 and 1 128 (the path: 986 and
+      1 196), as it was before this change. With the screen's near light off in both: 1 236 and
+      1 144 against 1 006 and 879. Not the light's history: with none and 32 directions a pixel
+      the arrival reads 1 196 and 1 100. Filed as #482.
+
+8. Checks
+   The gate: 65 suites, with a test for the colour (grey to the bit by default, the luminance
+   kept). Every demo started on both tiers (the planet fails for its assets, not on this
+   machine). The map check with rays: 13 of 13 views at 0 by day (one parted on a first run and
+   was equal on a second, #437) and by night. Without rays every view changes, as meant: by day
+   the largest mean 0.071 (the main street), by night 0.010; both sets accepted again on this
+   machine.

@@ -1,0 +1,16 @@
+--- a/shaders/height_light.slang
++++ b/shaders/height_light.slang
+@@ -185,9 +185,11 @@
+     float lit = ndl > 0.0 ? ring_sun_taps(g[0].rings, hit.at, turn, 1u) * cloud_light(g, hit.at) : 0.0;
+     float reflectance = g[0].sun_color.w;
+     float sun_share = abs(hit.n.y) > 0.5 ? reflectance : g[0].wall_sun;
++    // TRIAL #480: what sends light back is not grey: a colour for the look's ground and one for
++    // its walls, each of luminance one, so that the amount is as before.
+     if (sun_share == reflectance)
+-        return reflectance * (g[0].sun_color.rgb * (ndl * lit) + sh_irradiance(g[0].sky, hit.n));
+-    return sun_share * g[0].sun_color.rgb * (ndl * lit) + reflectance * sh_irradiance(g[0].sky, hit.n);
++        return float3(1.00, 1.0404, 0.60) * reflectance * (g[0].sun_color.rgb * (ndl * lit) + sh_irradiance(g[0].sky, hit.n));
++    return float3(1.00, 1.0202, 0.80) * (sun_share * g[0].sun_color.rgb * (ndl * lit) + reflectance * sh_irradiance(g[0].sky, hit.n));
+ }
+ 
+ // One street lamp's unshadowed light on a face at `world` (the scene frame) looking `n`, lux a

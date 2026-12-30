@@ -298,6 +298,11 @@ const VILLAGE_HEIGHT_REFLECTANCE: f32 = 0.3;
 /// third of a path tracer's light into a garden's shade; 0.5 and 0.7 were tried, six views at
 /// three hours against the path, and 0.7 kept.
 const VILLAGE_WALL_REFLECTANCE: f32 = 0.7;
+/// The blue of what the village's surfaces send back, without rays, against a grey's (#480,
+/// `Look::height_bounce_blue`): its plaster, lawns and paving. 0.45, 0.6 and 0.75 were tried, six
+/// views at three hours against the path's colour, and 0.6 kept; a colour for the ground and one
+/// for the walls did no better.
+const VILLAGE_BOUNCE_BLUE: f32 = 0.6;
 /// How far the village's exposure follows a scene darker than its sunlit streets by day,
 /// outdoors (D-093, `AutoExposure::shade_adapt`): a quarter of the way, the wood 1.2 stops darker
 /// than adapted fully (the owner's choice of 1, 0.5, 0.25 and 0, 2026-10-31).
@@ -7767,6 +7772,7 @@ impl Scenario for PlanScenario {
             // fifth at 0.3 (at 0.15 the garden's lawn and wall were a quarter to a third under).
             height_reflectance: (!self.flora.is_empty()).then_some(VILLAGE_HEIGHT_REFLECTANCE),
             height_wall_reflectance: (!self.flora.is_empty()).then_some(VILLAGE_WALL_REFLECTANCE),
+            height_bounce_blue: (!self.flora.is_empty()).then_some(VILLAGE_BOUNCE_BLUE),
             environment: None,
             tonemap: None,
             grading: None,
