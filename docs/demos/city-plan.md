@@ -2945,8 +2945,8 @@ bathrooms green.*
 *Two houses of one storey at 600 m, before and after, from the street and in a bedroom.*
 
 **Not reached:** #285's other measure, a bedroom 3.2 m wide by 3.1 m, holds in 60 of the 150 at 600 m:
-most houses stand on fronts of 6.2 m, their rooms 2.8 m wide. That takes wider lots, and the
-villages laid again.
+most houses stand on fronts of 6.2 m, their rooms 2.8 m wide. It would take wider lots and the
+villages laid again; the owner's word, 2026-12-31: "Leave the lots".
 
 ## The village's test mission (#287, 2026-10-23)
 
