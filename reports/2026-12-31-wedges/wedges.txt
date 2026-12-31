@@ -121,3 +121,5 @@ the camera), frame 560; from above, --view=-76.9,30,-270.0,0,-89.
      laptop's several frames a view (#437); the set accepted again for that alone.
    - The map check without rays, by day: every view changes, as meant (means 0.011 to 0.074,
      the main street the most), accepted. By night: every view by 0.0007 to 0.0046, accepted.
+   - The validation layers with their synchronization checks, a 420-frame glide at 20 m/s down
+     the wood's street without rays at the low sun: no message.
