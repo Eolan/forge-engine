@@ -3415,10 +3415,17 @@ every view stood 7 to 22 % over. It now walks from cell to cell of pyramids of t
 highest points and of the closed crowns' tops and undersides, wider where it passes over a
 cell, narrower where it does not (`r.gi.heights_walk`). The sky's light alone reads 1.00 of the
 path's on the main street and the house front (1.18 and 1.16), and at a low sun the views stand
-at 0.99 to 1.10 of the path's. Over six views at three hours the errors' sum goes 4.14 → 3.93
-stops: the low sun 1.68 → 1.36, 15:00 the same, noon a little further (1.12 → 1.24). The pass
-costs 1.17 to 1.37 times what it did, 0.4 to 0.5 ms more at 1600 × 900. Lighter wedges on the
-wood's paving at a low sun, which were there before, are #489.
+at 1.01 to 1.13 of the path's. Over six views at three hours the errors' sum goes 4.14 → 3.81
+stops: the low sun 1.68 → 1.39, 15:00 1.34 → 1.26, noon a little further (1.12 → 1.17). The pass
+costs 1.24 to 1.53 times what it did, 0.6 to 0.8 ms more at 1600 × 900.
+
+**The wedges on a wood's paving (#489, 2026-12-31).** At a low sun lighter wedges lay on the
+paving of the wood's street, a quarter over the paving beside them, where a path's paving is
+even. A rough paving's reflection of the sky took the share of one direction, its mirror's, and
+drew the gap between the crowns; it now takes its whole hemisphere's as the surface roughens.
+And the walk, as first built, met a wall at every trunk past 11 m, which left the paving round
+the wedges 13 % too dark; it reads the crowns at their own texel there. The wedge stands 7 % over
+its row at most now (the path: 4 %).
 
 ![A house front and the main street at a low sun without rays: before, with the walk, and the path-traced reference](images/city-plan-village-low-sun-walk.png)
 

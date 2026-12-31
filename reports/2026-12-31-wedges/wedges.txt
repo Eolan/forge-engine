@@ -1,0 +1,123 @@
+The lighter wedges on a wood's paving at a low sun: a rough surface mirrored one direction, and the
+walk met a wall at every trunk (#489)
+2026-12-31, RTX 5060 Laptop, the serial frame, the village at 600 m (a885323e's), without rays,
+800 x 450, linear captures, the clouds held on both sides (--sea-time 9.35). The tree before:
+48ddc251. --view=-79.8,1.7,-272.0,-98.3,0 at --time-of-day 0.95 (the sun 7.6 degrees up, behind
+the camera), frame 560; from above, --view=-76.9,30,-270.0,0,-89.
+
+1. What was seen
+   Across the paving 3 m ahead (row 345), the luminance over the row's median in steps of 20
+   pixels (profile.py), and the row's median in cd/m2:
+                           median   on the wedge           beside it
+     before D-124's walk            1.17  1.19  1.12       0.99 to 1.02
+     the walk as pushed    343      1.27  1.24  1.13       0.99 to 1.00
+     the path              396      1.01  1.04  0.99       0.97 to 1.04
+   Against the path the wedge stood 9 % over and the paving round it 13 % under.
+
+2. What it was not (each tried and put back)
+   - The sampling: with 16 and 32 directions a pixel for 4 it stays, only sharper, and it moves
+     with the ground when the camera steps a metre aside.
+   - The bright sky round the low sun, as the issue first read it: an open direction within 3, 6
+     or 15 degrees of the sun made to bring nothing moves nothing; every direction within 3 to
+     30 degrees left out of the estimate lifts the whole paving (343 -> 438 at 30) and leaves the
+     wedge at 1.20 to 1.26. A map of the share of that sky each pixel sees looked like the
+     wedge and misled a first reading.
+   - What a blocked direction sends back (both reflectances 0), the screen's near light, a walk
+     that runs out of cells (made dark), a longer reach (512, 1000 m), the crowns' density
+     (1.4, 1.0, 0.7, 0.35 a metre: 1.27 to 1.22): the wedge stays.
+   - With the light from the heights off it goes.
+
+3. What it was: two things
+   a. The wedge: a reflection. The resolve gives the sky's reflection on a surface the share the
+      march finds along its mirror direction: one direction, whatever the surface's roughness.
+      From 1.7 m up a paving 3 to 5 m ahead mirrors the sky over the street at a grazing angle,
+      and that one direction drew the gap between the crowns on it. With the mirror direction
+      left open (a trial) the row reads 1.00 1.02 1.02, the path's shape to the figure, and too
+      light all over (490 for 396). The steps' leak had blurred it before the walk.
+   b. The paving round it too dark: mine, of that afternoon's build. Past the fine level's reach
+      (11 m) the walk's narrowest cell is the wide level's texel, sixteen of the closed crowns'
+      own, and it took the cell's lowest underside and highest top: a trunk's foot or one low
+      leaf made the whole cell a crown from the ground up, and a direction under a wood's
+      canopy met a wall a metre thick at every trunk. From above (from-above.png) the paving
+      stood at 0.94 of the path's by its median, 0.80 at its tenth percentile.
+      open-by-steepness.png: maps of the share of its directions each pixel found open, by how
+      steep they are (a trial); the low ones are shut round every tree.
+
+4. Built
+   a. meshlet.slang, in the branch that takes the heights' light: the sky's share of a
+      reflection goes from the mirror direction's to the whole hemisphere's as the surface
+      roughens (the heights' own share of the open sky's light, at most one), all of it from a
+      roughness of a half.
+   b. heights.slang, the walk: at the wide level's narrowest cell the crowns are read at their
+      own texel under the middle of the way across; clear of that one, the direction goes on.
+
+5. Measured
+   The paving, as in 1:
+                           median   on the wedge           beside it
+     with b alone          400      1.23  1.25  1.14       0.98 to 1.04
+     with a and b          429      0.99  1.07  1.07       0.95 to 1.03
+     the path              396      1.01  1.04  0.99       0.97 to 1.04
+   The second wedge, at the picture's left (row 400): 1.23 and 1.14 before, 1.12 and 1.09 now,
+   1.05 and 1.03 in the path. paving.png: as pushed, now, the path.
+   From above against the path, the blocks' median, tenth percentile and error: 0.94, 0.80,
+   0.326 stops as pushed; 1.07, 0.91, 0.292 now.
+
+   The sixteen view-hours (lumtable.py of reports/2026-12-31-clouds-held/, the village's
+   references of reports/2026-12-31-height-walk-built/): before the walk, the walk as pushed,
+   with b, with a and b:
+   hour   view     | v0           | w2           | f1           | f2           
+   0.75   g418     | 0.96 e0.325  | 0.94 e0.332  | 0.95 e0.327  | 0.95 e0.327  
+   0.75   main     | 1.08 e0.412  | 0.98 e0.420  | 1.00 e0.380  | 1.01 e0.375  
+   0.75   house    | 1.08 e0.212  | 0.99 e0.196  | 1.01 e0.193  | 1.03 e0.206  
+   0.75   green    | 1.02 e0.093  | 0.98 e0.095  | 1.00 e0.086  | 1.00 e0.084  
+   0.75   garden   | 1.00 e0.178  | 0.98 e0.187  | 1.00 e0.174  | 1.00 e0.171  
+   0.75   junction | 1.04 e0.117  | 0.97 e0.105  | 1.01 e0.093  | 1.01 e0.092  
+   0.5    g418     | 0.90 e0.335  | 0.88 e0.352  | 0.89 e0.346  | 0.89 e0.346  
+   0.5    main     | 1.00 e0.297  | 0.99 e0.306  | 1.00 e0.295  | 1.00 e0.294  
+   0.5    house    | 0.97 e0.212  | 0.95 e0.257  | 0.96 e0.236  | 0.97 e0.232  
+   0.5    green    | 1.00 e0.089  | 0.98 e0.102  | 1.00 e0.088  | 1.00 e0.086  
+   0.5    garden   | 1.00 e0.191  | 0.98 e0.221  | 0.99 e0.209  | 0.99 e0.209  
+   0.95   g418     | 1.22 e0.443  | 1.10 e0.380  | 1.13 e0.392  | 1.13 e0.393  
+   0.95   main     | 1.19 e0.537  | 0.99 e0.481  | 1.07 e0.467  | 1.09 e0.466  
+   0.95   house    | 1.17 e0.294  | 1.03 e0.207  | 1.09 e0.238  | 1.11 e0.244  
+   0.95   green    | 1.16 e0.217  | 0.99 e0.125  | 1.07 e0.145  | 1.07 e0.142  
+   0.95   garden   | 1.07 e0.188  | 1.00 e0.168  | 1.00 e0.151  | 1.01 e0.147  
+   sums of the errors by hour and in all:
+     v0        0.75 1.337  0.5 1.124  0.95 1.679   all 4.140
+     w2        0.75 1.335  0.5 1.238  0.95 1.361   all 3.934
+     f1        0.75 1.253  0.5 1.174  0.95 1.393   all 3.820
+     f2        0.75 1.255  0.5 1.167  0.95 1.392   all 3.814
+   The colour's errors: 1.809 -> 1.803.
+   Nearer the path than the walk as pushed in 12 of the 16; the low sun's views stand at 1.01
+   to 1.13 of the path's (0.99 to 1.10 as pushed, 1.07 to 1.22 before the walk).
+
+6. Cost
+   gi/height trace and gi/height filter together, ms at 1600 x 900, two runs each:
+                        the steps      the walk as pushed   with b
+   the main street      1.45, 1.44     2.00, 1.97           2.22, 2.19
+   the garden's tree    2.38, 2.42     2.77, 2.85           3.02, 2.94
+   the house            2.04, 1.96     2.45, 2.53           2.72, 2.67
+   A direction under a canopy now goes on where it met a wall: 0.2 ms more than the walk as
+   pushed, and the walk 1.24 to 1.53 times the steps (0.58 to 0.76 ms more) where D-124's build
+   had read 1.17 to 1.37. The resolve's change is two lines of arithmetic.
+
+7. A correction to the issue as filed
+   It read the wedges as "the horizon's glow through what the crowns' levels leave open". The
+   glow has no part in them (2), and nothing was left open: the wedge was the one part of the
+   paving at its right level in the diffuse light, mirroring the open sky, and the rest was too
+   dark by 3b.
+
+8. Checks
+   - The gate: 65 suites.
+   - Every demo started with rays and without (tools/warm.sh, 692 s, the resolve's shader
+     compiled anew); the planet fails for its elevation map, which this machine does not hold.
+   - The map check with rays, by day: 13 views at 0 (the house parted on a first run and was
+     equal on a second, #437).
+   - The map check with rays, by night: 12 views at 0, and the walk at a mean of 0.000409 on
+     two runs. Not this change: the walk shot three more times with the two shaders as pushed
+     draws, each time, the frame the map check drew with the change in (0 pixels of 1,440,000 at
+     tolerance 0). With the change in, two more runs gave two other frames, 16,884 and 18,553
+     pixels from it; the accepted frame, shot at 16:57 on the tree as pushed, is a fourth. The
+     laptop's several frames a view (#437); the set accepted again for that alone.
+   - The map check without rays, by day: every view changes, as meant (means 0.011 to 0.074,
+     the main street the most), accepted. By night: every view by 0.0007 to 0.0046, accepted.

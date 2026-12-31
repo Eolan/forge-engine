@@ -321,6 +321,24 @@ HeightHit height_walk(HeightSet* set, float3 origin, float3 d, float reach, floa
             k--;
             continue;
         }
+        // Past the fine level's reach the narrowest cell is the wide level's texel, sixteen of the
+        // closed crowns' own: its lowest underside is a trunk's foot or one low leaf's, and a
+        // direction under a wood's canopy met a wall a metre thick at every trunk (#489). There
+        // the crowns are read at their own texel under the middle of the way across, as a step
+        // of the march read them: clear of that one, the direction goes on.
+        if (narrowest > 0)
+        {
+            float half_way = t + 0.5 * cross;
+            int2 at = int2(floor(u0 + du * half_way)) + crown_from;
+            if (all(at >= int2(1)) && all(at <= int2(last)))
+                walk_crowns(set, (at + crown_wrap) & mask, 0, crown_top, under);
+            float y_at = origin.y + d.y * half_way;
+            if (y_at >= crown_top || y_at <= under)
+            {
+                t += cross;
+                continue;
+            }
+        }
         // In a crown at the narrowest cell: what its length between the underside and the top stops.
         if (hit.through >= 1.0)
             hit.crown = float3(origin.x + d.x * t, crown_top, origin.z + d.z * t);

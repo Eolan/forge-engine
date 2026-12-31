@@ -5228,7 +5228,16 @@ float3 sun_light(Frame* f, float3 albedo, float3 n, float3 geometric, float spec
             {
                 irradiance = open_here * max(g_height_light.rgb, float3(0.0));
                 if (reflects)
-                    sky_share = float3(saturate(g_height_light.a));
+                {
+                    // The mirror direction's share is one direction's: a polished surface's. A
+                    // rough one mirrors a lobe of the sky, and one direction through a wood's
+                    // canopy drew the gaps between the crowns on a paving, a quarter lighter
+                    // than the paving beside them where a path tracer's is even (#489). As the
+                    // surface roughens its share goes to the one its whole hemisphere has.
+                    float rough = sqrt(sqrt(2.0 / (specular_power + 2.0)));
+                    float whole = saturate(dot(max(g_height_light.rgb, float3(0.0)), float3(0.2126, 0.7152, 0.0722)));
+                    sky_share = float3(lerp(saturate(g_height_light.a), whole, saturate(2.0 * rough)));
+                }
             }
             if ((f[0].options & OPTION_CUBE_AMBIENT) != 0u)
             {
