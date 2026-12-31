@@ -779,8 +779,17 @@ pub fn hall_far(m: &Mass, walls: &[Wall]) -> bool {
         && plan.storeys.iter().any(|s| super::rooms::lit_bands(s) > 2)
 }
 
+/// The width of the hall of house `m` where it has no stair core, metres from its party wall's
+/// middle: its plan's ([`super::rooms::HALL`]), less the flight a house of one storey never
+/// climbs. Its rooms take that 1.10 m (the owner, 2026-12-31: every bedroom 10.5 m²; a house
+/// 6.2 m wide had 2.8 m of room beside a hall 2.7 m wide); a corridor 1.60 m clear is left.
+pub fn coreless_hall(m: &Mass) -> f64 {
+    let one = m.rooms.as_ref().is_some_and(|p| p.storeys.len() == 1);
+    super::rooms::HALL - if one { cores::FLIGHT } else { 0.0 }
+}
+
 /// The street door of a house from its rooms with no stair core (one storey): in the hall its
-/// plan keeps at the start of the front (`rooms::HALL` from its first corner), in the middle of the
+/// plan keeps at the start of the front ([`coreless_hall`] from its first corner), in the middle of the
 /// hall between the side wall and the hall's wall, the ground openings it covers gone. Without a
 /// street wall on its first edge, the street's longest stretch as for any building.
 fn hall_door(m: &Mass, storeys: &[Storey], walls: &[Wall], out: &mut Vec<Opening>) {
@@ -795,10 +804,10 @@ fn hall_door(m: &Mass, storeys: &[Storey], walls: &[Wall], out: &mut Vec<Opening
     // From the first corner, or from the far one (`hall_far`).
     let along = if hall_far(m, walls) {
         let side = walls[(w + 1) % n].thickness;
-        walls[w].length() - (side + super::rooms::HALL - cores::CORE_WALL) * 0.5
+        walls[w].length() - (side + coreless_hall(m) - cores::CORE_WALL) * 0.5
     } else {
         let side = walls[(w + n - 1) % n].thickness;
-        (side + super::rooms::HALL - cores::CORE_WALL) * 0.5
+        (side + coreless_hall(m) - cores::CORE_WALL) * 0.5
     };
     out.retain(|o| {
         !(o.wall == w
@@ -846,13 +855,13 @@ fn clear_hall(m: &Mass, walls: &[Wall], cores: &[Core], openings: &mut Vec<Openi
             let t = (w.b - w.a).normalize_or_zero();
             let (along, middle) = if hall_far(m, walls) {
                 (
-                    w.length() - (super::rooms::HALL - cores::CORE_WALL * 0.5),
-                    w.length() - super::rooms::HALL * 0.5,
+                    w.length() - (coreless_hall(m) - cores::CORE_WALL * 0.5),
+                    w.length() - coreless_hall(m) * 0.5,
                 )
             } else {
                 (
-                    super::rooms::HALL - cores::CORE_WALL * 0.5,
-                    super::rooms::HALL * 0.5,
+                    coreless_hall(m) - cores::CORE_WALL * 0.5,
+                    coreless_hall(m) * 0.5,
                 )
             };
             (w, w.a + t * along, w.a + t * middle)
@@ -926,9 +935,9 @@ fn garden_door(
             let t = (f.b - f.a).normalize_or_zero();
             let n = DVec2::new(-t.y, t.x);
             let along = if hall_far(m, walls) {
-                f.length() - super::rooms::HALL * 0.5
+                f.length() - coreless_hall(m) * 0.5
             } else {
-                super::rooms::HALL * 0.5
+                coreless_hall(m) * 0.5
             };
             (f, f.a + t * along + n * (f.thickness + 1.0))
         }

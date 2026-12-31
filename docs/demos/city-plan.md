@@ -2866,7 +2866,7 @@ The owner found the houses' corridors and rooms a bit narrow, with wheelchairs i
 - **The hall:** 1.40 m beside the flight (1.20 m before), the doorways 0.93 m clear (0.90 m).
 - **The lots grow with it:** an old core's and a faubourg's lots are 6.2 m wide at least (6.0 m),
   so the rooms keep their width and the village keeps its 60 houses.
-- **One bedroom a home keeps a 1.50 m circle free** (`walk::TURNING`, the arrêté of
+- **One bedroom a home keeps a 1.50 m circle free** (every one since #488; `walk::TURNING`, the arrêté of
   24 December 2015): where none does, the roomiest gives up its desk and chair, then its
   wardrobe, and last its bed slides against a wall where the walk still reaches every room.
 - **A flight's first steps are open on the hall's side** (`RAIL_FROM`): the balustrade begins
@@ -2888,6 +2888,65 @@ wall. The gardens' walls also changed: a gate stays clear of the walls meeting i
 wall, and a gate's sides are never carried on to the next wall (one ran back through its own
 gate). The larger villages' anomalies moved with the new lots (700 to 900 m: 13, from 7; 600 m
 none): #308's next.
+
+## Every bedroom roomy (#488, 2026-12-31)
+
+The owner, asked whether every bedroom should have what one a home had since #285: "Do every
+bedroom". Each now has **10.5 m² of floor within its walls** (`rooms::BEDROOM`) **and a circle of
+1.50 m free of furniture** (`walk::TURNING`), and a bed, in every house of the villages from 400
+to 900 m. The houses' outsides, their lots and the garden walls stay as they were; the windows
+follow the rooms, and a house of one storey's front door its hall.
+
+- **A storey shares its depth again** (`interior::roomy_bedrooms`): a band with a small bedroom
+  takes what it misses from the storey's other bands, which keep what their rooms asked (a living
+  room 18 m², a bathroom 2.3 m deep). Before, a house deepened to its row's gave the depth to its
+  last band alone: a bedroom 3.6 m deep before a bathroom of 8.2 m.
+- **A house of one storey has no flight** (`structure::coreless_hall`): its hall kept the 1.10 m
+  of one. The rooms take it, the hall is a corridor 1.60 m clear, and the front door moves with it.
+- **Where a storey is still short** (`rooms::Plan::roomier`, tried against the walls as built and
+  kept only where it gives the bedrooms their floor), the least change first: the bedroom trades
+  places with a study; the bathroom goes to another storey, whose kitchen opens into its living
+  room if it must; the house does without its smallest bedroom, where it has another (and
+  without its landing, where three rooms are left).
+- **The furniture gives way in every bedroom**, not in one a home: a single bed slides against a
+  wall, else the desk and its chair go, else the bed slides, else the wardrobe goes.
+  Where a walker cannot enter a room, the one piece in the way goes (`walk::furnished`); before,
+  the nearest went until it could, a bed beyond the wall among them.
+
+The six villages, before and after (`cargo test --release -p forge-procgen bedroom_survey --
+--ignored --nocapture`; `every_bedroom_of_the_villages_has_its_floor_and_a_turning_circle` holds
+the last two columns at none, and a bed in each: three had none):
+
+| | Homes | Bedrooms | Under 10.5 m² | No 1.50 m circle |
+|---|---|---|---|---|
+| 400 m | 10 | 16 → 16 | 1 → 0 | 0 → 0 |
+| 500 m | 10 | 20 → 18 | 4 → 0 | 2 → 0 |
+| 600 m | 65 | 152 → 150 | 22 → 0 | 24 → 0 |
+| 700 m | 102 | 187 → 185 | 38 → 0 | 27 → 0 |
+| 800 m | 113 | 226 → 224 | 39 → 0 | 30 → 0 |
+| 900 m | 80 | 156 → 156 | 33 → 0 | 27 → 0 |
+
+29 houses of the 380 are laid otherwise: 20 have their bathroom downstairs and the kitchen in the
+living room, 8 have a bedroom fewer, one trades it with its study. #285's survey counted no house
+of one storey (`walk::comfort` wanted a stair's core): it does now, and their bedrooms were the
+smallest, down to 7.1 m². At 600 m the smallest living room goes from 9.9 to 13.7 m². The
+floor is also held over four draws of the households at each size
+(`no_bedroom_is_entered_through_another_room`). `house_plans` draws any house's insides from above.
+
+![Three houses, before and after](../../reports/2026-12-31-roomy-bedrooms/plans.png)
+
+*Before on the left, after on the right, the street below: a house whose bathroom goes downstairs,
+a small house of one storey, three bedrooms round a landing. A bedroom's widest free circle is
+green, red under 1.50 m; the bedrooms blue, the living rooms yellow, the kitchens orange, the
+bathrooms green.*
+
+![Two houses of one storey, before and after](../../reports/2026-12-31-roomy-bedrooms/houses.png)
+
+*Two houses of one storey at 600 m, before and after, from the street and in a bedroom.*
+
+**Not reached:** #285's other measure, a bedroom 3.2 m wide by 3.1 m, holds in 60 of the 150 at 600 m:
+most houses stand on fronts of 6.2 m, their rooms 2.8 m wide. That takes wider lots, and the
+villages laid again.
 
 ## The village's test mission (#287, 2026-10-23)
 
@@ -2913,7 +2972,8 @@ with its tick.
 
 **On the 600 m village (lot 97), fixed step:**
 - **The run:** upstairs at tick 964, the parcel at 1489, won at 1987 (33.1 s). The digest at
-  the end is `9af069343ea13c81`. (Before #285's wider halls: 998, 1525 and 2021.)
+  the end is `9af069343ea13c81`. (Before #285's wider halls: 998, 1525 and
+  2021. With #488's houses the test wins at 1819, 30.3 s.)
 - **The evaluator:** 0.54 µs a tick on average, 5.5 µs at most.
 - **The test** `the_village_mission_is_won_on_its_autopilot` plays it twice without the
   renderer: the walker against the house's walls and insides, the same ticks and state both

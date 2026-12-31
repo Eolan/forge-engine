@@ -1362,6 +1362,15 @@ mod tests {
                                 "seed {seed}, {size} m: house {i}: a room no doorway reaches"
                             ));
                         }
+                        // Every bedroom its floor (the owner, 2026-12-31).
+                        for r in &inner.rooms {
+                            let area = geom::signed_area(&r.outline).abs();
+                            if r.kind == RoomKind::Bedroom && area < super::super::rooms::BEDROOM {
+                                found.push(format!(
+                                    "seed {seed}, {size} m: house {i}: a bedroom of {area:.2} m²"
+                                ));
+                            }
+                        }
                         let mut mine = Vec::new();
                         rooms(i, m, s, &inner, &mut mine);
                         mine.retain(|a| a.kind == Kind::BedroomThroughRoom);

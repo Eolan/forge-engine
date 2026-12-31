@@ -13,11 +13,12 @@ use super::blocks::{self, BlockUse, Lot};
 use super::cores;
 use super::geom::{self, PointGrid};
 use super::houses::{self, House};
+use super::interior;
 use super::lots;
 use super::mass::{Mass, Roof};
 use super::parcels::ParcelType;
 use super::rooms::{self, Means};
-use super::structure::Era;
+use super::structure::{self, Era};
 use super::trees::{Setting, Tree};
 use super::units;
 use super::walls;
@@ -630,6 +631,16 @@ pub fn village(site: &Site, params: &CityParams, seed: u64) -> Village {
     let rings: Vec<Vec<DVec2>> = city.walls.iter().map(|w| w.ring()).collect();
     city.planted
         .retain(|t| !rings.iter().any(|r| geom::contains(r, t.pos)));
+    // Every bedroom its floor (`rooms::BEDROOM`), where a storey's bands cannot give it.
+    if roomier_plans(&city, &mut masses) {
+        let plans = masses.iter().filter_map(|m| m.rooms.as_ref());
+        let houses = blocks
+            .iter_mut()
+            .flat_map(|b: &mut VillageBlock| &mut b.houses);
+        for (h, plan) in houses.zip(plans) {
+            h.plan.clone_from(plan);
+        }
+    }
     Village {
         plan: city,
         blocks,
@@ -866,6 +877,54 @@ const HEDGE_LEAST: f64 = 0.3;
 
 /// The narrowest an olive's crown may be fitted to its room, metres: narrower, none stands there.
 const OLIVE_LEAST: f64 = 1.2;
+
+/// The houses' plans laid otherwise where a bedroom has less than its floor
+/// ([`rooms::BEDROOM`]) within the walls as built: the first of [`rooms::Plan::roomier`]'s that
+/// gives every bedroom of the storey its floor, no other storey's losing it. Whether any plan
+/// changed. A house's outside stays: its footprint, its storeys, its stair and its doors.
+fn roomier_plans(city: &CityPlan, masses: &mut [Mass]) -> bool {
+    let structures = structure::structures(city, masses);
+    let short = |m: &Mass, s: &structure::Structure| -> Option<Vec<usize>> {
+        let mut storeys: Vec<usize> = interior::house(m, s)?
+            .rooms
+            .iter()
+            .filter(|r| {
+                r.kind == rooms::RoomKind::Bedroom
+                    && geom::signed_area(&r.outline).abs() < rooms::BEDROOM
+            })
+            .map(|r| r.storey)
+            .collect();
+        storeys.dedup();
+        Some(storeys)
+    };
+    let mut changed = false;
+    for (m, s) in masses.iter_mut().zip(&structures) {
+        let Some(mut left) = short(m, s) else {
+            continue;
+        };
+        // The side the hall stands on follows the plan; the walls as built have it where it is.
+        let hall_far = structure::hall_far(m, &s.walls);
+        // A pass a storey at most: each one taken has fewer short storeys than the last.
+        while let Some((plan, now)) = left.iter().find_map(|&k| {
+            m.rooms.as_ref()?.roomier(k).into_iter().find_map(|plan| {
+                let tried = Mass {
+                    rooms: Some(plan),
+                    ..m.clone()
+                };
+                let now = short(&tried, s)?;
+                (structure::hall_far(&tried, &s.walls) == hall_far
+                    && now.len() < left.len()
+                    && now.iter().all(|k| left.contains(k)))
+                .then_some((tried.rooms, now))
+            })
+        }) {
+            m.rooms = plan;
+            left = now;
+            changed = true;
+        }
+    }
+    changed
+}
 
 /// House `h` of block `b` as a mass on its lot, appended to the plan's lots: its storeys from
 /// its plan at old stone's heights, a tiled roof, homes only.

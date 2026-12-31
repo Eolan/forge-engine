@@ -72,6 +72,12 @@ pub struct Room {
 /// France's decency minimum for the main room, m² (decree 2002-120), and for a room let on its
 /// own: the floor under every room here.
 pub const ROOM_MIN: f64 = 9.0;
+/// The floor every bedroom has once the walls stand, m² (the owner, 2026-10-19: "10.5 m²"; every
+/// one of them, 2026-12-31): a double bed with a way round it.
+pub const BEDROOM: f64 = 10.5;
+/// The area a living room keeps where a bedroom beside it needs depth, m²: a modest
+/// household's ([`programme`]).
+pub const LIVING: f64 = 18.0;
 /// The hall's width from the party wall's middle, metres: half the party wall ([`WALL`]) and the
 /// house's core (`cores`), its straight flight with handrails (1.1 m) and the corridor beside it a
 /// wheelchair passes (1.2 m) between walls of 0.2 m, from the front to the back on every storey.
@@ -101,7 +107,7 @@ pub fn programme(people: u32, means: Means) -> Vec<Room> {
             rooms.push(room(RoomKind::Bathroom, 3.0));
         }
         Means::Modest => {
-            rooms.push(room(RoomKind::Living, 18.0));
+            rooms.push(room(RoomKind::Living, LIVING));
             rooms.push(room(RoomKind::Kitchen, 8.0));
             for _ in 0..couples {
                 rooms.push(room(RoomKind::Bedroom, 13.0));
@@ -200,6 +206,120 @@ impl Plan {
             }
         }
         self.depth = depth;
+    }
+
+    /// This plan laid otherwise so that storey `k`'s bedrooms may have their floor ([`BEDROOM`]),
+    /// where its bands cannot give it ([`super::interior`] shares a storey's depth between them
+    /// first), the least change first (the owner, 2026-12-31, told it "would mean larger or fewer
+    /// rooms": "do every bedroom"): a bedroom trades places with a study of another storey; a
+    /// bathroom of the storey goes to another storey, as it is, then with that storey's kitchen
+    /// opened into its living room; the storey does without its smallest bedroom, or its two
+    /// smallest, where the house keeps another (round its landing, or without one,
+    /// [`without_landing`]); last, the bathroom goes where the rooms give up
+    /// some of what they asked for it. Its depth, its width and its count of storeys
+    /// stay.
+    pub fn roomier(&self, k: usize) -> Vec<Plan> {
+        let single = |st: &[Placed]| bands(st).len() == st.len();
+        let (mut out, mut tight) = (Vec::new(), Vec::new());
+        let Some(here) = self.storeys.get(k) else {
+            return out;
+        };
+        let with = |changed: &[(usize, Vec<Placed>)]| {
+            let mut plan = self.clone();
+            for (j, st) in changed {
+                plan.storeys[*j].clone_from(st);
+            }
+            plan
+        };
+        let laid = |mut st: Vec<Placed>| {
+            relayout(&mut st, self.depth);
+            arrange(&mut st);
+            st
+        };
+        let of = |st: &[Placed], kind: RoomKind| st.iter().position(|r| r.kind == kind);
+        let others: Vec<usize> = (0..self.storeys.len()).filter(|&j| j != k).collect();
+        if let Some(b) = of(here, RoomKind::Bedroom) {
+            for &j in &others {
+                if let Some(s) = of(&self.storeys[j], RoomKind::Study) {
+                    let (mut st, mut there) = (here.clone(), self.storeys[j].clone());
+                    (st[b].kind, there[s].kind) = (RoomKind::Study, RoomKind::Bedroom);
+                    (st[b].area, there[s].area) = (there[s].area, st[b].area);
+                    out.push(with(&[(k, st), (j, there)]));
+                }
+            }
+        }
+        if let Some(b) = of(here, RoomKind::Bathroom).filter(|_| single(here) && here.len() > 1) {
+            let mut st = here.clone();
+            let bath = st.remove(b);
+            let st = laid(st);
+            for open in [false, true] {
+                for &j in &others {
+                    let there = &self.storeys[j];
+                    if !single(there) || of(there, RoomKind::Bathroom).is_some() {
+                        continue;
+                    }
+                    let there = if open {
+                        // The living room gives up what a bathroom as deep as a plan's least
+                        // takes, and keeps [`LIVING`].
+                        open_kitchen(there)
+                            .filter(|st| st.len() == 1)
+                            .and_then(|mut st| {
+                                let most = (self.depth - DEPTH.0) * (st[0].x.1 - st[0].x.0);
+                                st[0].area = st[0].area.min(most);
+                                (st[0].area >= LIVING).then_some(st)
+                            })
+                    } else {
+                        Some(there.clone())
+                    };
+                    let Some(mut there) = there else {
+                        continue;
+                    };
+                    there.push(Placed {
+                        storey: j,
+                        y: (self.depth, self.depth + DEPTH.0),
+                        ..bath
+                    });
+                    // Where a room there would not keep what it asked, the last resort.
+                    let needed: f64 = bands(&there).iter().map(|b| least(&there, b.0)).sum();
+                    if needed <= self.depth + 1e-6 {
+                        out.push(with(&[(k, st.clone()), (j, laid(there))]));
+                    } else {
+                        tight.push(with(&[(k, st.clone()), (j, laid(there))]));
+                    }
+                }
+            }
+        }
+        // The storey without its smallest bedroom, then without its two smallest, round its
+        // landing again where it has one.
+        let bedrooms = |st: &[Placed]| st.iter().filter(|r| r.kind == RoomKind::Bedroom).count();
+        let mut left = self.storeys.iter().map(|st| bedrooms(st)).sum::<usize>();
+        let mut st: Vec<Placed> = here
+            .iter()
+            .filter(|r| r.kind != RoomKind::Landing)
+            .copied()
+            .collect();
+        for _ in 0..2 {
+            let least = (0..st.len())
+                .filter(|&i| st[i].kind == RoomKind::Bedroom)
+                .min_by(|&i, &j| st[i].area.total_cmp(&st[j].area));
+            let Some(i) = least.filter(|_| left > 1 && st.len() > 1) else {
+                break;
+            };
+            st.remove(i);
+            left -= 1;
+            if single(here) {
+                out.push(with(&[(k, laid(st.clone()))]));
+                continue;
+            }
+            if let Some(two) = without_landing(&st, self.width - WALL) {
+                out.push(with(&[(k, laid(two))]));
+            }
+            if let Some((round, _)) = with_landing(&st, self.width - WALL, self.depth, self.depth) {
+                out.push(with(&[(k, round)]));
+            }
+        }
+        out.extend(tight);
+        out
     }
 
     /// The rooms' floor area over all the storeys, m² (the hall and the landings left out).
@@ -551,6 +671,38 @@ fn beside(placed: &[Placed], room: Placed, end: f64) -> Option<Vec<Placed>> {
         out.sort_by(|a, b| a.y.0.total_cmp(&b.y.0).then(a.x.0.total_cmp(&b.x.0)));
         Some(out)
     })
+}
+
+/// A storey's rooms `placed`, one bedroom and two others at most, in two bands with no landing
+/// between them, from the hall to `end`: the bedroom alone at the back, on to the hall, the
+/// others at the front, the lit ones by the hall and a bathroom past them. A house of one storey
+/// 6.5 m deep gave its landing a fifth of its floor, and its bedroom, 2.06 m deep, held no bed
+/// (#488). `None` with more rooms, no bedroom or two, or where the front's do not fit across.
+fn without_landing(placed: &[Placed], end: f64) -> Option<Vec<Placed>> {
+    let (back, mut front): (Vec<Placed>, Vec<Placed>) =
+        placed.iter().partition(|r| r.kind == RoomKind::Bedroom);
+    if back.len() != 1 || front.is_empty() || front.len() > 2 {
+        return None;
+    }
+    front.sort_by_key(|r| dark(r.kind));
+    let spare = (end - HALL) - NARROW * front.len() as f64;
+    if spare < 0.0 {
+        return None;
+    }
+    let total: f64 = front.iter().map(|r| r.area).sum();
+    let mut x = HALL;
+    // The bands told apart by their start until `relayout` lays them over the depth.
+    for r in &mut front {
+        let w = NARROW + spare * r.area / total.max(1e-6);
+        (r.x, r.y) = ((x, x + w), (0.0, 1.0));
+        x += w;
+    }
+    front.push(Placed {
+        x: (HALL, end),
+        y: (1.0, 2.0),
+        ..back[0]
+    });
+    Some(front)
 }
 
 /// A band's rooms laid across it ([`with_landing`]), each with its start and end along the front.

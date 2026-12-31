@@ -85,6 +85,88 @@ pub struct Interior {
     pub turn: Option<f64>,
 }
 
+/// The least a bathroom's band is deep on the floor where a bedroom takes from it, metres: the
+/// plan's least ([`super::rooms::DEPTH`]) less what the walls take of it, a wheelchair's turn
+/// beside its bath.
+const BATHROOM_DEPTH: f64 = 2.3;
+
+/// The bands of a storey (`vs` their edges on the floor, front to back) moved so that every
+/// bedroom has its floor ([`super::rooms::BEDROOM`]; the owner, 2026-12-31: every bedroom, not
+/// one a home): a band with a smaller one takes the depth it misses from the others, each in
+/// proportion to what it spares beyond its own rooms' needs (a bedroom its floor, another room
+/// what it asked of the plan, `scale` the plan's metres to the floor's, a bathroom
+/// [`BATHROOM_DEPTH`] too); as much as they spare, where that is less. A landing keeps its depth.
+/// `wide(b, v0, v1)`: band `b`'s rooms (their places in `storey`) and widths between two depths.
+/// The windows never enter into it: they are placed from the rooms.
+fn roomy_bedrooms(
+    vs: &mut [f64],
+    storey: &[super::rooms::Placed],
+    landing: Option<usize>,
+    scale: f64,
+    wide: impl Fn(usize, f64, f64) -> Vec<(usize, f64)>,
+) {
+    let n = vs.len().saturating_sub(1);
+    if !storey.iter().any(|r| r.kind == RoomKind::Bedroom) {
+        return;
+    }
+    // Twice: on a slanted side wall the widths follow the edges.
+    for _ in 0..2 {
+        let depth: Vec<f64> = (0..n).map(|b| vs[b + 1] - vs[b]).collect();
+        // What each band needs: more than it has where a bedroom is short, else at most that.
+        let needs: Vec<f64> = (0..n)
+            .map(|b| {
+                if landing == Some(b) {
+                    return depth[b];
+                }
+                let (mut need, mut short) = (0.0f64, 0.0f64);
+                for (i, w) in wide(b, vs[b], vs[b + 1]) {
+                    let w = w.max(1e-6);
+                    match storey[i].kind {
+                        RoomKind::Bedroom => {
+                            // A hand's breadth over: the least the tests hold is the bare figure.
+                            let d = (super::rooms::BEDROOM + 0.05) / w;
+                            need = need.max(d);
+                            short = short.max(d);
+                        }
+                        RoomKind::Bathroom => need = need.max(BATHROOM_DEPTH),
+                        kind => {
+                            let asked = match kind {
+                                RoomKind::Study => storey[i].area.min(super::rooms::ROOM_MIN),
+                                RoomKind::Living => storey[i].area.min(super::rooms::LIVING),
+                                _ => storey[i].area,
+                            };
+                            // The width the plan gave it, or the wider it has as built.
+                            let w = w.max(storey[i].x.1 - storey[i].x.0);
+                            need = need.max(asked * scale / w).max(BATHROOM_DEPTH);
+                        }
+                    }
+                }
+                need.min(depth[b]).max(short)
+            })
+            .collect();
+        let short: f64 = needs
+            .iter()
+            .zip(&depth)
+            .map(|(n, d)| (n - d).max(0.0))
+            .sum();
+        let spare: f64 = needs
+            .iter()
+            .zip(&depth)
+            .map(|(n, d)| (d - n).max(0.0))
+            .sum();
+        if short < 1e-6 || spare < 1e-6 {
+            return;
+        }
+        let moved = short.min(spare);
+        let mut at = vs[0];
+        for b in 0..n - 1 {
+            let by = needs[b] - depth[b];
+            at += depth[b] + by * moved / if by > 0.0 { short } else { spare };
+            vs[b + 1] = at;
+        }
+    }
+}
+
 /// The insides of house `m` (one with its rooms' plan, [`Mass::rooms`]) whose structure is `s`:
 /// `None` without a plan, a house's core, or a floor inside the walls, or where the core does not
 /// stand at the start of the front where the plan keeps the hall. The plan's rooms beside the
@@ -92,7 +174,8 @@ pub struct Interior {
 pub fn house(m: &Mass, s: &Structure) -> Option<Interior> {
     let plan = m.rooms.as_ref()?;
     // The hall: the house core's span along its wall, or, in a house of one storey with no core,
-    // the plan's hall along the street wall on its first edge.
+    // the plan's hall along the street wall on its first edge, narrower by the flight it has not
+    // (`structure::coreless_hall`), the rooms the wider.
     let core = s.cores.iter().find(|c| c.house);
     if core.is_none() && !s.cores.is_empty() {
         return None;
@@ -150,8 +233,10 @@ pub fn house(m: &Mass, s: &Structure) -> Option<Interior> {
     // plan is turned over (`structure::hall_far`).
     let (lo, hi) = match core {
         Some(c) => c.span,
-        None if structure::hall_far(m, &s.walls) => (wall.length() - HALL, umax),
-        None => (umin, HALL),
+        None if structure::hall_far(m, &s.walls) => {
+            (wall.length() - structure::coreless_hall(m), umax)
+        }
+        None => (umin, structure::coreless_hall(m)),
     };
     // The hall at the start of the wall, as the plan keeps it, or at its end where the core stood
     // by the far corner: the plan's rooms then run the other way. A core in the middle of the
@@ -310,11 +395,34 @@ pub fn house(m: &Mass, s: &Structure) -> Option<Interior> {
         } else {
             1.0
         };
+        // The bands' edges on the floor, front to back, a bedroom's band deep enough for
+        // [`rooms::BEDROOM`] where the others spare it.
+        let mut vs: Vec<f64> = bands.iter().map(|b| y(b.0)).collect();
+        vs.extend(bands.last().map(|b| y(b.1)));
+        let wide = |b: usize, v0: f64, v1: f64| -> Vec<(usize, f64)> {
+            let sp = span_over(v0, v1);
+            let ids = &bands[b].2;
+            ids.iter()
+                .enumerate()
+                .map(|(j, &i)| {
+                    let (a, e) = (x(storey[i].x.0, sp), x(storey[i].x.1, sp));
+                    // The last room reaches the far side wall, slanted or not.
+                    let w = if j + 1 == ids.len() {
+                        ((far(v0) - a).abs() + (far(v1) - a).abs()) * 0.5
+                    } else {
+                        (e - a).abs()
+                    };
+                    (i, w)
+                })
+                .collect()
+        };
+        let scale = (vmax - vmin) / plan.depth.max(1e-6);
+        roomy_bedrooms(&mut vs, storey, landing, scale, wide);
         // Each band's partitions across the front from the hall's to the far end, those on the
         // front or the back wall moved off its openings.
         let mut cuts: Vec<Vec<f64>> = Vec::with_capacity(bands.len());
-        for (y0, y1, ids) in &bands {
-            let sp = span_over(y(*y0), y(*y1));
+        for (b, (y0, y1, ids)) in bands.iter().enumerate() {
+            let sp = span_over(vs[b], vs[b + 1]);
             // A wedge whose side walls close in behind the hall leaves a band no room: no insides.
             if sp.1 - sp.0 < 1.2 {
                 return None;
@@ -337,8 +445,8 @@ pub fn house(m: &Mass, s: &Structure) -> Option<Interior> {
         let doors: Vec<(f64, f64)> = bands
             .iter()
             .enumerate()
-            .filter_map(|(b, (y0, y1, _))| {
-                let (v0, v1) = (y(*y0) - vmin, y(*y1) - vmin);
+            .filter_map(|(b, _)| {
+                let (v0, v1) = (vs[b] - vmin, vs[b + 1] - vmin);
                 if landing == Some(b) {
                     Some((v0 + PARTITION * 0.5, v1 - PARTITION * 0.5))
                 } else {
@@ -358,8 +466,8 @@ pub fn house(m: &Mass, s: &Structure) -> Option<Interior> {
         // but its first, in the middle of the room's stretch along it. Which rooms of each band
         // have theirs.
         let mut landed: Vec<Vec<bool>> = bands.iter().map(|b| vec![false; b.2.len()]).collect();
-        for (b, pair) in bands.windows(2).enumerate() {
-            let v = y(pair[0].1);
+        for b in 0..bands.len().saturating_sub(1) {
+            let v = vs[b + 1];
             let (u0, u1) = if mirrored {
                 (far(v), room1)
             } else {
@@ -395,8 +503,8 @@ pub fn house(m: &Mass, s: &Structure) -> Option<Interior> {
         }
         // Each band's rooms between their boundaries; between two rooms a doorway in the middle,
         // but into a room with its own on to the landing.
-        for (((y0, y1, ids), us), landed) in bands.iter().zip(&cuts).zip(&landed) {
-            let (v0, v1) = (y(*y0), y(*y1));
+        for (b, (((_, _, ids), us), landed)) in bands.iter().zip(&cuts).zip(&landed).enumerate() {
+            let (v0, v1) = (vs[b], vs[b + 1]);
             for (j, &i) in ids.iter().enumerate() {
                 // The last room reaches the far side wall where it stands at either end.
                 let outline = if j + 2 < us.len() {

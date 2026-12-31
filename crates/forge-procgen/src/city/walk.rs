@@ -229,6 +229,26 @@ fn door_inside(s: &Structure, o: &Opening) -> (DVec2, DVec2) {
     (w.a + t * o.along + inward * w.thickness, inward)
 }
 
+/// The ground floor's outside doors of the house `s`.
+fn outside_doors(s: &Structure) -> impl Iterator<Item = &Opening> {
+    s.openings.iter().filter(|o| {
+        o.kind == OpeningKind::Door
+            && o.storey == 0
+            && matches!(s.walls[o.wall].role, WallRole::Street | WallRole::Court)
+    })
+}
+
+/// The front door of the house `s`: its core's, else, in a house of one storey, its first on a
+/// street, else its first.
+fn front_door(s: &Structure) -> Option<&Opening> {
+    s.cores
+        .iter()
+        .find(|c| c.house)
+        .and_then(|c| s.openings.get(c.door))
+        .or_else(|| outside_doors(s).find(|o| s.walls[o.wall].role == WallRole::Street))
+        .or_else(|| outside_doors(s).next())
+}
+
 /// The walk through house `m` (its structure `s`) among its furniture ([`furnished`]): `None`
 /// where it has no insides ([`interior::house`]) or no door on the ground floor.
 pub fn house(m: &Mass, s: &Structure) -> Option<Walk> {
@@ -258,11 +278,7 @@ pub fn comfort(m: &Mass, s: &Structure) -> Option<Comfort> {
     let furniture = furnished(m, s, &inner);
     let thickness: Vec<f64> = s.walls.iter().map(|w| w.thickness).collect();
     let floor = structure::floor(m, &thickness)?;
-    let front = s
-        .cores
-        .iter()
-        .find(|c| c.house)
-        .and_then(|c| s.openings.get(c.door))?;
+    let front = front_door(s)?;
     let mut out = Comfort::default();
     for k in 0..s.storeys.len() {
         let g = grid(&floor, &inner, &furniture, k);
@@ -302,8 +318,8 @@ pub fn comfort(m: &Mass, s: &Structure) -> Option<Comfort> {
 const PRUNE: usize = 12;
 
 /// House `m`'s furniture ([`furnish::furnish`]) less the pieces that cut a room off: while a
-/// walker misses a room, the piece nearest that room's doorways goes (a bed across the way in, a
-/// counter closing the passage), [`PRUNE`] at most. Then the outside doors: one a walker cannot
+/// walker misses a room, the piece nearest that room's doorways whose going lets it in goes (a bed
+/// across the way in, a counter closing the passage), else the nearest, [`PRUNE`] at most. Then the outside doors: one a walker cannot
 /// reach from the front door gives up the one piece whose going frees it, the nearest such (#308:
 /// 700 m's house 45, a sofa and a table's chairs 0.6 m apart on the way to its garden door).
 /// Where no furniture is the cause, none goes. The walk vets the furnishing, as a navmesh would
@@ -354,13 +370,26 @@ pub fn furnished(m: &Mass, s: &Structure, inner: &Interior) -> Vec<Placed> {
                 })
                 .fold(f.centre.distance(middle), f64::min)
         };
-        let Some(j) = (0..pieces.len())
+        let mut order: Vec<usize> = (0..pieces.len())
             .filter(|&j| pieces[j].storey == k)
-            .min_by(|&a, &b| near(&pieces[a]).total_cmp(&near(&pieces[b])))
-        else {
+            .collect();
+        order.sort_by(|&a, &b| near(&pieces[a]).total_cmp(&near(&pieces[b])));
+        let Some(&nearest) = order.first() else {
             break;
         };
-        pieces.remove(j);
+        // The nearest piece whose going alone lets the walker in; where it takes more than one,
+        // the nearest goes and the next round looks again. By nearness alone, a sofa before a
+        // bathroom's door cost the bed on the other side of the wall (#488).
+        let one = order.iter().copied().find(|&j| {
+            let mut tried = pieces.clone();
+            tried.remove(j);
+            walk(m, s, inner, &tried).is_some_and(|w| {
+                !w.rooms
+                    .iter()
+                    .any(|r| r.1 == k && r.2.distance(middle) < 1e-6)
+            })
+        });
+        pieces.remove(one.unwrap_or(nearest));
     }
     for _ in 0..PRUNE {
         let Some(w) = walk(m, s, inner, &pieces) else {
@@ -407,58 +436,84 @@ pub fn furnished(m: &Mass, s: &Structure, inner: &Interior) -> Vec<Placed> {
     pieces
 }
 
-/// The free circle the law keeps in one bedroom of a home at least, metres: a wheelchair's
-/// turn (#285, the arrêté of 24 December 2015).
+/// The free circle every bedroom keeps, metres: a wheelchair's turn (the law asks one bedroom a
+/// home, the arrêté of 24 December 2015, #285; the owner every one, 2026-12-31).
 pub const TURNING: f64 = 1.5;
 
-/// One bedroom at least keeps a [`TURNING`] circle free (#285): where none does, the roomiest
-/// gives up its desk and its chair, then its wardrobe, until it does; last, its bed slides
-/// against a wall where the walk still reaches every room.
+/// Every bedroom keeps a [`TURNING`] circle free (#285's one a home; the owner, 2026-12-31:
+/// "do every bedroom"): one that does not takes the least change that frees it, in this order: a
+/// single bed slid against a wall, its desk and chair gone, its bed slid with them gone, its
+/// wardrobe gone too, its bed slid with that gone. A bed slides only where it meets no other
+/// piece and the walk still reaches every room. Where none frees it, the room stays as it was.
 fn keep_a_turning_circle(m: &Mass, s: &Structure, inner: &Interior, pieces: &mut Vec<Placed>) {
     let thickness: Vec<f64> = s.walls.iter().map(|w| w.thickness).collect();
     let Some(floor) = structure::floor(m, &thickness) else {
         return;
     };
-    let widest = |pieces: &[Placed], r: &InRoom| {
-        let g = grid(&floor, inner, pieces, r.storey);
+    let widest = |g: &Grid, r: &InRoom| {
         (0..g.dist.len())
             .filter(|&i| geom::contains(&r.outline, g.at(i)))
             .map(|i| g.dist[i] * 2.0)
             .fold(0.0, f64::max)
     };
-    let bedrooms: Vec<&InRoom> = inner
-        .rooms
-        .iter()
-        .filter(|r| r.kind == RoomKind::Bedroom)
-        .collect();
-    if bedrooms.iter().any(|r| widest(pieces, r) >= TURNING) {
-        return;
-    }
-    // The roomiest, the first of equals.
-    let Some(room) = bedrooms.iter().copied().reduce(|a, b| {
-        let area = |r: &InRoom| geom::signed_area(&r.outline).abs();
-        if area(b) > area(a) + 1e-9 { b } else { a }
-    }) else {
-        return;
+    let turns = |pieces: &[Placed], r: &InRoom| {
+        widest(&grid(&floor, inner, pieces, r.storey), r) >= TURNING
     };
-    for kinds in [&[Piece::Desk, Piece::Chair][..], &[Piece::Wardrobe]] {
-        pieces.retain(|p| {
-            !(p.storey == room.storey
-                && kinds.contains(&p.piece)
-                && geom::contains(&room.outline, p.centre))
-        });
-        if widest(pieces, room) >= TURNING {
-            return;
+    for k in 0..s.storeys.len() {
+        let bedrooms = || {
+            inner
+                .rooms
+                .iter()
+                .filter(move |r| r.storey == k && r.kind == RoomKind::Bedroom)
+        };
+        if bedrooms().next().is_none() {
+            continue;
+        }
+        let as_furnished = grid(&floor, inner, pieces, k);
+        for room in bedrooms().filter(|r| widest(&as_furnished, r) < TURNING) {
+            let here = |p: &Placed| p.storey == k && geom::contains(&room.outline, p.centre);
+            let without = |kinds: &[Piece]| -> Vec<Placed> {
+                pieces
+                    .iter()
+                    .copied()
+                    .filter(|p| !(here(p) && kinds.contains(&p.piece)))
+                    .collect()
+            };
+            let slid = |from: &[Placed]| {
+                slid_beds(from, room)
+                    .into_iter()
+                    .filter(|tried| turns(tried, room))
+                    .find(|tried| walk(m, s, inner, tried).is_some_and(|w| w.rooms.is_empty()))
+            };
+            let bare = without(&[Piece::Desk, Piece::Chair]);
+            let barer = without(&[Piece::Desk, Piece::Chair, Piece::Wardrobe]);
+            let single = pieces
+                .iter()
+                .any(|p| here(p) && p.piece == Piece::SingleBed);
+            let found = single
+                .then(|| slid(pieces))
+                .flatten()
+                .or_else(|| turns(&bare, room).then(|| bare.clone()))
+                .or_else(|| slid(&bare))
+                .or_else(|| turns(&barer, room).then(|| barer.clone()))
+                .or_else(|| slid(&barer));
+            if let Some(found) = found {
+                *pieces = found;
+            }
         }
     }
-    // Last, its bed slid sideways against a wall, the side that frees the wider circle (#285: a
-    // 2.8 m room's single bed stood clear of both walls, a 1.41 m circle beside it).
+}
+
+/// The furniture `pieces` with `room`'s bed slid sideways against the wall on either side of it,
+/// [`BED_GAP`] off, where it then meets no other piece (#285: a 2.8 m room's single bed stood
+/// clear of both walls, a 1.41 m circle beside it).
+fn slid_beds(pieces: &[Placed], room: &InRoom) -> Vec<Vec<Placed>> {
     let Some(b) = pieces.iter().position(|p| {
         p.storey == room.storey
             && matches!(p.piece, Piece::Bed | Piece::SingleBed)
             && geom::contains(&room.outline, p.centre)
     }) else {
-        return;
+        return Vec::new();
     };
     let bed = pieces[b];
     let side = DVec2::new(bed.facing.y, -bed.facing.x);
@@ -481,21 +536,32 @@ fn keep_a_turning_circle(m: &Mass, s: &Structure, inner: &Interior, pieces: &mut
             .min(2.0)
             - BED_GAP
     };
-    let best = [side, -side]
+    // Whether two pieces' footprints share ground: apart along a side of either, they do not.
+    let meet = |p: &Placed, q: &Placed| {
+        let (a, b) = (p.outline(), q.outline());
+        [p.facing, p.facing.perp(), q.facing, q.facing.perp()]
+            .iter()
+            .all(|&axis| {
+                let span = |o: &[DVec2; 4]| {
+                    o.iter().fold((f64::MAX, f64::MIN), |(lo, hi), c| {
+                        (lo.min(c.dot(axis)), hi.max(c.dot(axis)))
+                    })
+                };
+                let ((a0, a1), (b0, b1)) = (span(&a), span(&b));
+                a0 < b1 - 1e-6 && b0 < a1 - 1e-6
+            })
+    };
+    [side, -side]
         .into_iter()
-        .map(|d| {
-            let mut tried = pieces.clone();
+        .filter_map(|d| {
+            let mut tried = pieces.to_vec();
             tried[b].centre = bed.centre + d * reach(d).max(0.0);
-            (widest(&tried, room), tried)
+            let clear = (0..tried.len())
+                .filter(|&i| i != b && tried[i].storey == room.storey)
+                .all(|i| !meet(&tried[b], &tried[i]));
+            clear.then_some(tried)
         })
-        .max_by(|x, y| x.0.total_cmp(&y.0));
-    // Only where the walk still reaches every room: a bed slid across a doorway would not.
-    if let Some((w, tried)) = best
-        && w >= TURNING
-        && walk(m, s, inner, &tried).is_some_and(|w| w.rooms.is_empty())
-    {
-        *pieces = tried;
-    }
+        .collect()
 }
 
 /// How far a bed slid to a wall stands off it, metres.
@@ -505,28 +571,9 @@ const BED_GAP: f64 = 0.06;
 fn walk(m: &Mass, s: &Structure, inner: &Interior, furniture: &[Placed]) -> Option<Walk> {
     let thickness: Vec<f64> = s.walls.iter().map(|w| w.thickness).collect();
     let floor = structure::floor(m, &thickness)?;
-    // The ground floor's outside doors, the front's first: the core's, else the first on a street.
-    let mut doors: Vec<&Opening> = s
-        .openings
-        .iter()
-        .filter(|o| {
-            o.kind == OpeningKind::Door
-                && o.storey == 0
-                && matches!(s.walls[o.wall].role, WallRole::Street | WallRole::Court)
-        })
-        .collect();
-    let front = s
-        .cores
-        .iter()
-        .find(|c| c.house)
-        .and_then(|c| s.openings.get(c.door))
-        .or_else(|| {
-            doors
-                .iter()
-                .copied()
-                .find(|o| s.walls[o.wall].role == WallRole::Street)
-        })
-        .or_else(|| doors.first().copied())?;
+    // The ground floor's outside doors, the front's first.
+    let mut doors: Vec<&Opening> = outside_doors(s).collect();
+    let front = front_door(s)?;
     doors.retain(|o| !std::ptr::eq(*o, front));
     doors.insert(0, front);
     let mut walk = Walk::default();
@@ -667,7 +714,7 @@ pub fn map(m: &Mass, s: &Structure, k: usize) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{example, structure, village};
+    use super::super::{example, rooms, structure, village};
     use super::*;
 
     /// How roomy the village's houses are as built and furnished (#285), by room kind: the widest
@@ -750,6 +797,274 @@ mod tests {
             all.iter().map(|c| c.front).collect(),
             2.2,
         );
+    }
+
+    /// The sizes the villages are held at.
+    const SIZES: [f64; 6] = [400.0, 500.0, 600.0, 700.0, 800.0, 900.0];
+
+    /// Every bedroom of the villages has its floor ([`rooms::BEDROOM`]), a free circle a
+    /// wheelchair turns in ([`TURNING`]) and a bed, and every home a bedroom (the owner, 2026-12-31: "do
+    /// every bedroom"; of 757, 137 were under 10.5 m², 110 under the circle and three without a bed).
+    #[test]
+    fn every_bedroom_of_the_villages_has_its_floor_and_a_turning_circle() {
+        for b in at_every_size(20_261_016) {
+            println!("{}", b.line);
+            assert!(b.all > 0, "{}", b.line);
+            assert!(b.short.is_empty(), "{} {:#?}", b.line, b.short);
+        }
+    }
+
+    /// The same bedrooms counted, those short listed with their houses' plans, over the streets of
+    /// `FORGE_SURVEY_SEEDS` seeds from the village's own (1 by default): `cargo test --release -p
+    /// forge-procgen bedroom_survey -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn bedroom_survey() {
+        let seeds: u64 = std::env::var("FORGE_SURVEY_SEEDS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1);
+        for seed in (0..seeds).map(|k| 20_261_016 + k) {
+            for b in at_every_size(seed) {
+                println!("seed {seed}, {}", b.line);
+                b.short.iter().for_each(|t| println!("  {t}"));
+            }
+        }
+    }
+
+    /// A village's bedrooms.
+    struct Bedrooms {
+        all: usize,
+        /// Each house with a bedroom short of its floor or its circle, and its plan.
+        short: Vec<String>,
+        /// The counts in a line.
+        line: String,
+    }
+
+    /// The village of streets `seed` at each of [`SIZES`], each on its own thread.
+    fn at_every_size(seed: u64) -> Vec<Bedrooms> {
+        std::thread::scope(|s| {
+            let runs = SIZES.map(|size| s.spawn(move || bedrooms_at(size, seed)));
+            runs.into_iter()
+                .map(|r| r.join().expect("a size"))
+                .collect()
+        })
+    }
+
+    fn bedrooms_at(size: f64, seed: u64) -> Bedrooms {
+        let site = example::site(size, 10.0);
+        let mut params = village::params(size);
+        params.seed = forge_core::Seed::new(seed);
+        let v = village::village(&site, &params, 1);
+        let structures = structure::structures(&v.plan, &v.masses);
+        let (mut all, mut small, mut tight, mut narrow, mut homes) = (0, 0, 0, 0, 0);
+        let mut bedless = 0;
+        let mut short = Vec::new();
+        for (i, (m, s)) in v.masses.iter().zip(&structures).enumerate() {
+            let (Some(c), Some(inner), Some(plan)) =
+                (comfort(m, s), interior::house(m, s), m.rooms.as_ref())
+            else {
+                continue;
+            };
+            homes += 1;
+            let furniture = furnished(m, s, &inner);
+            let mut mine = Vec::new();
+            let before = all;
+            for (r, o) in c.rooms.iter().zip(&inner.rooms) {
+                if r.0 != RoomKind::Bedroom {
+                    continue;
+                }
+                let q = &o.outline;
+                let w = q[0].distance(q[1]).min(q[2].distance(q[3]));
+                let d = q[1].distance(q[2]).min(q[3].distance(q[0]));
+                all += 1;
+                small += usize::from(r.2 < rooms::BEDROOM);
+                tight += usize::from(r.3 < TURNING);
+                // The accessible bedroom's 3.20 × 3.10 m (#285), reported alone.
+                narrow += usize::from(w.min(d) < 3.1 || w.max(d) < 3.2);
+                let bed = furniture.iter().any(|f| {
+                    f.storey == r.1
+                        && matches!(f.piece, Piece::Bed | Piece::SingleBed)
+                        && geom::contains(&o.outline, f.centre)
+                });
+                if !bed {
+                    bedless += 1;
+                    mine.push(format!("storey {}: {w:.2} × {d:.2} m, no bed", r.1));
+                }
+                if r.2 < rooms::BEDROOM || r.3 < TURNING {
+                    mine.push(format!(
+                        "storey {}: {w:.2} × {d:.2} m, {:.2} m², a circle of {:.2} m",
+                        r.1, r.2, r.3
+                    ));
+                }
+            }
+            if all == before {
+                mine.push("no bedroom".into());
+            }
+            if mine.is_empty() {
+                continue;
+            }
+            let storeys: Vec<String> = plan
+                .storeys
+                .iter()
+                .map(|st| {
+                    st.iter()
+                        .map(|r| {
+                            let (w, d) = (r.x.1 - r.x.0, r.y.1 - r.y.0);
+                            format!("{:?} {w:.1} × {d:.1} (asked {:.0})", r.kind, r.area)
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" | ")
+                })
+                .collect();
+            short.push(format!(
+                "house {i}, {:.2} × {:.2} m: {}; {storeys:?}",
+                plan.width,
+                plan.depth,
+                mine.join("; ")
+            ));
+        }
+        let line = format!(
+            "{size} m: {all} bedrooms in {homes} homes, {small} under {} m², {tight} under a circle of {TURNING} m, {bedless} without a bed, {narrow} under 3.1 × 3.2 m",
+            rooms::BEDROOM
+        );
+        Bedrooms { all, short, line }
+    }
+
+    /// The insides of the houses `FORGE_PLAN_HOUSES` (their places in the village at
+    /// `FORGE_PLAN_SIZE` metres, 600 by default) drawn from above, a storey beside the next from
+    /// the ground up, the street below, 40 px a metre, into `FORGE_PLAN_DIR` as
+    /// `house-<size>-<i>.png`: the living rooms yellow, the kitchens orange, the bedrooms blue,
+    /// the bathrooms green, the studies and the rest violet, the halls grey, the flight dark, the
+    /// furniture brown, the bedrooms' widest free circle green, red under [`TURNING`].
+    #[test]
+    #[ignore]
+    fn house_plans() {
+        const PX: f64 = 40.0;
+        let var = |name: &str| std::env::var(name).ok();
+        let Some(dir) = var("FORGE_PLAN_DIR") else {
+            return;
+        };
+        let size: f64 = var("FORGE_PLAN_SIZE")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(600.0);
+        let wanted: Vec<usize> = var("FORGE_PLAN_HOUSES")
+            .unwrap_or_default()
+            .split(',')
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        let v = village::village(&example::site(size, 10.0), &village::params(size), 1);
+        let structures = structure::structures(&v.plan, &v.masses);
+        for i in wanted {
+            let (m, s) = (&v.masses[i], &structures[i]);
+            let Some(inner) = interior::house(m, s) else {
+                println!("house {i}: no insides");
+                continue;
+            };
+            let furniture = furnished(m, s, &inner);
+            let thickness: Vec<f64> = s.walls.iter().map(|w| w.thickness).collect();
+            let floor = structure::floor(m, &thickness).expect("a floor");
+            // The house's own axes: along its front, and into it.
+            let ex = (inner.hall[1] - inner.hall[0]).normalize();
+            let ey = ex.perp();
+            let (lo, hi) = m.footprint.iter().fold(
+                (DVec2::splat(f64::MAX), DVec2::splat(f64::MIN)),
+                |(lo, hi), p| {
+                    let q = DVec2::new(p.dot(ex), p.dot(ey));
+                    (lo.min(q), hi.max(q))
+                },
+            );
+            let (lo, hi) = (lo - 0.4, hi + 0.4);
+            let (w, h) = (((hi.x - lo.x) * PX) as u32, ((hi.y - lo.y) * PX) as u32);
+            let storeys = s.storeys.len();
+            let mut img =
+                image::RgbImage::from_pixel(w * storeys as u32, h, image::Rgb([255, 255, 255]));
+            for k in 0..storeys {
+                let g = grid(&floor, &inner, &furniture, k);
+                // Each bedroom's widest free circle: its middle and its radius.
+                let circles: Vec<(DVec2, f64)> = inner
+                    .rooms
+                    .iter()
+                    .filter(|r| r.storey == k && r.kind == RoomKind::Bedroom)
+                    .filter_map(|r| {
+                        (0..g.dist.len())
+                            .filter(|&c| geom::contains(&r.outline, g.at(c)))
+                            .max_by(|&a, &b| g.dist[a].total_cmp(&g.dist[b]))
+                            .map(|c| (g.at(c), g.dist[c]))
+                    })
+                    .collect();
+                for y in 0..h {
+                    for x in 0..w {
+                        let q = DVec2::new(
+                            lo.x + (f64::from(x) + 0.5) / PX,
+                            hi.y - (f64::from(y) + 0.5) / PX,
+                        );
+                        let p = ex * q.x + ey * q.y;
+                        if !geom::contains(&m.footprint, p) {
+                            continue;
+                        }
+                        let walled = |a: DVec2, b: DVec2, t: f64, gaps: &[(f64, f64)]| {
+                            let along = (p - a).dot((b - a).normalize_or_zero());
+                            geom::distance_to_segment(p, a, b) <= t * 0.5
+                                && !gaps.iter().any(|d| along > d.0 && along < d.1)
+                        };
+                        let ring = circles
+                            .iter()
+                            .find(|c| ((p - c.0).length() - c.1).abs() < 0.03);
+                        let c = if !geom::contains(&floor, p) {
+                            // An opening through the outside wall.
+                            let open = s.openings.iter().filter(|o| o.storey == k).any(|o| {
+                                let wl = &s.walls[o.wall];
+                                let t = (wl.b - wl.a).normalize_or_zero();
+                                let u = (p - wl.a).dot(t);
+                                let d = (p - wl.a).dot(t.perp());
+                                u > o.span().0 && u < o.span().1 && d > -0.05 && d < wl.thickness
+                            });
+                            if open { [190, 225, 245] } else { [70, 70, 75] }
+                        } else if inner
+                            .partitions
+                            .iter()
+                            .any(|q| q.storey == k && walled(q.a, q.b, q.thickness, &q.doors))
+                        {
+                            [70, 70, 75]
+                        } else if let Some(c) = ring {
+                            if c.1 * 2.0 >= TURNING {
+                                [20, 130, 50]
+                            } else {
+                                [210, 30, 30]
+                            }
+                        } else if furniture
+                            .iter()
+                            .any(|f| f.storey == k && geom::contains(&f.outline(), p))
+                        {
+                            [165, 130, 100]
+                        } else if inner.stair.is_some_and(|st| geom::contains(&st, p)) {
+                            [140, 140, 145]
+                        } else {
+                            match inner
+                                .rooms
+                                .iter()
+                                .find(|r| r.storey == k && geom::contains(&r.outline, p))
+                                .map(|r| r.kind)
+                            {
+                                Some(RoomKind::Living | RoomKind::Dining | RoomKind::Salon) => {
+                                    [250, 235, 170]
+                                }
+                                Some(RoomKind::Kitchen) => [250, 205, 150],
+                                Some(RoomKind::Bedroom) => [185, 210, 245],
+                                Some(RoomKind::Bathroom) => [185, 235, 215],
+                                Some(RoomKind::Landing) | None => [225, 225, 228],
+                                Some(_) => [220, 200, 240],
+                            }
+                        };
+                        img.put_pixel(w * k as u32 + x, y, image::Rgb(c));
+                    }
+                }
+            }
+            let path = std::path::Path::new(&dir).join(format!("house-{size}-{i}.png"));
+            img.save(&path).expect("the picture");
+            println!("house {i}, lot {}: {}", m.lot, path.display());
+        }
     }
 
     /// Prints the walk grid of the village's house `FORGE_WALK_HOUSE` on storey

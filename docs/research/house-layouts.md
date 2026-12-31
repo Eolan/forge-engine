@@ -299,7 +299,8 @@ asked for the same evening ("we need a way to detect anomalies").
 17. **Wet rooms.** A bathroom window in 60 % of houses and 30 % of flats, ≤ 0.5 m², sill ≥ 1.4 m,
     obscured; a WC's in 40 % and 15 %, sill ≥ 1.6 m; else an extractor.
 18. **Stair windows** at half-landing height, half a storey off the floors' sills.
-19. **Room sizes:** single bedroom ≥ 9 m² and 2.4 m wide; double ≥ 14 m² and 2.75 m; living room
+19. **Room sizes:** single bedroom ≥ 9 m² and 2.4 m wide (the villages' ≥ 10.5 m² since
+    #488); double ≥ 14 m² and 2.75 m; living room
     ≥ 14 m² (16–30) and 3.2 m; bathroom 4–7 m²; WC 1.2–2.0 m², 0.85 m; corridor ≥ 1.0 m (1.2
     wheelchair-first); bedrooms no longer than 1.6 times their width, living rooms 2.0.
 20. **Ceilings:** habitable rooms ≥ 2.70 m (Italy; 2.50 acceptable), service rooms ≥ 2.40 m.
