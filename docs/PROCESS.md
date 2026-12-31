@@ -177,6 +177,10 @@ differ between frames 200 and 210 with the camera still, under 0.5 % (`FORGE_LIG
 Without rays (`--set r.rays=0`) a room's light is read at frame 560 or later, not 200: its
 cubes' later rounds start 240 frames apart and the light rises with them until then (the
 village's hall, 261 cd/m² at frame 200 and 292 at 560; D-108, 2026-12-24).
+Two captures taken at different frames hold the clouds: `--sea-time 9.35` on both (the clock
+the clouds drift with, held where frame 560 has it). The clouds' shadow dims the sun, and
+between the path's frame 200 and this tier's frame 560 it moved 5 to 10 % of a view's light at
+15:00: a week of tables read the tier that much low (`reports/2026-12-31-clouds-held/`).
 The run and its table (`light.txt`) stay in `captures/light/<time>/`. Not run by the tiers yet:
 by hand after a lighting change, and with the map check once its patches are placed on what
 the issues name (#353, #334, #356: a far wall seen from two distances is the handoff rule).

@@ -1,0 +1,181 @@
+The clouds' shadow between two frames: a week of tables against references taken at another time
+2026-12-31, RTX 5060 Laptop, the serial frame, the village at 600 m, 800 x 450, linear captures
+at one exposure. The tree: 241e51be. Found re-measuring #421.
+
+1. The fault of the measure
+   The clouds drift with the demo's clock (8 and 6 m/s), and their shadow dims the sun on what it
+   passes over. Since 2026-12-24 the tier without rays is read at frame 560 (its room cubes
+   settle over rounds 240 frames apart) and the path-traced reference stayed at frame 200. The
+   two stand six seconds apart.
+   The garden with the plants out (a trial switch, not in the tree), 15:00, the tier with both
+   reflectances at 0 (the sky's and the sun's light alone), the lawn in the open sun, cd/m2:
+                                         near     middle   far
+     frame 200                           5 332    5 122    5 447
+     frame 560                           4 733    4 567    4 878
+     frame 960                           4 137    4 011    4 290
+     the path, nothing sending light on, frame 200
+                                         5 268    5 065    5 447
+   Eleven per cent of the sun between frames 200 and 560, and at one frame the two renderers
+   agree within 1 %.
+   The path's own frame 560 against its frame 200, 15:00, the blocks' median: the house view
+   0.95, the garden view 0.90.
+
+2. The remedy
+   --sea-time 9.35 on a run holds the clock the clouds drift with (and the waves', the grass's)
+   at the tier's frame 560: 561 steps of 1/60 s. The path at frame 200 with it against its own
+   frame 560: median 0.99, 0.007 stops. pathrefs.sh takes the sixteen view-hours' references
+   that way (h417-hs-VIEW-HOUR-path.hdr); lumtable.py and huetable.py read them with REFS=held.
+   Every tier capture of the week was taken at frame 560, so none had to be taken again.
+
+3. The week's tables again (the sum of the sixteen view-hours' errors in stops; first as they
+   were recorded, then with the clouds held)
+                                              15:00   noon    low sun  all      | 15:00   noon    low sun  all
+   before D-123                               2.026   1.225   2.297    5.548    | 1.914   1.211   2.204    5.329
+   D-123's A, a finer march                   2.002   1.219   1.800    5.021    | 1.750   1.207   1.724    4.681
+   D-123's B, built                           1.712   1.171   1.894    4.777    | 1.436   1.164   1.795    4.395
+   D-123's C, the crowns grown                1.915   1.359   1.409    4.683    | 1.483   1.360   1.354    4.197
+   #474 built (a closed crown x2, walls' sun 0.7)
+                                              1.601   1.133   1.768    4.502    | 1.349   1.127   1.671    4.147
+   #474's trials: x8                          1.856   1.295   1.699    4.850    | 1.525   1.290   1.612    4.427
+     x8, every light on a wall at 0.5         1.738   1.158   1.893    4.789    | 1.485   1.151   1.796    4.432
+     x8, every light on a wall at 0.7         1.735   1.117   2.096    4.948    | 1.595   1.106   1.992    4.693
+     x8, the sun's on a wall at 0.7           1.657   1.183   1.700    4.540    | 1.375   1.176   1.614    4.165
+     x8, the sun's on a wall at 0.5           1.744   1.231   1.700    4.675    | 1.433   1.226   1.613    4.272
+     x3, the sun's on a wall at 0.7           1.624   1.155   1.728    4.507    | 1.355   1.149   1.638    4.142
+   D-124: 48 steps                            1.614   1.164   1.492    4.270    | 1.269   1.162   1.416    3.847
+     192 steps                                1.644   1.193   1.358    4.195    | 1.245   1.191   1.309    3.745
+     192 steps, the reflectance 0.4           1.554   0.992   1.660    4.206    | 1.304   0.986   1.585    3.875
+     the walk (option A, the trial)           1.739   1.241   1.376    4.356    | 1.306   1.243   1.358    3.907
+     the walk, cells no narrower than 1/16    1.783   1.262   1.380    4.425    | 1.335   1.265   1.381    3.981
+   #480 built, the amounts                    1.596   1.132   1.765    4.493    | 1.342   1.126   1.669    4.137
+   #480, the colour's errors: the tint        0.818   0.632   0.706    2.156    | 0.793   0.628   0.682    2.103
+     no tint and a grey bounce                1.175   1.178   0.728    3.081    | 1.021   1.174   0.714    2.909
+     the bounce's blue 0.6, built             0.645   0.573   0.715    1.933    | 0.581   0.569   0.674    1.824
+     two colours (three tried)                2.005, 2.073, 1.967 in all        | 1.885, 1.948, 1.832
+
+4. What stands and what does not
+   - Every choice keeps its place. D-123's B is the nearest by day and C by its total, as
+     recorded; #474's kept pair ties with x3 and beats the rest; #480's one colour beats the tint
+     and ties with the best of two colours; nearer the path's colour than the tint in 11 of the
+     16 view-hours, as recorded.
+   - The amounts were read too low at 15:00. The views' medians against the path as built now:
+                   15:00                                 noon                          low sun
+       recorded    0.87 1.09 1.05 0.92 0.90 0.93         0.90 1.00 0.97 1.01 1.00      1.24 1.21 1.19 1.18 1.09
+       held        0.98 1.08 1.08 1.02 1.01 1.04         0.90 1.00 0.97 1.00 0.99      1.22 1.18 1.17 1.16 1.06
+     (the garden's tree, the main street, the house, the green, the garden, the junction.) The
+     open views are 1 to 4 % over the path at 15:00, not 7 to 10 % under.
+   - D-124's reading of its trial does not stand. It read the walk as buying the low sun "with a
+     tenth of the day's open light", the open views going to 0.86 to 0.88 of the path's, and the
+     tier's whole gap by day as the bounce it lacks. With the clouds held the walk takes the
+     15:00 views from 0.98 to 1.09 of the path's to 0.95 to 0.99 and their error from 1.349 to
+     1.306; at noon from 0.90 to 1.00 to 0.88 to 0.99 (1.127 to 1.243); at a low sun from 1.06
+     to 1.22 to 0.99 to 1.10 (1.671 to 1.358). In all 4.147 to 3.907, where the record had 4.502
+     to 4.356. Its cost stands: 1.16 to 1.31 times the pass. 48 steps reads 3.847 for half as
+     much again of the march. The choice is put to the owner again in D-124.
+   - Not taken again: the indoor views' path references (the hall, the door, the landing), whose
+     before-and-after figures in #480's report were read against one reference and hold as
+     differences; the night's (no sun).
+
+5. The sixteen view-hours with the clouds held (lumtable.py: the blocks' median over the path's,
+   the error in stops): before D-123, D-123, #474, #480, 48 steps, the walk at 1/16
+   hour   view     | before       | b1           | b3           | b5           | c48m         | wk6m         
+   0.75   g418     | 0.86 e0.409  | 0.92 e0.385  | 0.98 e0.320  | 0.98 e0.320  | 0.96 e0.325  | 0.95 e0.324  
+   0.75   main     | 1.41 e0.639  | 1.11 e0.431  | 1.09 e0.420  | 1.08 e0.416  | 1.03 e0.381  | 0.98 e0.429  
+   0.75   house    | 1.27 e0.382  | 1.08 e0.216  | 1.08 e0.214  | 1.08 e0.212  | 1.04 e0.196  | 0.98 e0.197  
+   0.75   green    | 1.04 e0.136  | 1.02 e0.099  | 1.02 e0.098  | 1.02 e0.097  | 1.01 e0.092  | 0.98 e0.095  
+   0.75   garden   | 1.07 e0.225  | 1.01 e0.179  | 1.01 e0.178  | 1.01 e0.178  | 1.00 e0.175  | 0.99 e0.182  
+   0.75   junction | 1.04 e0.123  | 1.05 e0.126  | 1.04 e0.119  | 1.04 e0.119  | 1.03 e0.100  | 0.97 e0.108  
+   0.5    g418     | 0.90 e0.346  | 0.87 e0.365  | 0.90 e0.334  | 0.90 e0.335  | 0.89 e0.348  | 0.88 e0.353  
+   0.5    main     | 1.05 e0.398  | 1.01 e0.302  | 1.00 e0.299  | 1.00 e0.298  | 1.00 e0.289  | 0.99 e0.307  
+   0.5    house    | 1.00 e0.148  | 0.97 e0.212  | 0.97 e0.213  | 0.97 e0.213  | 0.96 e0.233  | 0.94 e0.268  
+   0.5    green    | 1.02 e0.123  | 1.01 e0.091  | 1.00 e0.090  | 1.00 e0.089  | 1.00 e0.093  | 0.98 e0.112  
+   0.5    garden   | 1.01 e0.196  | 1.00 e0.194  | 1.00 e0.191  | 0.99 e0.191  | 0.99 e0.199  | 0.98 e0.225  
+   0.95   g418     | 1.10 e0.405  | 1.35 e0.524  | 1.22 e0.442  | 1.22 e0.442  | 1.14 e0.394  | 1.08 e0.372  
+   0.95   main     | 1.44 e0.692  | 1.22 e0.560  | 1.19 e0.537  | 1.18 e0.535  | 1.09 e0.468  | 0.99 e0.494  
+   0.95   house    | 1.37 e0.498  | 1.17 e0.294  | 1.17 e0.291  | 1.17 e0.290  | 1.11 e0.246  | 1.00 e0.200  
+   0.95   green    | 1.22 e0.265  | 1.17 e0.225  | 1.16 e0.215  | 1.16 e0.216  | 1.08 e0.152  | 0.96 e0.142  
+   0.95   garden   | 1.29 e0.344  | 1.08 e0.192  | 1.07 e0.186  | 1.06 e0.186  | 1.00 e0.156  | 0.99 e0.173  
+   sums of the errors by hour and in all:
+     before    0.75 1.914  0.5 1.211  0.95 2.204   all 5.329
+     b1        0.75 1.436  0.5 1.164  0.95 1.795   all 4.395
+     b3        0.75 1.349  0.5 1.127  0.95 1.671   all 4.147
+     b5        0.75 1.342  0.5 1.126  0.95 1.669   all 4.137
+     c48m      0.75 1.269  0.5 1.162  0.95 1.416   all 3.847
+     wk6m      0.75 1.335  0.5 1.265  0.95 1.381   all 3.981
+
+   D-124's (24 steps as built, 48, 192, 192 at reflectance 0.4, the walk, the walk at 1/16):
+   hour   view     | b3           | c48m         | c192m        | c192r4       | wk5m         | wk6m         
+   0.75   g418     | 0.98 e0.320  | 0.96 e0.325  | 0.95 e0.329  | 1.02 e0.326  | 0.95 e0.324  | 0.95 e0.324  
+   0.75   main     | 1.09 e0.420  | 1.03 e0.381  | 1.01 e0.372  | 1.01 e0.393  | 0.99 e0.419  | 0.98 e0.429  
+   0.75   house    | 1.08 e0.214  | 1.04 e0.196  | 1.01 e0.189  | 1.10 e0.244  | 0.99 e0.193  | 0.98 e0.197  
+   0.75   green    | 1.02 e0.098  | 1.01 e0.092  | 1.00 e0.090  | 1.01 e0.080  | 0.99 e0.090  | 0.98 e0.095  
+   0.75   garden   | 1.01 e0.178  | 1.00 e0.175  | 1.00 e0.175  | 1.00 e0.164  | 0.99 e0.180  | 0.99 e0.182  
+   0.75   junction | 1.04 e0.119  | 1.03 e0.100  | 1.01 e0.090  | 1.02 e0.097  | 0.98 e0.100  | 0.97 e0.108  
+   0.5    g418     | 0.90 e0.334  | 0.89 e0.348  | 0.88 e0.356  | 0.96 e0.302  | 0.88 e0.352  | 0.88 e0.353  
+   0.5    main     | 1.00 e0.299  | 1.00 e0.289  | 1.00 e0.285  | 1.00 e0.303  | 0.99 e0.305  | 0.99 e0.307  
+   0.5    house    | 0.97 e0.213  | 0.96 e0.233  | 0.95 e0.248  | 0.98 e0.139  | 0.95 e0.258  | 0.94 e0.268  
+   0.5    green    | 1.00 e0.090  | 1.00 e0.093  | 0.99 e0.097  | 1.00 e0.071  | 0.98 e0.105  | 0.98 e0.112  
+   0.5    garden   | 1.00 e0.191  | 0.99 e0.199  | 0.99 e0.205  | 0.99 e0.171  | 0.98 e0.223  | 0.98 e0.225  
+   0.95   g418     | 1.22 e0.442  | 1.14 e0.394  | 1.09 e0.374  | 1.22 e0.487  | 1.10 e0.379  | 1.08 e0.372  
+   0.95   main     | 1.19 e0.537  | 1.09 e0.468  | 1.04 e0.446  | 1.05 e0.487  | 0.99 e0.481  | 0.99 e0.494  
+   0.95   house    | 1.17 e0.291  | 1.11 e0.246  | 1.07 e0.222  | 1.16 e0.319  | 1.03 e0.205  | 1.00 e0.200  
+   0.95   green    | 1.16 e0.215  | 1.08 e0.152  | 1.03 e0.117  | 1.04 e0.137  | 0.99 e0.125  | 0.96 e0.142  
+   0.95   garden   | 1.07 e0.186  | 1.00 e0.156  | 1.00 e0.150  | 1.00 e0.155  | 0.99 e0.168  | 0.99 e0.173  
+   sums of the errors by hour and in all:
+     b3        0.75 1.349  0.5 1.127  0.95 1.671   all 4.147
+     c48m      0.75 1.269  0.5 1.162  0.95 1.416   all 3.847
+     c192m     0.75 1.245  0.5 1.191  0.95 1.309   all 3.745
+     c192r4    0.75 1.304  0.5 0.986  0.95 1.585   all 3.875
+     wk5m      0.75 1.306  0.5 1.243  0.95 1.358   all 3.907
+     wk6m      0.75 1.335  0.5 1.265  0.95 1.381   all 3.981
+
+   The colour (huetable.py: the blocks' median red and blue over the path's, the error, the
+   share of blocks with a channel over 10 % off): the tint, no tint and grey, #480's first push,
+   its follow-up, then two colours three ways:
+   hour   view     | b3                   | u0                   | b4                   | b5                   | u6a                  | u6b                  | u6c                  
+   0.75   g418     | r1.00 b1.03 e0.137 33% | r0.99 b1.25 e0.360 85% | r0.99 b1.01 e0.154 44% | r0.99 b1.01 e0.154 44% | r0.99 b1.11 e0.178 61% | r0.99 b1.16 e0.220 74% | r0.99 b1.08 e0.168 
+   0.75   main     | r1.03 b0.98 e0.219 58% | r1.02 b1.03 e0.175 32% | r1.02 b1.02 e0.122 26% | r1.02 b1.02 e0.122 26% | r1.02 b1.02 e0.114 25% | r1.02 b1.02 e0.114 25% | r1.02 b1.02 e0.122 
+   0.75   house    | r1.05 b0.92 e0.178 48% | r1.01 b1.03 e0.170 46% | r1.01 b0.97 e0.113 23% | r1.01 b0.97 e0.113 23% | r1.01 b0.99 e0.101 26% | r1.01 b0.99 e0.095 24% | r1.01 b0.99 e0.091 
+   0.75   green    | r1.00 b1.00 e0.093 23% | r1.00 b1.02 e0.127 24% | r1.00 b1.02 e0.068 13% | r1.00 b1.02 e0.068 13% | r1.00 b1.02 e0.061 12% | r1.00 b1.02 e0.061 13% | r1.00 b1.02 e0.069 
+   0.75   garden   | r1.00 b0.99 e0.090 22% | r1.00 b1.02 e0.117 30% | r1.00 b1.00 e0.066 16% | r1.00 b1.00 e0.066 16% | r1.00 b1.00 e0.070 18% | r1.00 b1.00 e0.070 17% | r1.00 b1.00 e0.066 
+   0.75   junction | r0.99 b1.01 e0.076 15% | r0.99 b1.03 e0.072 14% | r0.99 b1.01 e0.058  9% | r0.99 b1.01 e0.058  9% | r0.99 b1.01 e0.060  9% | r0.99 b1.01 e0.062  9% | r0.99 b1.01 e0.058 
+   0.5    g418     | r1.00 b1.10 e0.158 56% | r1.03 b1.36 e0.460 86% | r1.02 b1.10 e0.184 57% | r1.02 b1.10 e0.184 57% | r1.02 b1.17 e0.241 67% | r1.02 b1.22 e0.278 73% | r1.02 b1.18 e0.242 
+   0.5    main     | r1.01 b0.99 e0.178 36% | r1.00 b1.02 e0.209 35% | r1.00 b1.01 e0.141 29% | r1.00 b1.01 e0.141 29% | r1.00 b1.01 e0.129 29% | r1.00 b1.01 e0.129 29% | r1.00 b1.01 e0.141 
+   0.5    house    | r1.00 b1.00 e0.083 18% | r1.00 b1.13 e0.209 54% | r0.99 b1.00 e0.092 19% | r0.99 b1.00 e0.091 19% | r0.99 b1.00 e0.116 40% | r0.99 b1.00 e0.113 37% | r0.99 b1.01 e0.085 
+   0.5    green    | r1.00 b1.00 e0.111 25% | r1.00 b1.01 e0.145 26% | r1.00 b1.01 e0.074 16% | r1.00 b1.01 e0.074 16% | r1.00 b1.01 e0.065 14% | r1.00 b1.01 e0.066 14% | r1.00 b1.01 e0.075 
+   0.5    garden   | r1.00 b1.00 e0.098 22% | r1.00 b1.01 e0.151 32% | r1.00 b1.01 e0.079 22% | r1.00 b1.01 e0.079 22% | r1.00 b1.01 e0.081 21% | r1.00 b1.01 e0.083 23% | r1.00 b1.01 e0.082 
+   0.95   g418     | r0.97 b1.01 e0.164 45% | r0.99 b1.13 e0.266 64% | r0.99 b0.98 e0.154 46% | r0.99 b0.98 e0.154 46% | r0.99 b1.00 e0.138 38% | r0.99 b1.01 e0.137 35% | r0.99 b1.01 e0.139 
+   0.95   main     | r1.02 b0.92 e0.199 66% | r1.04 b0.97 e0.159 34% | r1.04 b0.95 e0.156 36% | r1.04 b0.95 e0.156 36% | r1.04 b0.94 e0.163 37% | r1.04 b0.94 e0.163 37% | r1.04 b0.95 e0.155 
+   0.95   house    | r1.01 b0.94 e0.136 34% | r1.02 b1.00 e0.111 20% | r1.02 b0.91 e0.193 55% | r1.02 b0.91 e0.195 55% | r1.02 b0.91 e0.188 54% | r1.02 b0.92 e0.178 51% | r1.02 b0.92 e0.174 
+   0.95   green    | r1.01 b0.97 e0.083 14% | r1.02 b0.98 e0.090 15% | r1.02 b0.97 e0.083 14% | r1.02 b0.97 e0.083 14% | r1.02 b0.96 e0.089 16% | r1.02 b0.96 e0.089 16% | r1.02 b0.97 e0.082 
+   0.95   garden   | r1.00 b1.00 e0.100 23% | r1.01 b1.00 e0.088 19% | r1.01 b0.97 e0.086 21% | r1.01 b0.97 e0.086 21% | r1.01 b0.97 e0.091 22% | r1.01 b0.98 e0.090 22% | r1.01 b0.98 e0.083 
+   sums of the colour errors by hour and in all:
+     b3        0.75 0.793  0.5 0.628  0.95 0.682   all 2.103
+     u0        0.75 1.021  0.5 1.174  0.95 0.714   all 2.909
+     b4        0.75 0.581  0.5 0.570  0.95 0.672   all 1.823
+     b5        0.75 0.581  0.5 0.569  0.95 0.674   all 1.824
+     u6a       0.75 0.584  0.5 0.632  0.95 0.669   all 1.885
+     u6b       0.75 0.622  0.5 0.669  0.95 0.657   all 1.948
+     u6c       0.75 0.574  0.5 0.625  0.95 0.633   all 1.832
+
+6. The issues re-measured that day
+   a. #421, the garden with the plants out, the tier at frame 560 against the path with the
+      clouds held, cd/m2 (the lawn in the sun near, middle and far; the garden wall in shade):
+        15:00    5 131  4 791  4 965   5 257        the path  5 358  4 889  4 967   5 917
+        noon    10 509 10 218 11 241  12 760        the path 11 031 10 501 11 368  14 394
+        horizon     31     33     37      62        the path     32     33     38      66
+      The lawn within 5 % at both hours, the wall 11 % under (46 % when filed). Whole frames
+      0.043, 0.049 and 0.030 stops. Closed.
+   b. #418, the living room's wall between the windows (--view=70.3,1.4,-174.7,56,0), red,
+      green and blue over the luminance:
+        15:00   the tier 399 cd/m2 (0.98 1.04 0.72)   the path, held 266 (1.10 1.00 0.76)
+        noon    the tier 376       (0.92 1.05 0.73)   the path, held 396 (1.11 1.00 0.72)
+        noon, the path with the house's furniture grey to its rays     393 (1.02 1.02 0.77)
+      Red over blue: 1.36 against 1.45 at 15:00, 1.26 against 1.54 at noon, and 1.32 with the
+      furniture grey: the furniture's colour is nearly all of what is left, and this tier leaves
+      the furniture out of a room's cube on purpose (#416). The amount at 15:00 is half as much
+      again as the path's. The tier's own terms at noon (the openings' light, the sky's limit,
+      #480's colour, the screen's near light, each off in turn) do not move the wall's colour.
+   c. The house front of #480 with the clouds held at its own frame (--sea-time 12.0167 for
+      frame 720), the colour's error against the path: walked up to before 0.472 stops; now
+      walked up to 0.145 and started at 0.144.

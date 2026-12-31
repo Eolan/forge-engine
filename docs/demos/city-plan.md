@@ -3356,7 +3356,7 @@ neutral. In the village what a blocked direction sends back now has the look's o
 blue 0.6 of a grey's (`r.gi.heights_bounce_blue`), and the cubes lay none on it
 (`r.gi.heights_cube_tint`). The front is the same walked up to or started at (each channel within
 1 %), and over six views at three hours the colour is nearer a path's in 11 of 16 (the errors'
-sum 2.16 → 1.93 stops), the amounts as before. The cubes' own faces take no tint either: the
+sum 2.10 → 1.82 stops, the clouds held for both), the amounts as before. The cubes' own faces take no tint either: the
 panes, which mirror them, kept a green after that walk (their blue 15 % under the standing
 frame's), now 8 % at most.
 
