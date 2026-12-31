@@ -1,0 +1,121 @@
+Without rays the living room is a third brighter than a path tracer's at 15:00 and right at noon:
+two errors that cancel at noon (#487)
+2026-12-31, RTX 5060 Laptop, the serial frame, the village at 600 m (a885323e's), the tree at
+2027e892. 800 x 450, linear captures at one exposure (EV 11), the clouds held on both sides
+(--sea-time 9.35): the tier (--set r.rays=0) at frame 560, the path (--set r.gi.reference=4) at
+frame 200. --view=70.3,1.4,-174.7,56,0. Figures are medians of a region, cd/m2, unless said.
+Nothing in the code changes: a proposal, D-125.
+
+1. The room against the path today
+                         wall between   floor   left wall   a window's   its sheer   its blind
+                         the windows                         reveal      (from the room)
+   15:00    the tier        360          384      335         1085        1499         769
+            the path        262          292      257         1057        1182         631
+   noon     the tier        374          388      347         1160        1770         922
+            the path        387          380      347          955        1640         972
+   low sun  the tier         83           97       73          262         414         221
+            the path         60           64       53          173         227         132
+   The wall: 1.37 times the path's at 15:00, 0.97 at noon, 1.38 at a low sun (the sun 7.6 degrees
+   up). The issue was filed at 399 against 266 on the tree of the morning (241e51be).
+   The path's room is 1.48 times as bright at noon as at 15:00; the tier's 1.04 times.
+   room.png: both at 15:00 and at noon.
+
+2. The tier's own terms, each off in turn (the wall, the floor, the left wall, the reveal)
+                                        15:00                    noon
+   as built                             360  384  335  1085      374  388  347  1160
+   r.gi.portals_by_light 0 (#466)       316  378  292  1098      318  374  291  1182
+   r.gi.portals_sky 0 (#460)            362  388  337  1100      374  388  347  1160
+   r.gi.portals 0 (#417)                211  167  202   300      241  178  232   305
+   r.gi.screen 0                        360  378  335  1024
+   None of them is the third: the room hardly moves from noon to 15:00 under any.
+
+3. The cloths and the glass take nothing from the room, in either renderer (--no-glass)
+                         wall   floor   left wall   reveal
+   15:00    the tier      360    375      334        1033
+            the path      267    297      261        1043
+   noon     the tier      375    377      346        1103
+            the path      396    387      356        1133
+   The sheers and the blinds are drawn by the glass pass and are in no ray's way; the comparison
+   is of the bare openings. room-no-glass.png.
+
+4. What the room's cube holds (trials, the shader put back after each)
+   a. Its patches, read out as stripes on the room's walls (patches487.py, stripes487.py;
+      readout-ruler.png): an indoor doorway of 2.1 m2 (0), four openings that lead outdoors of
+      2.0, 2.0, 2.0 and 1.2 m2 (1 to 4), the sun's patches in openings 1 and 3 (5, 6).
+      At the three hours the four outdoor openings stand and no other; the sun's patches at none.
+      What it keeps for each, the luminance its middle sees through it (the sky's limit applied):
+                         1 (right window)   2      3 (left window)   4      times their areas
+      15:00                  2253          1461        2134         1411        13 389
+      noon                   1128          1713        2380         1751        12 543
+      low sun                 268           375         523          325         2 722
+      The room's gain, the second bounce over the first: 0.83, 0.83, 0.81 by channel at 15:00,
+      0.82 at noon, 0.78 at a low sun.
+      The tier's wall over that sum: 0.027, 0.030, 0.031. The room follows what its cube sees.
+   b. Its own view (trial487.py cube: what the cube shows along each pixel's ray; cube-view.png),
+      the means of the windows' lower and upper halves, against what the camera sees through
+      them without glass:
+                               left lower   left upper   right lower   right upper
+      15:00   the cube            1861         1828         4280          1673
+              the tier's camera    934          784         2900          1020
+              the path's camera   1257         1373         3137          1562
+      noon    the cube            2358         2161         1612          1282
+              the tier's camera    929         1118          511           759
+              the path's camera   1008         2125          617          1794
+      A cube's face has no image of the heights' light: its outdoors takes the open sky's light
+      whole, the trees in shade twice what the tier's own camera gives them. (The right window's
+      lower half at 15:00 holds its outer reveal in the sun, which grazes this front: the issue's
+      "in shade at 15:00" was wrong.)
+
+5. The daylight on the facade (trial487.py amb: the ambient light alone, no albedo; from outside,
+   --view=64.1,1.6,-178.9,236,0; facade-ambient.png), the wall between the two windows, the
+   heights' light there, E over pi:
+      15:00  3655      noon  5881      low sun  1077
+   The path's room over it: 0.072, 0.066, 0.056. The path's room follows the daylight on the
+   facade, 1.61 times at noon what it is at 15:00; what the cube's middle sees through the
+   openings, level, is the trees and the fronts across, and falls a little (4a). The light that
+   comes in steeply, the sunlit ground's onto the ceiling and the sky's onto the floor by the
+   window, is not in the cube's view; at noon the ground is twice as bright (#421's lawn, 5 131
+   to 10 509).
+
+6. The furniture (a trial: the path's rays pass the instances a room's cube leaves out,
+   INSTANCE_NO_ROOM_LIGHT, in trace_past_glass; path-furniture.png)
+                                   wall   floor   left wall   reveal
+   15:00   the path                 262    292      257        1057
+           its rays past the
+           furniture                410    392      375        1143
+           the tier                 360    384      335        1085
+   noon    the path                 387    380      347         955
+           past the furniture       600    526      517        1086
+           the tier                 374    388      347        1160
+   The furniture takes 36 % of the wall's light at both hours (0.64 and 0.645 left): the table
+   and its chairs stand under the windows and take the daylight before its first bounce. The
+   tier's cube leaves the furniture out (#416: beside the cube's point it filled its view) and
+   an opening's light is shadowed by nothing.
+   (A first trial with the probes' ray mask read 495 and 723: that mask also swaps the trees'
+   leaves for the crowns' stand-ins, and is not the furniture alone.)
+
+7. The reading
+   Against the unfurnished path the tier stands at 0.88 at 15:00 and 0.62 at noon: the daylight
+   it lets in is short, at noon most (5). And the furniture's third is not taken (6): 1.56 times.
+   0.88 x 1.56 = 1.37 at 15:00; 0.62 x 1.55 = 0.97 at noon. The room is right at noon by two
+   errors that cancel.
+   With the daylight taken from the facade: the unfurnished path's wall over E over pi is 0.112
+   and 0.102, and with the tier's own response to what comes in (0.029 of the sum of 4a, by
+   m2) the openings would pass 0.54 and 0.49 of the facade's light: what a frame, its bars and
+   a recess 0.3 m deep leave of an opening, about a half.
+   From these terms, not from a build: the daylight from the facade times 0.5, and 0.64 for the
+   furniture, gives the wall 244, 393 and 72 at 15:00, noon and a low sun, 0.93, 1.02 and 1.20
+   of the path's. Either alone is worse than today: the facade's daylight alone 1.46, 1.59 and
+   1.87 times the path's; the furniture's share alone 0.88, 0.62 and 0.88.
+   Not measured: the room's other two outdoor openings' facades (taken as this one's), the
+   furniture at a low sun, any other room.
+
+8. Found on the way (#490)
+   A window's sheer and blind seen from their room (1) are 1.27 and 1.22 times the frame with
+   rays at 15:00, 1.08 and 0.95 at noon, 1.82 and 1.67 at a low sun: #459's estimate lights their
+   far face with the open sky's light whole, where the heights leave less (#465 gave the cloths
+   seen from the street that share; from the room they kept the open sky's).
+
+Files: room.png, room-no-glass.png, cube-view.png, facade-ambient.png, path-furniture.png,
+readout-ruler.png; trial487.py (the cube's view, the ambient alone), patches487.py and
+stripes487.py (the cube's patches as stripes).
