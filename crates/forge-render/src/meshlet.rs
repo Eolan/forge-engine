@@ -1144,6 +1144,13 @@ struct HeightsGpu {
     close_all: Cell<bool>,
     /// The levels' tiles' highest points and the frame's ceiling (D-123).
     tops: GraphBuffer,
+    /// The pyramids of highest points (D-124): the two levels', and the closed crowns' (their
+    /// highest top and lowest underside).
+    pyramids: [GraphImage; crate::shadow_rings::HEIGHT_LEVELS],
+    closed_pyramid: GraphImage,
+    /// The pyramids hold what the levels do: not when they are new, or a frame went by without
+    /// the walk.
+    pyramids_made: Cell<bool>,
     /// Per frame slot, the `HeightSet` the marches read.
     sets: Vec<Buffer>,
     /// The passes that gather the light against them.
@@ -8851,6 +8858,25 @@ impl MeshletRenderer {
         })?);
         // A tile not drawn yet holds nothing: the lowest there is.
         tops.write(0, &[0.0_f32; crate::shadow_rings::HEIGHT_TOPS_FLOATS]);
+        let pyramid = |format: vk::Format, name: &'static str| {
+            GraphImage::new(
+                device,
+                ImageDesc {
+                    width: RING_TEXELS / 2,
+                    height: RING_TEXELS / 2,
+                    format,
+                    usage: vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::STORAGE,
+                    aspect: vk::ImageAspectFlags::COLOR,
+                    mip_levels: crate::shadow_rings::PYRAMID_MIPS,
+                    name,
+                },
+            )
+        };
+        let pyramids = [
+            pyramid(vk::Format::R32_SFLOAT, "heights' pyramid, fine")?,
+            pyramid(vk::Format::R32_SFLOAT, "heights' pyramid, wide")?,
+        ];
+        let closed_pyramid = pyramid(vk::Format::R16G16_SFLOAT, "plants' crowns' pyramid")?;
         let sets = (0..FRAMES_IN_FLIGHT)
             .map(|i| {
                 device.create_buffer(BufferDesc {
@@ -8876,6 +8902,9 @@ impl MeshletRenderer {
             closed_floor: Cell::new(f64::NAN),
             close_all: Cell::new(true),
             tops,
+            pyramids,
+            closed_pyramid,
+            pyramids_made: Cell::new(false),
             sets,
             light,
         });
@@ -9460,6 +9489,33 @@ impl MeshletRenderer {
                     h.close_all.set(true);
                 }
                 let tops = settings.spread.then(|| graph.import_buffer(&h.tops));
+                // The pyramids of highest points (D-124): with the closed crowns and the tiles'
+                // tops, which the walk reads beside them.
+                let pyramids = (settings.walk && closed.is_some() && tops.is_some()).then(|| {
+                    (
+                        std::array::from_fn(|i| graph.import(&h.pyramids[i])),
+                        graph.import(&h.closed_pyramid),
+                    )
+                });
+                let pyramid_all = pyramids.is_some() && !h.pyramids_made.replace(true);
+                // The closed crowns' pyramid is made again where they are closed again: the
+                // tiles of that ground, and one more all round for the border that reads across
+                // a tile's edge. A bit a slot.
+                let crown_tiles = if pyramids.is_some() && closed.is_some() {
+                    let ring = crown_level.ring(0);
+                    ground.iter().fold(0_u64, |tiles, [a, b]| {
+                        ring.slots_round(*a, *b, 1)
+                            .into_iter()
+                            .fold(tiles, |tiles, [x, y]| {
+                                tiles | 1 << (y * crate::shadow_rings::RING_TILES as u32 + x)
+                            })
+                    })
+                } else {
+                    0
+                };
+                if pyramids.is_none() {
+                    h.pyramids_made.set(false);
+                }
                 let mut set = GpuHeightSet {
                     levels: [GpuHeightLevel::none(); crate::shadow_rings::HEIGHT_LEVELS],
                     crowns: crowns.map_or(GpuHeightLevel::none(), |_| {
@@ -9478,7 +9534,10 @@ impl MeshletRenderer {
                     closed_floor: (h.closed_floor.get() - camera.y) as f32,
                     tops: tops.map_or(0, |_| h.tops.address()),
                     closed_density: settings.closed_density.max(0.0),
-                    pad: 0.0,
+                    closed_pyramid: pyramids.map_or(u32::MAX, |_| h.closed_pyramid.sampled().0),
+                    pyramids: std::array::from_fn(|i| {
+                        pyramids.map_or(u32::MAX, |_| h.pyramids[i].sampled().0)
+                    }),
                 };
                 for (i, level) in set.levels.iter_mut().enumerate() {
                     *level = levels.ring(i).heights(camera, h.levels[i].sampled().0);
@@ -9495,6 +9554,9 @@ impl MeshletRenderer {
                         close,
                         tops,
                         drawn,
+                        pyramids,
+                        pyramid_all,
+                        crown_tiles,
                     },
                 );
                 crate::height_light::CityHeights {
@@ -9503,6 +9565,7 @@ impl MeshletRenderer {
                     crowns,
                     closed,
                     tops,
+                    pyramids,
                 }
             });
         // The lamps' atlas (D-108, step 2), as the rings: what stays, laid, the movers over it.

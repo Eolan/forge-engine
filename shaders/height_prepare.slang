@@ -18,7 +18,7 @@ struct Push
 {
     HeightSet* set;
     float2 origin;     // close: the middle of the rectangle's first texel, relative as a march's origin: its x and z
-    uint2 size;        // close: the rectangle's texels along x and z
+    uint2 size;        // close: the rectangle's texels along x and z; the pyramids: x, the pyramid's level
     uint output_image; // close: storage (rg16f), the closed crowns
     uint level;        // tops: 0 and 1, the heights' levels; 2, the crowns
     uint2 slot;        // tops: the first tile's slot in the level's image
@@ -107,6 +107,56 @@ void tops_main(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID, uint i
     for (uint i = 1u; i < 256u; i++)
         top = max(top, g_tile_top[i]);
     set[0].tops[push.level * HEIGHT_TOPS + tile.y * 8u + tile.x] = top;
+}
+
+// The pyramids of highest points (D-124), which a march walks down so as not to miss what stands
+// in its way. One thread a pyramid texel of level `push.size.x`, over the tiles from `push.slot`:
+// the highest of the level's own texels under it, read straight from the level so that no pyramid
+// level waits on another. A tile is 128 pyramid texels a side at level 0 and 4 at level 5.
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void pyramid_main(uint3 id : SV_DispatchThreadID)
+{
+    HeightSet* set = push.set;
+    uint mip = push.size.x;
+    uint side = TILE >> (mip + 1u);
+    uint image = set[0].levels[min(push.level, HEIGHT_LEVELS - 1u)].image;
+    if (any(id.xy >= push.tiles * side) || image == 0xFFFFFFFFu)
+        return;
+    uint2 texel = push.slot * side + id.xy;
+    uint span = 2u << mip;
+    uint2 first = texel * span;
+    float top = 0.0;
+    for (uint y = 0u; y < span; y++)
+        for (uint x = 0u; x < span; x++)
+            top = max(top, g_sampled_images_r[NonUniformResourceIndex(image)].Load(int3(int2(first + uint2(x, y)), 0)));
+    g_storage_images_r32f[NonUniformResourceIndex(push.output_image)][texel] = top;
+}
+
+// The closed crowns' pyramid: the highest top and the lowest underside of the closed crowns'
+// texels under each of its own.
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void crown_pyramid_main(uint3 id : SV_DispatchThreadID)
+{
+    HeightSet* set = push.set;
+    uint mip = push.size.x;
+    uint side = TILE >> (mip + 1u);
+    if (any(id.xy >= push.tiles * side) || set[0].closed == 0xFFFFFFFFu)
+        return;
+    uint2 texel = push.slot * side + id.xy;
+    uint span = 2u << mip;
+    uint2 first = texel * span;
+    float2 bound = float2(-CROWN_NONE, CROWN_NONE);
+    for (uint y = 0u; y < span; y++)
+    {
+        for (uint x = 0u; x < span; x++)
+        {
+            float2 crown = g_sampled_images[NonUniformResourceIndex(set[0].closed)].Load(int3(int2(first + uint2(x, y)), 0)).rg;
+            bound = float2(max(bound.x, crown.x), min(bound.y, crown.y));
+        }
+    }
+    g_storage_images_rg16f[NonUniformResourceIndex(push.output_image)][texel] = bound;
 }
 
 // The frame's ceiling near the camera from the tiles' highest points: what the levels that reach

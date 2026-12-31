@@ -136,6 +136,9 @@ pub struct CityHeights {
     pub closed: Option<ImageHandle>,
     /// The tiles' highest points and the frame's ceiling (D-123), where the set names them.
     pub tops: Option<BufferHandle>,
+    /// The pyramids of highest points (D-124), where the set names them: the two levels', and
+    /// the closed crowns'.
+    pub pyramids: Option<([ImageHandle; HEIGHT_LEVELS], ImageHandle)>,
 }
 
 /// What [`HeightLight::prepare`] makes ready in a frame (D-123), from what the frame drew of the
@@ -159,6 +162,13 @@ pub struct HeightPrepare {
     /// The tiles drawn this frame: the level (the heights' by their index, then the crowns) and
     /// its slots.
     pub drawn: Vec<(u32, crate::shadow_rings::SlotRect)>,
+    /// The pyramids of highest points (D-124), written: the two levels', and the closed crowns'.
+    pub pyramids: Option<([ImageHandle; HEIGHT_LEVELS], ImageHandle)>,
+    /// Every tile's pyramids are to be made, not the drawn tiles' alone: they are new.
+    pub pyramid_all: bool,
+    /// The slots whose closed crowns' pyramid is to be made again, a bit a slot (row by row):
+    /// where the crowns were closed again this frame, and a tile round that.
+    pub crown_tiles: u64,
 }
 
 /// Mirrors `Push` in `height_prepare.slang`.
@@ -323,6 +333,11 @@ pub struct HeightLightSettings {
     /// keep the three numbers above, which #462 fitted their light on. Off, those numbers are
     /// every march's: in a wood the shade was 1.7 times a path tracer's.
     pub undersides: bool,
+    /// Whether a march that sets out from outside every crown walks down pyramids of highest
+    /// points and cannot miss what stands in its way (`r.gi.heights_walk`, D-124). Off, it takes
+    /// its steps, and past 60 m one sample of a step misses a house: near buildings and trees
+    /// the sky came in at 1.2 to 1.4 times a path tracer's.
+    pub walk: bool,
     /// Whether a march ends where it stands over everything and gives the steps that saves to
     /// the low directions (`r.gi.heights_spread`, D-123): `steps` is then what a direction that
     /// goes the whole reach takes. Off, every direction takes `steps`.
@@ -352,6 +367,7 @@ impl Default for HeightLightSettings {
             crown_through: 0.085,
             closed_density: 1.4,
             undersides: true,
+            walk: true,
             spread: true,
         }
     }
@@ -380,6 +396,9 @@ pub struct HeightLight {
     close: Pipeline,
     tile_tops: Pipeline,
     ceiling: Pipeline,
+    /// The pyramids of highest points (D-124): the levels', the closed crowns'.
+    pyramid: Pipeline,
+    crown_pyramid: Pipeline,
     /// The camera's light of the frames before, written in turn, and their view depths.
     history: [GraphImage; 2],
     depths: [GraphImage; 2],
@@ -482,6 +501,8 @@ impl HeightLight {
             close: prepare("close_main", "crowns closed")?,
             tile_tops: prepare("tops_main", "heights' tiles' tops")?,
             ceiling: prepare("ceiling_main", "heights' ceiling")?,
+            pyramid: prepare("pyramid_main", "heights' pyramids")?,
+            crown_pyramid: prepare("crown_pyramid_main", "crowns' pyramid")?,
             history: [
                 image(size, light, "height light history 0")?,
                 image(size, light, "height light history 1")?,
@@ -668,6 +689,11 @@ impl HeightLight {
         if let Some(tops) = scene.heights.tops {
             builder = builder.buffer(tops, BufferAccess::ShaderRead(compute));
         }
+        if let Some((levels, crowns)) = scene.heights.pyramids {
+            for pyramid in levels.into_iter().chain([crowns]) {
+                builder = builder.image(pyramid, ImageAccess::Sampled(compute));
+            }
+        }
         SunRings::declare(scene.rings, builder, compute).run(move |resources, commands| {
             commands.bind_pipeline(trace);
             commands.push_constants(
@@ -730,6 +756,101 @@ impl HeightLight {
                 }
                 Ok(())
             });
+        }
+        // The pyramids of highest points (D-124): a drawn tile's, each level straight from the
+        // level's own texels, and the closed crowns' for the tiles closed again.
+        if let Some((levels, crown_pyramid)) = work.pyramids {
+            use crate::shadow_rings::{PYRAMID_MIPS, RING_TILES, SlotRect, TILE_TEXELS};
+            let whole = SlotRect {
+                x: 0,
+                y: 0,
+                w: RING_TILES as u32,
+                h: RING_TILES as u32,
+            };
+            let tiles: Vec<(u32, SlotRect)> = if work.pyramid_all {
+                (0..HEIGHT_LEVELS as u32)
+                    .map(|level| (level, whole))
+                    .collect()
+            } else {
+                work.drawn
+                    .iter()
+                    .copied()
+                    .filter(|(level, _)| (*level as usize) < HEIGHT_LEVELS)
+                    .collect()
+            };
+            // One thread a pyramid texel: a tile holds this many a side at level `mip`.
+            let groups = |rect: SlotRect, mip: u32| {
+                let side = TILE_TEXELS >> (mip + 1);
+                ((rect.w * side).div_ceil(8), (rect.h * side).div_ceil(8))
+            };
+            if !tiles.is_empty() {
+                let pipeline = &self.pyramid;
+                let mut builder = graph.pass("gi/height pyramids");
+                for (pyramid, layer) in levels.into_iter().zip(work.layers) {
+                    builder = builder
+                        .image(pyramid, ImageAccess::StorageWrite(compute))
+                        .image(layer, ImageAccess::Sampled(compute));
+                }
+                builder.run(move |resources, commands| {
+                    commands.bind_pipeline(pipeline);
+                    for (level, rect) in &tiles {
+                        for mip in 0..PYRAMID_MIPS {
+                            commands.push_constants(
+                                pipeline,
+                                &PreparePush {
+                                    size: [mip, 0],
+                                    output_image: resources.storage(levels[*level as usize], mip).0,
+                                    level: *level,
+                                    slot: [rect.x, rect.y],
+                                    tiles: [rect.w, rect.h],
+                                    ..base
+                                },
+                            );
+                            let (x, y) = groups(*rect, mip);
+                            commands.dispatch(x, y, 1);
+                        }
+                    }
+                    Ok(())
+                });
+            }
+            // The closed crowns' tiles, row by row: every one where the pyramids are new.
+            let crown_slots: Vec<[u32; 2]> = (0..(RING_TILES * RING_TILES) as u32)
+                .filter(|slot| work.pyramid_all || work.crown_tiles >> slot & 1 != 0)
+                .map(|slot| [slot % RING_TILES as u32, slot / RING_TILES as u32])
+                .collect();
+            if let (Some(closed), false) = (work.closed, crown_slots.is_empty()) {
+                let pipeline = &self.crown_pyramid;
+                graph
+                    .pass("gi/crown pyramid")
+                    .image(crown_pyramid, ImageAccess::StorageWrite(compute))
+                    .image(closed, ImageAccess::Sampled(compute))
+                    .run(move |resources, commands| {
+                        commands.bind_pipeline(pipeline);
+                        let one = SlotRect {
+                            x: 0,
+                            y: 0,
+                            w: 1,
+                            h: 1,
+                        };
+                        for slot in &crown_slots {
+                            for mip in 0..PYRAMID_MIPS {
+                                commands.push_constants(
+                                    pipeline,
+                                    &PreparePush {
+                                        size: [mip, 0],
+                                        output_image: resources.storage(crown_pyramid, mip).0,
+                                        slot: *slot,
+                                        tiles: [1, 1],
+                                        ..base
+                                    },
+                                );
+                                let (x, y) = groups(one, mip);
+                                commands.dispatch(x, y, 1);
+                            }
+                        }
+                        Ok(())
+                    });
+            }
         }
         let Some(tops) = work.tops else {
             return;
@@ -828,6 +949,11 @@ impl HeightLight {
         }
         if let Some(tops) = scene.heights.tops {
             builder = builder.buffer(tops, BufferAccess::ShaderRead(compute));
+        }
+        if let Some((levels, crowns)) = scene.heights.pyramids {
+            for pyramid in levels.into_iter().chain([crowns]) {
+                builder = builder.image(pyramid, ImageAccess::Sampled(compute));
+            }
         }
         SunRings::declare(scene.rings, builder, compute).run(move |resources, commands| {
             commands.bind_pipeline(pipeline);

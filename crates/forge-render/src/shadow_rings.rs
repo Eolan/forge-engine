@@ -204,6 +204,40 @@ impl Ring {
         ])
     }
 
+    /// The slots of the tiles the ground between `a` and `b` lies on (two corners, as
+    /// [`Self::tiles_corners`] gives them) and of `grow` tiles more all round, those the current
+    /// window holds; none before the ring is drawn. What is made again for a tile and reads
+    /// across its edge is made again for these (the closed crowns' pyramid, D-124).
+    pub fn slots_round(&self, a: DVec3, b: DVec3, grow: i64) -> Vec<[u32; 2]> {
+        let Some(axes) = self.axes else {
+            return Vec::new();
+        };
+        let t = self.tile_metres();
+        let span = |axis: DVec3| {
+            let (p, q) = (a.dot(axis) / t, b.dot(axis) / t);
+            (
+                p.min(q).round() as i64 - grow,
+                p.max(q).round() as i64 + grow,
+            )
+        };
+        let (u, v) = (span(axes.right), span(axes.up));
+        let held = |axis: usize, tile: i64| {
+            (self.window[axis]..self.window[axis] + RING_TILES).contains(&tile)
+        };
+        let mut slots = Vec::new();
+        for tile_v in v.0..v.1 {
+            for tile_u in u.0..u.1 {
+                if held(0, tile_u) && held(1, tile_v) {
+                    slots.push([
+                        (tile_u - self.base[0]).rem_euclid(RING_TILES) as u32,
+                        (tile_v - self.base[1]).rem_euclid(RING_TILES) as u32,
+                    ]);
+                }
+            }
+        }
+        slots
+    }
+
     /// Metres a texel.
     pub fn texel(&self) -> f64 {
         self.width / f64::from(RING_TEXELS)
@@ -629,9 +663,17 @@ pub struct GpuHeightSet {
     pub tops: u64,
     /// What a closed crown stops of the light through it: an extinction, per metre (#474).
     pub closed_density: f32,
-    /// Unused.
-    pub pad: f32,
+    /// The closed crowns' pyramid (D-124): sampled, each texel of a level the highest top and the
+    /// lowest underside of the four under it; `u32::MAX`: none, and no march walks.
+    pub closed_pyramid: u32,
+    /// The two levels' pyramids of highest points (D-124), sampled; `u32::MAX`: none.
+    pub pyramids: [u32; HEIGHT_LEVELS],
 }
+
+/// Levels of a pyramid of highest points (D-124): from two of its level's texels a side to
+/// sixty-four, a quarter of a tile. A tile's own highest point is kept apart
+/// ([`GpuHeightSet::tops`]).
+pub const PYRAMID_MIPS: u32 = 6;
 
 /// Floats a level's tiles' highest points take (`HEIGHT_TOPS` in `heights.slang`): one a tile.
 pub const HEIGHT_TOPS: usize = (RING_TILES * RING_TILES) as usize;
@@ -1324,6 +1366,46 @@ mod tests {
     }
 
     #[test]
+    fn the_slots_round_a_tile_are_its_own_and_its_neighbours_in_the_window() {
+        let camera = DVec3::new(10.0, 2.0, 3.0);
+        let mut c = RingCache::new();
+        c.plan(camera, sun(), 8, RingMovers::None, &[], 0, false);
+        let ring = c.ring(0);
+        let window = ring.window();
+        // A tile in the middle of the window: its own slot, and with one more all round, nine.
+        let tile = [window[0] + 3, window[1] + 4];
+        let [a, b] = ring.tiles_corners(tile, [1, 1]).unwrap();
+        assert_eq!(ring.slots_round(a, b, 0), vec![[3, 4]]);
+        let round = ring.slots_round(a, b, 1);
+        assert_eq!(round.len(), 9);
+        for v in 3..=5 {
+            for u in 2..=4 {
+                assert!(round.contains(&[u, v]), "{u}, {v}");
+            }
+        }
+        // At the window's first corner the neighbours past the window are left out: four.
+        let [a, b] = ring.tiles_corners(window, [1, 1]).unwrap();
+        let corner = ring.slots_round(a, b, 1);
+        assert_eq!(corner.len(), 4);
+        assert!(corner.contains(&[0, 0]) && corner.contains(&[1, 1]));
+        // A slot is the tile's place in the image wherever the window has gone since: after the
+        // camera moves a tile along, the same tile keeps its slot.
+        let before = ring.slots_round(
+            ring.tiles_corners(tile, [1, 1]).unwrap()[0],
+            ring.tiles_corners(tile, [1, 1]).unwrap()[1],
+            0,
+        );
+        let axes = ring.axes().unwrap();
+        let moved = camera + axes.right * ring.tile_metres();
+        c.plan(moved, sun(), 8, RingMovers::None, &[], 1, false);
+        let ring = c.ring(0);
+        let [a, b] = ring.tiles_corners(tile, [1, 1]).unwrap();
+        assert_eq!(ring.slots_round(a, b, 0), before);
+        // Nothing before the ring is drawn.
+        assert!(RingCache::new().ring(0).slots_round(a, b, 1).is_empty());
+    }
+
+    #[test]
     fn the_planes_hold_the_rectangle() {
         let camera = DVec3::new(10.0, 2.0, 3.0);
         let mut c = RingCache::new();
@@ -1443,7 +1525,8 @@ mod tests {
             assert!(camera.z > w0.z.min(w1.z) && camera.z < w0.z.max(w1.z));
         }
         // The record the marches read, as `HeightSet` in `heights.slang`.
-        assert_eq!(std::mem::size_of::<GpuHeightSet>(), 168);
+        assert_eq!(std::mem::size_of::<GpuHeightSet>(), 176);
+        assert_eq!(std::mem::offset_of!(GpuHeightSet, pyramids), 168);
         assert_eq!(std::mem::offset_of!(GpuHeightSet, closed_density), 160);
         assert_eq!(std::mem::offset_of!(GpuHeightSet, closed), 144);
         assert_eq!(std::mem::offset_of!(GpuHeightSet, tops), 152);

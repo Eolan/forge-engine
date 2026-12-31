@@ -126,6 +126,7 @@ pub(crate) struct RenderVars {
     height_lamps: Var<bool>,
     height_crowns: Var<bool>,
     height_undersides: Var<bool>,
+    height_walk: Var<bool>,
     height_spread: Var<bool>,
     /// The rings' filter and cost (`r.shadows.*`, D-108).
     ring_search_taps: Var<i64>,
@@ -590,6 +591,13 @@ impl Gallery {
                  drawn, between its top and its underside, its holes filled, and dark for what \
                  it stops (D-123). Off, every direction takes the crowns as #418 guessed them.",
             )),
+            height_walk: s.add(Spec::bool(
+                "r.gi.heights_walk",
+                self.renderer.height_settings.walk,
+                "Light from the heights: a direction from outside every crown walks down \
+                 pyramids of highest points and cannot miss what stands in its way (D-124). \
+                 Off, it takes r.gi.heights_steps.",
+            )),
             height_spread: s.add(Spec::bool(
                 "r.gi.heights_spread",
                 self.renderer.height_settings.spread,
@@ -796,6 +804,7 @@ impl Gallery {
             lamps: s.get(v.height_lamps),
             crowns: s.get(v.height_crowns),
             undersides: s.get(v.height_undersides),
+            walk: s.get(v.height_walk),
             spread: s.get(v.height_spread),
             ..self.renderer.height_settings
         };

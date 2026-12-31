@@ -1,0 +1,121 @@
+D-124's option A built: the heights' march walks down pyramids of highest points (#476)
+2026-12-31, RTX 5060 Laptop, the serial frame, the village at 600 m after #488 (a885323e), without
+rays, linear captures at one exposure, the clouds held on both sides of every comparison with the
+path (--sea-time 9.35; reports/2026-12-31-clouds-held/). The owner that day, on the entry's
+corrected tables: "Build A".
+
+1. What is built
+   The trial of 2026-12-30 (reports/2026-12-30-height-walk/) on today's tree, and what it left:
+   - r.gi.heights_walk, on by default. Off, a direction takes its steps and the frame is the
+     build's before: 0 in every 16-pixel block on two view-hours.
+   - The closed crowns' pyramid made by tile, as the levels' are: for the tiles of the ground
+     closed again in a frame and one more all round (the closing reads across a tile's edge),
+     Ring::slots_round. The trial made it whole.
+   - The two levels keep their handover where the steps have it (the fine level's texel within
+     the geometric middle of the way, the wide level's past it); no narrowest cell picked by the
+     distance beyond that (D-124's caution on US 9,111,393).
+   - 48 cells at most; a walk that runs out counts as open (0.6 to 2.9 % of the directions in
+     the trial's count). A plant's own leaves keep their steps.
+
+2. Proven
+   - By tile against every pyramid made again each frame (a trial line, taken out): a 400 m
+     glide at 20 m/s, the frame at its end: the largest difference of a 16-pixel block 0.0000,
+     and two runs by tile the same.
+   - The validation layers with their synchronization checks, a 420-frame glide at 20 m/s with
+     the walk on: no message.
+   - A test for the tiles' slots (their own, their neighbours', the window's edge, a slot kept
+     as the window moves).
+
+3. The sixteen view-hours against the path (lumtable.py: the blocks' median, the error in
+   stops): the build before, the walk, and the walk with the one reflectance at 0.35 and 0.4
+   hour   view     | v0           | w2           | w2r35        | w2r40        
+   0.75   g418     | 0.96 e0.325  | 0.94 e0.332  | 0.98 e0.317  | 1.01 e0.319  
+   0.75   main     | 1.08 e0.412  | 0.98 e0.420  | 0.98 e0.430  | 0.98 e0.441  
+   0.75   house    | 1.08 e0.212  | 0.99 e0.196  | 1.02 e0.201  | 1.07 e0.226  
+   0.75   green    | 1.02 e0.093  | 0.98 e0.095  | 0.98 e0.085  | 0.99 e0.082  
+   0.75   garden   | 1.00 e0.178  | 0.98 e0.187  | 0.99 e0.173  | 1.00 e0.170  
+   0.75   junction | 1.04 e0.117  | 0.97 e0.105  | 0.98 e0.103  | 0.98 e0.104  
+   0.5    g418     | 0.90 e0.335  | 0.88 e0.352  | 0.92 e0.317  | 0.96 e0.299  
+   0.5    main     | 1.00 e0.297  | 0.99 e0.306  | 0.99 e0.315  | 0.99 e0.325  
+   0.5    house    | 0.97 e0.212  | 0.95 e0.257  | 0.97 e0.193  | 0.98 e0.151  
+   0.5    green    | 1.00 e0.089  | 0.98 e0.102  | 0.99 e0.085  | 0.99 e0.076  
+   0.5    garden   | 1.00 e0.191  | 0.98 e0.221  | 0.98 e0.199  | 0.98 e0.183  
+   0.95   g418     | 1.22 e0.443  | 1.10 e0.380  | 1.17 e0.439  | 1.22 e0.503  
+   0.95   main     | 1.19 e0.537  | 0.99 e0.481  | 1.00 e0.503  | 1.00 e0.524  
+   0.95   house    | 1.17 e0.294  | 1.03 e0.207  | 1.07 e0.248  | 1.12 e0.296  
+   0.95   green    | 1.16 e0.217  | 0.99 e0.125  | 1.00 e0.135  | 0.99 e0.153  
+   0.95   garden   | 1.07 e0.188  | 1.00 e0.168  | 1.00 e0.165  | 1.00 e0.166  
+   sums of the errors by hour and in all:
+     v0        0.75 1.337  0.5 1.124  0.95 1.679   all 4.140
+     w2        0.75 1.335  0.5 1.238  0.95 1.361   all 3.934
+     w2r35     0.75 1.309  0.5 1.109  0.95 1.490   all 3.908
+     w2r40     0.75 1.342  0.5 1.034  0.95 1.642   all 4.018
+   - The low sun reads right: its views at 0.99 to 1.10 of the path's by their medians (1.07 to
+     1.22), the error 1.679 -> 1.361.
+   - 15:00 is as near as before (1.337 -> 1.335), its views now 1 to 6 % under where they were
+     up to 8 % over.
+   - Noon is further (1.124 -> 1.238): the house 3 % and the garden 2 % darker.
+   - The colour's errors do not move (1.824 -> 1.809).
+   - A higher reflectance was tried and not kept: at 0.35 noon comes back (1.109) and the low
+     sun gives up four tenths of its gain (1.490), 3.908 in all for 3.934; at 0.4, 4.018.
+
+4. The sky's light alone at 15:00 (both reflectances 0), the blocks' median over the path's with
+   nothing a ray meets sending light on:
+                        the steps   the walk
+   the main street      1.18        1.00
+   the house            1.16        1.00
+   the garden's tree    1.66        1.34   (its leaves keep their steps)
+
+5. Cost
+   gi/height trace and gi/height filter together (the two swap between runs), ms at 1600 x 900,
+   two runs each by turns:
+                        the steps      the walk       
+   the main street      1.45, 1.44     2.00, 1.97     1.37 times, 0.54 ms more
+   the garden's tree    2.38, 2.42     2.77, 2.85     1.17 times, 0.41 ms more
+   the house            2.04, 1.96     2.45, 2.53     1.24 times, 0.49 ms more
+   (The trial read 1.31, 1.16 and 1.23 times.) The pyramids: gi/height pyramids 0.003 ms and
+   gi/crown pyramid 0.024 ms a frame over a standing run of 600 frames, 0.002 and 0.033 over the
+   glide; made whole every frame they cost 0.87 and 10.4 ms, so the frame they are first made
+   in pays that once. Memory: three images of 1024 x 1024 with six levels, about 17 MiB.
+   A glide at 20 m/s, 800 x 450, the frame's time over 1 258 frames, two runs each: the median
+   7.70 -> 7.95 ms, the 99th percentile 16.7 to 17.2 -> 17.7 to 18.4 (the frames a tile is
+   drawn in pay the crowns' pyramid for it and its eight neighbours).
+
+6. In motion
+   - The glide at 20 m/s (glide.png): the wood's shade is darker with the walk (1 357 -> 1 018
+     cd/m2 on the left, the sky's leak gone) and as rough as it was against its level (1.79 ->
+     2.12 %).
+   - The house front walked up to (placed exactly, --dolly 5) against started at, the same
+     frame: 0.051 stops apart over the frame, as before the walk.
+
+7. Found on the way, not the walk's and not fixed
+   At a low sun lighter wedges lie on the paving of the wood's street where the path has none
+   (wedges.png). Across the paving 3 m ahead, the luminance over its row's median (profile.py):
+                           on the wedge           beside it
+     the steps (before)    1.17  1.19  1.12       0.99 to 1.02
+     the walk              1.27  1.24  1.13       0.99 to 1.00
+     the path              1.01  1.04  0.99       0.97 to 1.04
+   They were there before the walk, a little weaker. They go with the crowns (none with
+   r.gi.heights_crowns 0), not with a walk that runs out (dark, they stay), not with what
+   passes under a crown (stopped, they stay); a longer reach moves one of the two (512 and
+   1000 m). The horizon's glow round a low sun through what the crowns' levels leave open,
+   which leaf cards and the far woods close in the path. Filed apart.
+
+8. Pictures
+   low-sun.png   a house front and the main street at a low sun: before, the walk, the path
+   glide.png     the wood's shade gliding at 20 m/s: the steps, the walk
+   wedges.png    the main street's paving at a low sun: before, the walk, the path
+
+9. Checks
+   The gate: 65 suites, with the test for the tiles' slots. Every demo started on both tiers (the
+   planet fails for its assets, not on this machine).
+   With rays nothing changes. The map check parted on one view by day (the house, 11 742 of
+   1 440 000 pixels a level or two apart, the same on a second run) and on one by night (the
+   walk). Shot again three times with the walk and three times with its code taken out, the
+   house view is the same frame in both builds in four runs of the six (0 pixels between the
+   builds), and one run of each is a frame of its own, 7 500 pixels a level from the common one:
+   the frames this laptop gives one view from run to run (#437, where this is noted). The
+   accepted frame was one of the rare ones. The sets with rays were accepted again on this
+   machine for that reason alone.
+   Without rays every view changes, as meant: by day a mean of 0.031 to 0.098 outdoors and
+   0.007 to 0.017 indoors; both sets accepted again on this machine.

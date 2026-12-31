@@ -571,7 +571,11 @@ soft edges, their pixel-wide minimum, their reactive mask and their hash:
   cube's diffuse level is the cosine-weighted hemisphere, sampled by Malley's method over Hammersley points.
 - **The light the city leaves a surface (D-108 step 6):** rays marched against a height field, as F. Kenton Musgrave's "Grid
   Tracing: Fast Ray Tracing for Height Fields" (Yale University, 1988) first did, here in steps that lengthen with the distance
-  and a crossing found by halving, written here from the idea; cosine-weighted directions by Malley's method; the open sky's
+  and a crossing found by halving, written here from the idea; since D-124 a direction walks down pyramids of the field's
+  highest points, the walk of Art Tevs, Ivo Ihrke and Hans-Peter Seidel, "Maximum Mipmaps for Fast, Accurate, and Scalable
+  Dynamic Height Field Rendering" (I3D 2008), read through Christian Dick, Jens Krüger and Rüdiger Westermann, "GPU
+  Ray-Casting for Scalable Terrain Rendering" (Eurographics 2009), written here from the idea, with a second pyramid of the
+  crowns' tops and undersides; cosine-weighted directions by Malley's method; the open sky's
   irradiance kept as the known part, only the blocked directions' difference from it estimated (a control variate, a textbook
   Monte Carlo method); interleaved gradient noise for the directions' turn (Jorge Jimenez, "Next Generation Post Processing in
   Call of Duty: Advanced Warfare", SIGGRAPH 2014), as the near light's. No patent search was made for this step: the methods

@@ -42,7 +42,8 @@ public struct HeightSet
     public float closed_floor;  // metres to add to the closed crowns' values for a relative point's y
     public float* tops;         // the levels' tiles' highest points and, at HEIGHT_CEILING, the frame's ceiling near the camera; null: every direction marches its whole reach
     public float closed_density; // what a closed crown stops of the light through it, per metre (#474)
-    public float pad;
+    public uint closed_pyramid;  // the closed crowns' pyramid (D-124), sampled: rg, the highest top and the lowest underside under each texel; 0xFFFFFFFF: none
+    public uint pyramids[HEIGHT_LEVELS]; // the levels' pyramids of highest points (D-124), sampled; 0xFFFFFFFF: none, and a march takes its steps
 };
 
 // `HeightSet::tops`: each tile's highest point as its image holds it (HEIGHT_TOPS a level: the two
@@ -172,7 +173,175 @@ public struct HeightHit
     public float through; // the share of the direction's light the crowns it went through let pass, up to where it ended (1: none met)
     public float3 crown;  // with `through` under 1: the top of the first crown it went into, relative as the march's origin
     public bool leafy;    // the march went through the crowns as #418 took them: it set out from one (a leaf, a twig), or they are not closed
+    public uint reads;    // the cells a walk looked at (D-124); 0 for a march by steps
+    public bool cut;      // a walk that ran out of reads before it ended
 };
+
+// The walk down the pyramids of highest points (D-124). A cell is 2^k fine texels a side, and the
+// world's: the windows of both levels start on a tile's corner. Its widest, 64 m (a fine level's
+// tile); the most cells a direction looks at.
+static const int WALK_WIDEST = 8;
+static const uint WALK_READS = 48u;
+// The levels a pyramid holds (`PYRAMID_MIPS` in shadow_rings.rs): cells of 2 to 64 of its level's texels.
+static const int PYRAMID_LEVELS = 6;
+
+// What a level holds of the heights' highest point over the cell of 2^kl of its own texels a side
+// that holds its texel `texel`: its own texel at 0, its pyramid to PYRAMID_LEVELS, the tile's kept
+// highest point past that (the fine level alone is asked for it).
+float walk_held(HeightSet* set, uint level, int2 texel, int kl)
+{
+    if (kl <= 0)
+        return g_sampled_images_r[NonUniformResourceIndex(set[0].levels[level].image)].Load(int3(texel, 0));
+    if (kl <= PYRAMID_LEVELS)
+        return g_sampled_images_r[NonUniformResourceIndex(set[0].pyramids[level])].Load(int3(texel >> kl, kl - 1));
+    return set[0].tops[level * HEIGHT_TOPS + uint(texel.y >> 8) * 8u + uint(texel.x >> 8)];
+}
+
+// The closed crowns' bound over the cell of 2^k fine texels a side that holds their texel `texel`:
+// no crown's top over `crown_top`, no underside under `under`. Past the pyramid's widest cell, the
+// tile's highest top alone.
+void walk_crowns(HeightSet* set, int2 texel, int k, out float crown_top, out float under)
+{
+    if (k > PYRAMID_LEVELS)
+    {
+        crown_top = set[0].tops[HEIGHT_LEVELS * HEIGHT_TOPS + uint(texel.y >> 8) * 8u + uint(texel.x >> 8)] * set[0].range - set[0].crowns.bottom;
+        under = -1e30;
+        return;
+    }
+    float2 span = k <= 0
+        ? g_sampled_images[NonUniformResourceIndex(set[0].closed)].Load(int3(texel, 0)).rg
+        : g_sampled_images[NonUniformResourceIndex(set[0].closed_pyramid)].Load(int3(texel >> k, k - 1)).rg;
+    crown_top = span.x + set[0].closed_floor;
+    under = span.y + set[0].closed_floor;
+}
+
+// A march that cannot miss (D-124), for a direction that sets out from outside every crown: from
+// cell to cell of the pyramids. Over a cell's highest point, and clear of its crowns, it crosses
+// the cell whole and looks at a wider one where the edge crossed is a wider cell's; else it looks
+// at a narrower one, and at the narrowest it has met something: the heights end it, a crown takes
+// what its length there stops. Near (`fine_to`) the narrowest cell is the fine level's texel, past
+// that the wide level's. It sets out at the narrowest: a wider cell round its origin holds the
+// surface it stands on.
+//
+// It goes in fine texels on the wide level's window, whole numbers for the cells: every level's
+// window starts a whole number of tiles from it.
+HeightHit height_walk(HeightSet* set, float3 origin, float3 d, float reach, float fine_to, float grace, float start, HeightHit hit)
+{
+    HeightLevel fine_level = set[0].levels[0];
+    HeightLevel wide = set[0].levels[HEIGHT_LEVELS - 1u];
+    HeightLevel crown_level = set[0].crowns;
+    float unit = fine_level.texel;
+    bool crowns = crown_level.image != 0xFFFFFFFFu && set[0].closed != 0xFFFFFFFFu && set[0].closed_density > 0.0;
+    if (wide.image == 0xFFFFFFFFu)
+        return hit;
+    // A point's place in fine texels on the wide window, and from there each level's own texel.
+    float2 u0 = (origin.zx + wide.window) / unit;
+    float2 du = d.zx / unit;
+    float2 pace = max(abs(du), float2(1e-6));
+    int2 fine_from = int2(round((fine_level.window - wide.window) / unit));
+    int2 fine_wrap = int2(round(fine_level.wrap / unit));
+    int2 crown_from = int2(round((crown_level.window - wide.window) / unit));
+    int2 crown_wrap = int2(round(crown_level.wrap / unit));
+    int2 wide_wrap = int2(round(wide.wrap / wide.texel));
+    const int last = int(HEIGHT_TEXELS) - 2;
+    const int mask = int(HEIGHT_TEXELS) - 1;
+    float t = start;
+    int k = 0;
+    for (uint i = 0u; i < WALK_READS; i++)
+    {
+        hit.reads = i + 1u;
+        if (t >= reach)
+            return hit;
+        float2 u = u0 + du * t;
+        int2 iu = int2(floor(u));
+        float y0 = origin.y + d.y * t;
+        int2 in_fine = iu + fine_from;
+        bool fine = t < fine_to && all(in_fine >= int2(1)) && all(in_fine <= int2(last));
+        int narrowest = fine ? 0 : 2;
+        k = max(k, narrowest);
+        float top;
+        if (fine)
+            top = walk_held(set, 0u, (in_fine + fine_wrap) & mask, k) * set[0].range - fine_level.bottom;
+        else
+        {
+            int2 in_wide = iu >> 2;
+            if (any(in_wide < int2(1)) || any(in_wide > int2(last)))
+                return hit;
+            top = walk_held(set, HEIGHT_LEVELS - 1u, (in_wide + wide_wrap) & mask, k - 2) * set[0].range - wide.bottom;
+        }
+        // The cell, and the way out of it.
+        int2 corner = (iu >> k) << k;
+        int side = 1 << k;
+        float2 ahead = float2(du.x > 0.0 ? float(corner.x + side) - u.x : u.x - float(corner.x), du.y > 0.0 ? float(corner.y + side) - u.y : u.y - float(corner.y)) / pace;
+        float cross = min(ahead.x, ahead.y) + 0.02 * unit;
+        float y1 = y0 + d.y * cross;
+        float lowest = min(y0, y1);
+        bool over = lowest >= top;
+        if (over)
+            grace = 0.0;
+        if (!over && t >= grace)
+        {
+            // Under the cell's highest point: a narrower cell, or at the narrowest, the end.
+            if (k > narrowest)
+            {
+                k--;
+                continue;
+            }
+            hit.blocked = true;
+            if (y0 >= top)
+            {
+                // Down through the cell's top: the ground, or a roof.
+                float3 q = origin + d * (t + (y0 - top) / max(-d.y, 1e-6));
+                hit.at = float3(q.x, top + 0.5 * unit * float(side), q.z);
+            }
+            else
+            {
+                float flat_length = length(d.xz);
+                hit.n = flat_length > 0.2 ? float3(-d.x, 0.0, -d.z) / flat_length : -d;
+                hit.at = origin + d * max(t - 0.04 * unit, 0.0);
+            }
+            return hit;
+        }
+        float crown_top = -1e30;
+        float under = 1e30;
+        int2 in_crowns = iu + crown_from;
+        if (crowns && all(in_crowns >= int2(1)) && all(in_crowns <= int2(last)))
+            walk_crowns(set, (in_crowns + crown_wrap) & mask, k, crown_top, under);
+        if (lowest >= crown_top || max(y0, y1) <= under)
+        {
+            // Across, and wider where the edge crossed is a cell's of twice the side.
+            int edge = ahead.x <= ahead.y ? (corner.x >> k) + (du.x > 0.0 ? 1 : 0) : (corner.y >> k) + (du.y > 0.0 ? 1 : 0);
+            t += cross;
+            if (k < WALK_WIDEST && (edge & 1) == 0)
+                k++;
+            continue;
+        }
+        if (k > narrowest)
+        {
+            k--;
+            continue;
+        }
+        // In a crown at the narrowest cell: what its length between the underside and the top stops.
+        if (hit.through >= 1.0)
+            hit.crown = float3(origin.x + d.x * t, crown_top, origin.z + d.z * t);
+        float inside = cross;
+        if (abs(d.y) > 1e-4)
+        {
+            float ta = (under - y0) / d.y;
+            float tb = (crown_top - y0) / d.y;
+            inside = max(min(max(ta, tb), cross) - max(min(ta, tb), 0.0), 0.0);
+        }
+        hit.through *= exp(-set[0].closed_density * inside);
+        if (hit.through < CROWN_LEAST)
+        {
+            hit.through = 0.0;
+            return hit;
+        }
+        t += cross;
+    }
+    hit.cut = true;
+    return hit;
+}
 
 // Marches from `origin` along the unit `d` against the heights, in `steps` steps that lengthen
 // with the distance out to `reach` metres, the first `jitter` (0 to 1) of a step on. A step's level
@@ -201,6 +370,8 @@ public HeightHit height_march(HeightSet* set, float3 origin, float3 d, float rea
     hit.through = 1.0;
     hit.crown = origin;
     hit.leafy = true;
+    hit.reads = 0u;
+    hit.cut = false;
     float top;
     float texel;
     if (!height_over(set, origin, 0u, top, texel))
@@ -228,6 +399,9 @@ public HeightHit height_march(HeightSet* set, float3 origin, float3 d, float rea
     float growth = pow(max(reach_own / first, 1.0), 1.0 / float(max(steps_own, 1u)));
     // Where the fine level gives way to the wide one: half the octaves out, as a count's first half.
     float fine_to = sqrt(first * reach);
+    // The walk (D-124), for a direction from outside every crown; a plant's own leaves keep their steps.
+    if (!hit.leafy && spread && set[0].pyramids[0] != 0xFFFFFFFFu)
+        return height_walk(set, origin, d, reach_own, fine_to, grace, first * (1.0 + 0.3 * jitter), hit);
     float open_to = 0.0;
     float t = first * pow(growth, jitter);
     for (uint k = 0u; k < steps_own; k++)

@@ -3408,6 +3408,20 @@ light on by its own reflectance, the village's plaster at 0.7 (`r.gi.heights_clo
 path's, and 0.94 and 0.92 by day; the hedge beside it 0.75 → 0.94. Over the six views at three
 hours, nearer the path in 14 of 16.
 
+**A march that cannot miss (D-124, #476, 2026-12-31).** A direction of the light from the
+heights took 24 steps out to 256 m, each 1.3 times the last, and past 60 m a step is longer than
+a house: near buildings and trees the sky came in at 1.2 to 1.4 times a path's, and at a low sun
+every view stood 7 to 22 % over. It now walks from cell to cell of pyramids of the levels'
+highest points and of the closed crowns' tops and undersides, wider where it passes over a
+cell, narrower where it does not (`r.gi.heights_walk`). The sky's light alone reads 1.00 of the
+path's on the main street and the house front (1.18 and 1.16), and at a low sun the views stand
+at 0.99 to 1.10 of the path's. Over six views at three hours the errors' sum goes 4.14 → 3.93
+stops: the low sun 1.68 → 1.36, 15:00 the same, noon a little further (1.12 → 1.24). The pass
+costs 1.17 to 1.37 times what it did, 0.4 to 0.5 ms more at 1600 × 900. Lighter wedges on the
+wood's paving at a low sun, which were there before, are #489.
+
+![A house front and the main street at a low sun without rays: before, with the walk, and the path-traced reference](images/city-plan-village-low-sun-walk.png)
+
 **The shade's colour by the bounce's own (#480, 2026-12-30).** The street cubes' colour was the
 colour of where the camera had been: a cube is made every 32 m of the way and stands for 40 m
 round, and a white house front reached across a lawn stood mint green by the cube 28 m back
