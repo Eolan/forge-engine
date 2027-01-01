@@ -119,3 +119,102 @@ Nothing in the code changes: a proposal, D-125.
 Files: room.png, room-no-glass.png, cube-view.png, facade-ambient.png, path-furniture.png,
 readout-ruler.png; trial487.py (the cube's view, the ambient alone), patches487.py and
 stripes487.py (the cube's patches as stripes).
+
+========================================================================================
+9. The trial of D-125's option A (2027-01-01; the owner: "A, a trial first")
+   The same machine, tree and settings. Two rooms of the village's first house: the living room
+   and the hall beside it (--view=73.9,1.6,-175.8,146.8,-5, the map check's "hall": 2.7 m wide,
+   two storeys, a door to the garden at one end and one to the street at the other, both open,
+   no furniture). Nothing is built: the trial's shaders and its Rust are put back.
+
+   a. The rooms, from the generator (trial-furniture-share.patch, which logs them)
+      The living room: 3.89 x 7.79 m, 3.4 high; a doorway and four windows, two in its long
+      wall (1.0 x 2.0 m, the cube's patches 1 and 3) and two in its end wall (1.0 x 2.0 and
+      0.6 x 2.0 m, patches 2 and 4); seven pieces of furniture.
+      The hall: two outside doors of 1.2 x 2.73 m with their fanlights (patches 0, the garden's,
+      and 1, the street's), a window upstairs (7), five doorways; no piece.
+
+   b. A2, the furniture's share, from the generator alone
+      The pieces' faces the room's light meets (a full box's top and sides, a table's top and
+      underside, a chair's seat and back): 24.2 m2 in the living room, beside 140.0 m2 of walls,
+      floor and ceiling: 14.7 % of the faces. The furniture's oak sends back 0.30 where the
+      room's faces send back 0.875 (the plaster 0.915, the floor 0.73): each bounce loses
+      0.147 x (1 - 0.30 / 0.875) = 9.7 %. With the room's gain of 0.82 that leaves
+      0.903 x 0.18 / (1 - 0.903 x 0.82) = 0.63 of the light.
+      The path, its rays passed through the furniture, says 0.64 at 15:00 and 0.645 at noon (6).
+      Rays from each opening against the pieces (what they take before the first bounce): 7 to
+      12 % of a window's light, 23 % of the narrow one's; of the same order as their share of
+      the faces, so one share serves every bounce.
+      The hall has no piece; past the furniture its path reads 5 to 9 % more at 15:00 (250 ->
+      263, 272 -> 296, 245 -> 268, 377 -> 403: the living room's, through the doorway).
+      At a low sun the run past the furniture lost the device twice (the trial's shader alone;
+      the path as pushed runs at that hour): not measured.
+
+   c. A1, the daylight at each opening: the heights' light on its panes (panes487.py: a pane
+      seen from its room shows its own light of #465, E over pi; panes-daylight.png)
+                                        15:00    noon    low sun    the open sky's, 15:00
+      the room, long wall (1 and 3)     3 393    5 041    1 081        6 869
+                                        3 373    5 040    1 031        6 914
+      the room, end wall (2, 4)         1 949    3 707      556        6 763
+                                        1 810    3 802      545        6 740
+      the hall, the garden door (0)     3 668    5 128    1 211        7 299
+      the hall, the street door (1)     2 064    4 300      634        6 770
+      What the cubes keep today for the same openings (4a; the hall's read the same way):
+      the room                          2 253, 1 461, 2 134, 1 411 / 1 128, 1 713, 2 380, 1 751
+                                        / 268, 375, 523, 325
+      the hall's doors                  3 248, 2 480 / 8 054, 8 204 / 338, 482
+      A window's panes are 0.72 of its opening (one faced squarely: 21 209 pixels of glass in an
+      opening of 121 pixels a metre, give or take 0.03); a door was taken at 0.85.
+
+   d. How right the heights' daylight is on that facade (the wall outside the room's long wall,
+      as drawn, the tier and the path; facade.png), between the windows, over them, beside them:
+      15:00      5 796, 5 400, 5 851      the path  5 778, 6 143, 6 559   (the sun grazes it)
+      noon       5 357, 5 698, 5 391      the path  6 054, 7 489, 7 288   0.74 to 0.88
+      low sun      996,   979,   999      the path    694,   755,   763   1.30 to 1.44
+
+   e. The trial rendered (render487.py: each outdoor opening of the two rooms lets in the
+      heights' daylight of c times 0.72 or 0.85, the cube's view keeping its colour; in the
+      cube's faces the living room's surfaces send back 9.67 % less). Over the path's:
+      the living room              wall    floor   left wall   a reveal
+      15:00    today               1.37    1.32     1.30        1.03
+               the trial           1.06    1.10     0.99        1.04
+      noon     today               0.97    1.02     1.00        1.21
+               the trial           1.04    1.27     1.06        1.74
+      low sun  today               1.38    1.52     1.38        1.51
+               the trial           1.50    1.70     1.51        1.98
+      the hall                     right wall   left wall   floor   ceiling
+      15:00    today               1.28         1.14        0.95    0.98
+               the trial           1.11         0.93        0.78    0.89
+      noon     today               1.04         0.93        0.92    1.09
+               the trial           0.58         0.56        0.54    0.70
+      low sun  today               0.78         0.73        0.59    0.77
+               the trial           1.18         1.15        0.93    1.33
+      (cd/m2: the room's wall 277, 404, 90 where the path has 262, 387, 60; the hall's right
+      wall 278, 307, 59 where the path has 250, 533, 50.) trial.png: both rooms at 15:00 and
+      noon, today, the trial, the path.
+
+   f. The reading
+      A2 holds: the furniture's share of a room's faces gives its third of the light without a
+      fitted figure.
+      A1 does not. The heights' daylight at an opening is no nearer than the cube's own view:
+      - The living room comes right at 15:00 (1.37 -> 1.06) and stays right on its wall at
+        noon, but its reveals and its floor by the windows go over at noon (1.74, 1.27): a
+        reveal looks out level, at the trees, and takes the whole half-space's light as if it
+        came from there. At a low sun it is further than today (1.50): the heights' light is
+        1.3 to 1.44 times the path's on that facade at that hour (d).
+      - The hall goes dark at noon: 0.54 to 0.70 of the path's where it is right today. Its
+        doors open on sunlit paving; the cube's view holds that paving as it is drawn (8 054
+        and 8 204), and the heights' light at the same doors is half of it (5 128, 4 300): what
+        a blocked direction sends back is a guessed reflectance (the village's 0.3), not the
+        sunlit paving as it is drawn, and on the facade too the heights' light is 0.74 to 0.88
+        of the path's at noon (d).
+      Each estimate is short somewhere else: the cube's view where the bright ground is out of
+      its sight (the living room's windows over a hedge, at noon), the heights' where the ground
+      is sunlit at the door's foot. Neither alone is the daylight through an opening, and the
+      furniture's share alone darkens the living room at noon (0.62).
+
+Files of the trial: trial.png, panes-daylight.png, facade.png; panes487.py (a pane shows the
+heights' daylight on it), render487.py (the trial rendered, by hand-fed figures),
+pastfurn487.py (the path's rays past the furniture), patches487.py (flat:J added: every pixel
+shows what patch J keeps), trial-furniture-share.patch (the generator's pieces handed to the
+demo, which logs each room's openings and its furniture's shares; it applies to 1c0e04d6).

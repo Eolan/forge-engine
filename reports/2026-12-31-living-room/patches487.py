@@ -4,8 +4,12 @@
 #   stands, kind, area: times a reference shown on stripes 17 and 18 (value 1)
 #   gain: stripes 0-2 the gain, 3-5 the first bounce
 import io, sys
-S = __file__.replace("\\", "/").rsplit("/", 1)[0]  # beside a copy of the pushed shaders/meshlet.slang named meshlet.slang.pushed-487
+S = __file__.replace("\\", "/").rsplit("/", 1)[0]  # beside copies of the pushed shaders named NAME.pushed-487
 variant = sys.argv[1]
+flat = None
+if variant.startswith("flat:"):  # flat:J: every pixel of the camera's room shows what patch J keeps
+    flat = int(variant.split(":")[1])
+    variant = "kept"
 src = io.open(S + "/meshlet.slang.pushed-487", encoding="utf-8", newline="").read()
 crlf = "\r\n" in src
 s = src.replace("\r\n", "\n")
@@ -66,6 +70,8 @@ new = """#endif
     float3 light = normalize(f[0].sun_dir);
     ndl = dot(n, light);
 """.replace("VALUE", value)
+if flat is not None:
+    new = new.replace("int j = int(floor((up_in_room - 0.3) / 0.1));", "int j = %d;" % flat)
 if s.count(old) != 1:
     print("NOT FOUND", s.count(old)); sys.exit(1)
 s = s.replace(old, new)

@@ -2,7 +2,7 @@
 #   cube: what the room's cube shows along each pixel's ray from the camera
 #   amb:  the ambient light on each surface (its irradiance over pi), no albedo
 import io, sys
-S = __file__.replace("\\", "/").rsplit("/", 1)[0]  # beside a copy of the pushed shaders/meshlet.slang named meshlet.slang.pushed-487
+S = __file__.replace("\\", "/").rsplit("/", 1)[0]  # beside copies of the pushed shaders named NAME.pushed-487
 kind = sys.argv[1]
 src = io.open(S + "/meshlet.slang.pushed-487", encoding="utf-8", newline="").read()
 crlf = "\r\n" in src

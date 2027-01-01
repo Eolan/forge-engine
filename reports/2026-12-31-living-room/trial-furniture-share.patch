@@ -1,0 +1,288 @@
+diff --git a/demos/city-blocks/src/lib.rs b/demos/city-blocks/src/lib.rs
+index ae9a1a9a..19e52910 100644
+--- a/demos/city-blocks/src/lib.rs
++++ b/demos/city-blocks/src/lib.rs
+@@ -1858,6 +1858,186 @@ impl Gallery {
+                         }
+                     }
+                 }
++                // TRIAL #487 (D-125, A2): what a room's furniture takes of each opening's light
++                // before its first bounce. Rays from the opening's inner face, cosine-weighted
++                // about its way in, against the room's own pieces: a full box, a table's top, a
++                // chair's seat and back.
++                {
++                    let boxes: Vec<(Vec3, f32, Vec3, u8)> = running
++                        .furniture_boxes()
++                        .into_iter()
++                        .map(|(p, turn, size, kind)| (to_scene(p.as_dvec3()), turn, size, kind))
++                        .collect();
++                    let near = to_scene(glam::DVec3::new(70.3, 1.4, -174.7));
++                    // The panes' triangles, for an opening's share of glass.
++                    let glass = running.glass();
++                    let tris: Vec<[Vec3; 3]> = glass
++                        .positions
++                        .chunks_exact(3)
++                        .map(|t| [to_scene(t[0].as_dvec3()), to_scene(t[1].as_dvec3()), to_scene(t[2].as_dvec3())])
++                        .collect();
++                    let zero = to_scene(glam::DVec3::ZERO);
++                    let slab = |o: Vec3, d: Vec3, lo: Vec3, hi: Vec3| -> bool {
++                        let (mut t0, mut t1) = (1e-4f32, f32::MAX);
++                        for axis in 0..3 {
++                            if d[axis].abs() < 1e-9 {
++                                if o[axis] < lo[axis] || o[axis] > hi[axis] {
++                                    return false;
++                                }
++                                continue;
++                            }
++                            let (a, b) = ((lo[axis] - o[axis]) / d[axis], (hi[axis] - o[axis]) / d[axis]);
++                            t0 = t0.max(a.min(b));
++                            t1 = t1.min(a.max(b));
++                        }
++                        t0 <= t1
++                    };
++                    let hash = |mut x: u32| {
++                        x ^= x >> 16;
++                        x = x.wrapping_mul(0x7FEB_352D);
++                        x ^= x >> 15;
++                        x = x.wrapping_mul(0x846C_A68B);
++                        x ^= x >> 16;
++                        x as f32 / 4_294_967_296.0
++                    };
++                    tracing::info!(boxes = boxes.len(), ?zero, "TRIAL #487: the furniture's boxes; world = scene - zero");
++                    for (k, (region, room)) in rooms.iter().enumerate() {
++                        let c = room.center;
++                        if glam::Vec2::new(c.x - near.x, c.z - near.z).length() > 12.0 {
++                            continue;
++                        }
++                        let own: Vec<&(Vec3, f32, Vec3, u8)> = boxes
++                            .iter()
++                            .filter(|b| {
++                                let q = room.turned(b.0 + Vec3::Y * 0.1);
++                                q.cmpge(room.min).all() && q.cmple(room.max).all()
++                            })
++                            .collect();
++                        let foot: f32 = own.iter().map(|b| b.2.x * b.2.z).sum();
++                        let floor = (room.max.x - room.min.x) * (room.max.z - room.min.z);
++                        // The pieces' faces the room's light meets: a full box's top and sides, a
++                        // table's top and underside, a chair's seat and back, both sides.
++                        let faces: f32 = own
++                            .iter()
++                            .map(|b| {
++                                let (w, h, d) = (b.2.x, b.2.y, b.2.z);
++                                match b.3 {
++                                    1 => 2.0 * w * d,
++                                    2 => 2.0 * w * d + 2.0 * w * (h - 0.46).max(0.0),
++                                    _ => w * d + 2.0 * (w + d) * h,
++                                }
++                            })
++                            .sum();
++                        let size = room.max - room.min;
++                        let walls = 2.0 * floor + 2.0 * (size.x + size.z) * size.y;
++                        tracing::info!(
++                            region,
++                            centre = ?(c - zero),
++                            in_scene = ?c,
++                            size = ?(room.max - room.min),
++                            pieces = own.len(),
++                            footprint_share = foot / floor,
++                            axis = ?room.axis,
++                            furniture_faces_m2 = faces,
++                            room_faces_m2 = walls,
++                            share_of_the_faces = faces / (walls + faces),
++                            openings = openings[k].len(),
++                            "TRIAL #487: a room"
++                        );
++                        // In the order the cube keeps them (`lit_through`): the largest first.
++                        let mut kept: Vec<forge_render::reflection_cubes::CubePortal> = openings[k].clone();
++                        kept.retain(|p| p.half.min_element() > 0.0);
++                        kept.sort_by(|a, b| (b.half.x * b.half.y).total_cmp(&(a.half.x * a.half.y)));
++                        for (i, portal) in kept.iter().enumerate() {
++                            let inward = Vec3::new(portal.inward.x, 0.0, portal.inward.y);
++                            let along = Vec3::new(-portal.inward.y, 0.0, portal.inward.x);
++                            // Its share of glass: the cells of a grid over it a pane's triangle
++                            // covers, seen along its way in.
++                            let near_panes: Vec<[glam::Vec2; 3]> = tris
++                                .iter()
++                                .filter(|t| {
++                                    let m = (t[0] + t[1] + t[2]) / 3.0 - portal.center;
++                                    m.dot(inward).abs() < portal.depth + 0.5
++                                        && m.dot(along).abs() < portal.half.x + 0.2
++                                        && m.y.abs() < portal.half.y + 0.2
++                                })
++                                .map(|t| t.map(|p| glam::Vec2::new((p - portal.center).dot(along), p.y - portal.center.y)))
++                                .collect();
++                            let mut glazed = 0u32;
++                            for gx in 0..48 {
++                                for gy in 0..48 {
++                                    let q = glam::Vec2::new(
++                                        ((gx as f32 + 0.5) / 48.0 * 2.0 - 1.0) * portal.half.x,
++                                        ((gy as f32 + 0.5) / 48.0 * 2.0 - 1.0) * portal.half.y,
++                                    );
++                                    let inside = near_panes.iter().any(|t| {
++                                        let s0 = (t[1] - t[0]).perp_dot(q - t[0]);
++                                        let s1 = (t[2] - t[1]).perp_dot(q - t[1]);
++                                        let s2 = (t[0] - t[2]).perp_dot(q - t[2]);
++                                        (s0 >= 0.0 && s1 >= 0.0 && s2 >= 0.0) || (s0 <= 0.0 && s1 <= 0.0 && s2 <= 0.0)
++                                    });
++                                    glazed += u32::from(inside);
++                                }
++                            }
++                            let (mut all, mut hits, mut down, mut hits_down) = (0u32, 0u32, 0u32, 0u32);
++                            let n = 24u32;
++                            for a in 0..n {
++                                for b in 0..n {
++                                    for s in 0..48u32 {
++                                        let u = (a as f32 + 0.5) / n as f32 * 2.0 - 1.0;
++                                        let v = (b as f32 + 0.5) / n as f32 * 2.0 - 1.0;
++                                        let o = portal.center
++                                            + along * (u * portal.half.x)
++                                            + Vec3::Y * (v * portal.half.y)
++                                            + inward * (portal.depth + 0.02);
++                                        let seed = (a * n + b) * 48 + s;
++                                        let (e1, e2) = (hash(seed * 2 + 1), hash(seed * 2 + 2));
++                                        let r = e1.sqrt();
++                                        let phi = std::f32::consts::TAU * e2;
++                                        let d = along * (r * phi.cos())
++                                            + Vec3::Y * (r * phi.sin())
++                                            + inward * (1.0 - e1).max(0.0).sqrt();
++                                        let met = own.iter().any(|(at, turn, size, kind)| {
++                                            let back = glam::Quat::from_rotation_y(-turn);
++                                            let (lo, ld) = (back * (o - *at), back * d);
++                                            let half = Vec3::new(size.x * 0.5, 0.0, size.z * 0.5);
++                                            match kind {
++                                                1 => slab(lo, ld, Vec3::new(-half.x, size.y - 0.06, -half.z), Vec3::new(half.x, size.y, half.z)),
++                                                2 => {
++                                                    slab(lo, ld, Vec3::new(-half.x, 0.40, -half.z), Vec3::new(half.x, 0.46, half.z))
++                                                        || slab(lo, ld, Vec3::new(-half.x, 0.46, half.z - 0.05), Vec3::new(half.x, size.y, half.z))
++                                                }
++                                                _ => slab(lo, ld, Vec3::new(-half.x, 0.0, -half.z), Vec3::new(half.x, size.y, half.z)),
++                                            }
++                                        });
++                                        all += 1;
++                                        hits += u32::from(met);
++                                        if d.y < 0.0 {
++                                            down += 1;
++                                            hits_down += u32::from(met);
++                                        }
++                                    }
++                                }
++                            }
++                            tracing::info!(
++                                region,
++                                opening = i,
++                                outside = portal.outside,
++                                shut = portal.shut,
++                                centre = ?(portal.center - zero),
++                                inward = ?portal.inward,
++                                half = ?portal.half,
++                                depth = portal.depth,
++                                in_scene = ?portal.center,
++                                glass_share = glazed as f32 / 2304.0,
++                                panes = near_panes.len(),
++                                taken = hits as f32 / all as f32,
++                                taken_of_the_light_going_down = hits_down as f32 / down.max(1) as f32,
++                                "TRIAL #487: an opening"
++                            );
++                        }
++                    }
++                }
+                 tracing::info!(
+                     rooms = rooms.len(),
+                     with_outer_walls = rooms
+diff --git a/demos/city-blocks/src/scenario.rs b/demos/city-blocks/src/scenario.rs
+index 235b1e8d..31601d19 100644
+--- a/demos/city-blocks/src/scenario.rs
++++ b/demos/city-blocks/src/scenario.rs
+@@ -309,6 +309,12 @@ pub trait Running: Send {
+     fn probe_regions(&self) -> Vec<forge_render::RegionVolume> {
+         Vec::new()
+     }
++    /// TRIAL #487: the houses' furniture as boxes, in the world frame: the middle of its foot,
++    /// its turn about y, its width, height and depth, and its kind (0 a full box, 1 a table's
++    /// top, 2 a chair).
++    fn furniture_boxes(&self) -> Vec<(glam::Vec3, f32, glam::Vec3, u8)> {
++        Vec::new()
++    }
+     /// Its fog volumes (D-099, [`forge_render::FogVolume`]), in the world frame as
+     /// [`Self::probe_regions`]: lit by the lamps and the sun. None by default.
+     fn fog_boxes(&self) -> Vec<forge_render::FogBox> {
+diff --git a/demos/city-plan/src/lib.rs b/demos/city-plan/src/lib.rs
+index 5f2f27f5..afb0fdde 100644
+--- a/demos/city-plan/src/lib.rs
++++ b/demos/city-plan/src/lib.rs
+@@ -682,6 +682,8 @@ pub struct PlanScenario {
+     cooked: Option<CookedPlan>,
+     /// The houses' rooms for the probes (D-068, [`probe_regions`]), in the world frame.
+     regions: Vec<forge_render::RegionVolume>,
++    /// TRIAL #487: the houses' furniture as boxes.
++    furniture: Vec<(Vec3, f32, Vec3, u8)>,
+     /// The houses' lamps that are on (D-065, [`home_lamps`]), in the world frame.
+     home_lamps: Vec<forge_render::lamps::Lamp>,
+     /// The clear glass of the houses whose insides are drawn (D-065's part 4), in the world
+@@ -1844,6 +1846,7 @@ impl PlanScenario {
+             }
+         }
+         let mut home_kit = Vec::new();
++        let mut furniture = Vec::new(); // TRIAL #487
+         for (name, at) in homes {
+             let piece = furnish::Piece::ALL
+                 .into_iter()
+@@ -1851,6 +1854,22 @@ impl PlanScenario {
+                 .unwrap_or(furnish::Piece::Shelves);
+             let (w, d) = piece.size();
+             if let Some(mesh) = forge_geom::furniture::home(&name, w as f32, d as f32) {
++                // TRIAL #487: each piece's box.
++                let height = mesh.positions.iter().map(|p| p[1]).fold(0.0f32, f32::max);
++                let kind = match name.as_str() {
++                    "table" | "desk" | "low_table" => 1u8,
++                    "chair" => 2,
++                    _ => 0,
++                };
++                for m in &at {
++                    let turn = (-m.x_axis.z).atan2(m.x_axis.x);
++                    furniture.push((
++                        m.w_axis.truncate(),
++                        turn,
++                        Vec3::new(w as f32, height, d as f32),
++                        kind,
++                    ));
++                }
+                 kit_meshes.push(mesh);
+                 let id = (kit_meshes.len() - 1) as u32;
+                 kit_instances.extend(at.into_iter().map(|at| (id, at, 0)));
+@@ -2251,6 +2270,7 @@ impl PlanScenario {
+         );
+         Self {
+             regions,
++            furniture,
+             home_lamps,
+             glass,
+             grass,
+@@ -9510,6 +9530,7 @@ impl Scenario for PlanScenario {
+                 size: self.size,
+                 origin: scene_origin(args).to_f64().as_vec3(),
+                 regions: std::mem::take(&mut self.regions),
++                furniture: std::mem::take(&mut self.furniture),
+                 footing: self.footing.take(),
+                 ground_sounds,
+                 home_lamps: std::mem::take(&mut self.home_lamps),
+@@ -9583,6 +9604,8 @@ struct PlanRunning {
+     screens: Vec<StopScreen>,
+     /// The houses' rooms for the probes (D-068), in the world frame.
+     regions: Vec<forge_render::RegionVolume>,
++    /// TRIAL #487: the houses' furniture as boxes.
++    furniture: Vec<(Vec3, f32, Vec3, u8)>,
+     /// The ground's sections under the plan and what each sounds like underfoot (#318).
+     footing: Option<footing::Footing>,
+     ground_sounds: Vec<Option<forge_audio::Surface>>,
+@@ -9804,6 +9827,10 @@ impl Running for PlanRunning {
+         self.regions.clone()
+     }
+ 
++    fn furniture_boxes(&self) -> Vec<(glam::Vec3, f32, glam::Vec3, u8)> {
++        self.furniture.clone()
++    }
++
+     fn fog_environment(&self) -> Option<city_blocks::scenario::FogEnvironment> {
+         // The surroundings' haze alone (D-113 step 3): no fog everywhere, the sun's and the
+         // lamps' light whole in it.

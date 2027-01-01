@@ -13877,7 +13877,7 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 
 **Amended 2026-12-29: step 6 meets the crowns as they are drawn, and marches finer (D-123, #473).** A survey of the tier by day against the path found the shade under the trees of the main street 1.7 times the path's, and every outdoor view 1.2 to 1.5 times at a low sun. A march that sets out from outside a crown now reads the crowns closed (their top, and their underside from the plants drawn from below, the holes their leaf cards leave filled) and takes nothing from what they stop; a plant's own leaves keep the half-open crowns below. A direction that goes the whole reach takes 24 steps, and a steep one's go to the low ones. The measures, the options and the cost are D-123's; `r.gi.heights_undersides` and `r.gi.heights_spread` off with `r.gi.heights_steps 12` give the frame as it was. The same day (#474, D-123's amendment): a wall a blocked direction met sends the sun's light on by a reflectance of its own, the village's 0.7 where the one guess is 0.3 (`r.gi.heights_wall_reflectance`; at 0.3 again with the three switches, the frame as it was).
 
-**Measured 2026-12-31, and put to the owner (#487, D-125).** The living room is 1.37 times a path's at 15:00 and 0.97 at noon by two errors that cancel at noon: a room's cube takes its openings' daylight from what its middle sees through them, level, which is short of the daylight on the facade (0.88 of an unfurnished path's room at 15:00, 0.62 at noon), and the furniture's third of the light is not taken. Nothing is built; the options are D-125's (`reports/2026-12-31-living-room/`).
+**Measured 2026-12-31, tried 2027-01-01, and with the owner (#487, D-125).** The living room is 1.37 times a path's at 15:00 and 0.97 at noon by two errors that cancel at noon: a room's cube takes its openings' daylight from what its middle sees through them, level, which is short of the daylight on the facade (0.88 of an unfurnished path's room at 15:00, 0.62 at noon), and the furniture's third of the light is not taken. The trial of both put right: the furniture's share of the room's faces gives its third without a fitted figure (0.63 against the path's 0.64); the daylight taken from the heights at each opening does not hold (the hall, whose doors open on sunlit paving, falls to 0.56 of the path's at noon). Nothing is built (`reports/2026-12-31-living-room/`).
 
 **Amended 2026-12-31: a rough surface's reflection takes its whole hemisphere's share of the sky, and the walk reads the crowns at their own texel (#489).** At a low sun lighter wedges lay on the paving of the wood's street, 24 to 27 % over the paving beside them where a path tracer's paving is even. Not the sampling (32 directions a pixel: sharper), not the sky's glow round the sun, as first read (those directions left out: the wedge stays), not the bounce, the screen's near light or the crowns' density. **The wedge was a reflection:** the resolve gave the sky's reflection on a surface the share the heights' march finds along its mirror direction, one direction whatever the roughness, and a paving seen at a grazing angle mirrored the gap between the crowns; with that direction left open the paving's profile is the path's to the figure. The share now goes from the mirror direction's to the surface's whole hemisphere's (the heights' own share of the open sky's light) as it roughens, all of it from a roughness of a half (`meshlet.slang`, in the heights' branch; the frame with rays is not touched). **And the paving round it was too dark by D-124's walk** (its correction there): from above it stood at 0.94 of the path's by its median and 0.80 at its tenth percentile, now 1.07 and 0.91. Across the paving the wedge reads 0.99, 1.07, 1.07 of its row's median (1.27, 1.24, 1.13; the path 1.01, 1.04, 0.99); the sixteen view-hours 3.934 → 3.814. Figures, the trials and pictures: `reports/2026-12-31-wedges/`.
 
@@ -16592,7 +16592,33 @@ D-123's sixteen view-hours, the sum of the views' errors in stops against the pa
 
 **Decided** (the owner, 2026-12-30: "Close on C"). The march stays as D-123 and #474 left it: 24 steps, spread by direction. **The tier's limit, recorded:** near buildings and trees it lets in 1.2 to 1.3 times a path tracer's sky light; by day a view stands at 0.87 to 1.09 of the path's by its median, at a low sun at 1.09 to 1.24. The walk is kept as `reports/2026-12-30-height-walk/trial-height-walk.patch` (it applies to 98d14df3), for the day the light a blocked direction's face sends back is taken up: it is the ground that work would stand on. Nothing in the code changes. #477, the patent question on what is built, stays the owner's.
 
-## D-125 — Without rays a room is right at noon by two errors that cancel: the daylight measured at its openings, and its furniture's share 🟡 (proposed 2026-12-31, #487; D-108)
+## D-125 — Without rays a room is right at noon by two errors that cancel: the daylight measured at its openings, and its furniture's share 🟡 (proposed 2026-12-31, #487; D-108; the owner 2027-01-01: "A, a trial first"; tried that day on two rooms: the furniture's share holds, the daylight taken from the heights does not; C recommended, and put to the owner again)
+
+**Tried 2027-01-01** (the owner: "A, a trial first"; `reports/2026-12-31-living-room/`, 9; the living room and the hall beside it, 15:00, noon and a low sun; the trial's shaders and its Rust put back, nothing built).
+
+- **A2 holds, without a fitted figure.** The generator's pieces give the living room's furniture 14.7 % of the room's faces (24.2 m² beside 140.0 m²); at the oak's 0.30 against the room's 0.875 each bounce loses 9.7 %, and with the room's gain of 0.82 that leaves 0.63 of the light. The path, its rays passed through the furniture, says 0.64 and 0.645. The hall has no piece.
+- **A1 does not hold.** The heights' light on each opening's panes (the light a pane has since #465), times the glass's share of the opening (0.72 measured for a window, 0.85 taken for a door), fed by hand to the two rooms' cubes, with A2:
+
+| Over the path's | 15:00 | Noon | Low sun |
+|---|---|---|---|
+| The living room's wall, today | 1.37 | 0.97 | 1.38 |
+| The same, the trial | 1.06 | 1.04 | 1.50 |
+| Its window's reveal, today | 1.03 | 1.21 | 1.51 |
+| The same, the trial | 1.04 | 1.74 | 1.98 |
+| The hall's walls, today | 1.28, 1.14 | 1.04, 0.93 | 0.78, 0.73 |
+| The same, the trial | 1.11, 0.93 | 0.58, 0.56 | 1.18, 1.15 |
+
+  - **The hall goes dark at noon.** Its doors open on sunlit paving. The cube's view holds that paving as it is drawn (8 054 and 8 204 cd/m² through the two doors), and the heights' light at the same doors is half of it (5 128 and 4 300): what a blocked direction sends back is a guessed reflectance (the village's 0.3, which also stands for how little sky a face sees), not the sunlit paving as it is drawn. On the facade outside the living room the heights' light is 0.74 to 0.88 of the path's at noon, and 1.30 to 1.44 times it at a low sun, which is why the room is further at that hour than today.
+  - **A reveal takes the whole half-space's light as if it came from where it looks**, level, at the trees: 1.74 times the path's at noon.
+- **The reading.** Each of the two estimates is short somewhere else: the cube's view where the bright ground is out of its sight (windows over a hedge, at noon), the heights' where the ground is sunlit at a door's foot. Neither alone is the daylight through an opening, and the furniture's share alone darkens the living room at noon (B, 0.62).
+
+**Recommended after the trial: C.** A as designed fails its second room; B is ruled out by the table of the proposal. What would carry A1 is the heights' bounce put right (what the ground at an opening's foot really sends back, the sun on it), which is the work D-124's record already names, and it is not this entry's. The furniture's share is kept as the trial's patch (`trial-furniture-share.patch`) for that day: on a right daylight it is the room's missing third.
+
+**For the owner, again:** C (the limit recorded in D-108, #487 closed), or the heights' bounce taken up first, as a proposal of its own.
+
+---
+
+*The proposal as written on 2026-12-31:*
 
 **The question** (#487). Without rays the village's living room is 1.37 times a path tracer's at 15:00, 0.97 at noon and 1.38 at a low sun (the wall between its windows, 360, 374 and 83 cd/m² against 262, 387 and 60; the clouds held on both sides). The path's room is half as bright again at noon as at 15:00; the tier's does not move. Nothing is built: this entry is the measure and the choice.
 
