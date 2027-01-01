@@ -1,0 +1,67 @@
+Without rays a window's cloths seen from their room take the daylight the heights leave their
+pane (#490)
+2027-01-01, RTX 5060 Laptop, the serial frame, the village at 600 m, the tree before at 7185cc8d.
+800 x 450, linear captures at one exposure (EV 11), the clouds held (--sea-time 9.35): the tier
+(--set r.rays=0) at frame 560, the frame with rays at frame 200. The village's living room, its
+long wall (--view=70.3,1.4,-174.7,56,0: two windows, a blind over a sheer) and its end wall
+(--view=69.9,1.4,-175.0,326.8,0: two windows with sheers, and a third seen from the side).
+
+1. What it was
+   A sheer or a blind seen from its room shows the daylight on its window's outer face through
+   its cloth, and its near face takes what the room sends back of that daylight (#459). That
+   daylight was the open sky's whole on the face. The heights leave a pane less: 0.49 of it on
+   the long wall at 15:00 and 0.27 to 0.29 on the end wall (the panes drawn flat with their own
+   light of #465 and with the open sky's, reports/2026-12-31-living-room/, 9c). From the street
+   the cloths have taken the pane's own light since #465; from the room they kept the whole.
+
+2. Built (glass.slang, the branch of a pane seen from its room without probes)
+   The daylight on the far face is the open sky's times the pane's share times ROOM_FAR = 1.6,
+   and no more than the whole. The cloths' own figures were fitted on the whole; on the share
+   alone they come out a third short by day (1.0 below). Where the heights hold no light for
+   the pane, the whole as before. `r.gi.heights_panes 0` gives the frame as it was, to the pixel
+   (0 of 360 000 at tolerance 0).
+
+3. Measured: each cloth over the frame with rays at 15:00, noon and the low sun (score490.py).
+   "pushed" the tree before; k490-K the share times K, a trial (cloth490.py); fix490 the build.
+            pushed                    k490-1.0                  k490-1.4                  k490-1.6                  k490-1.8                  fix490                    
+   sheer    1.27 1.00 1.79            0.66 0.64 1.02            0.89 0.87 1.37            1.01 0.98 1.55            1.12 1.09 1.73            1.01 0.97 1.55            
+   blind    1.22 0.95 1.68            0.60 0.58 0.93            0.83 0.81 1.26            0.95 0.92 1.44            1.07 1.04 1.61            0.95 0.92 1.44            
+   r sheer  1.33 1.12 1.96            0.69 0.70 1.12            0.94 0.96 1.54            1.06 1.09 1.75            1.18 1.23 1.96            1.06 1.09 1.75            
+   r blind  1.16 0.84 1.63            0.58 0.51 0.94            0.80 0.72 1.28            0.92 0.82 1.45            1.03 0.92 1.63            0.92 0.82 1.45            
+   mid up   1.50 0.98 1.58            0.50 0.48 0.64            0.67 0.64 0.85            0.75 0.73 0.95            0.84 0.81 1.06            0.75 0.73 0.95            
+   mid low  1.89 1.38 1.76            0.60 0.65 0.69            0.82 0.89 0.93            0.92 1.01 1.05            1.03 1.13 1.17            0.92 1.01 1.05            
+   nar up   1.63 0.97 1.57            0.53 0.49 0.64            0.69 0.65 0.83            0.77 0.73 0.93            0.86 0.81 1.03            0.77 0.73 0.93            
+   nar low  2.08 1.27 1.79            0.65 0.62 0.69            0.85 0.86 0.93            0.96 0.96 1.05            1.07 1.06 1.17            0.96 0.96 1.05            
+   near     1.36 1.07 1.90            0.70 0.67 1.09            0.96 0.92 1.50            1.09 1.04 1.70            1.21 1.17 1.90            1.09 1.04 1.70            
+   stops    0.503 (worst 1.06)        0.599 (worst 1.05)        0.313 (worst 0.63)        0.243 (worst 0.81)        0.288 (worst 0.97)        0.243 (worst 0.81)        
+   Last line: the mean of |log2| of the 27 ratios, in stops, and the worst.
+   In cd/m2, the long wall's left window (its sheer, its blind): 1 499 and 769 -> 1 194 and 599
+   at 15:00 where the frame with rays has 1 183 and 630; 414 and 221 -> 358 and 190 at the low
+   sun where it has 231 and 132.
+
+4. What is left
+   - The long wall's cloths at the low sun: 1.44 to 1.75 times the frame with rays (1.63 to 1.96
+     before). The heights' light on that front is 1.3 to 1.44 times a path's at that hour
+     (#491), and the cloths follow it.
+   - The end wall's upper halves by day: 0.73 to 0.77.
+   - ROOM_FAR is a fit on the five windows of one room at three hours.
+
+5. Checks
+   - The gate: 65 suites.
+   - Every demo started with rays and without (tools/warm.sh, 262 s); the planet fails for its
+     elevation map, which this machine does not hold.
+   - The map check with rays, by day: 13 views at 0.
+   - The map check with rays, by night: 12 views at 0; the walk parted on the check's two runs,
+     each by another frame (means 0.000409 and 0.000398). Shot three more times with the change
+     in, it is the accepted frame to the pixel each time; of three runs with the glass as
+     pushed, two are the accepted frame and one another, 18 688 pixels from it. The laptop's
+     several frames a view (#437), not this change: its branch is the one without probes.
+   - The map check without rays, by day: the views that hold a pane seen from behind change, as
+     meant: the room 0.0187, the door 0.0047, the hall 0.0033, the walks into the house 0.0027
+     and 0.0023, and the air, the house and the main street by 0.0005 to 0.0006 (a window seen
+     through its room from outside); the others at 0. Accepted on the laptop.
+   - By night: the room 0.0011, the hall, the door and a walk by 0.0005 to 0.0013, the air
+     0.00006; the others at 0. Accepted on the laptop.
+
+Files: cloths.png (the long wall at 15:00, the end wall at 15:00 and at a low sun: before, now,
+with rays); cloth490.py (the trial, the share times K), score490.py (the table of 3).

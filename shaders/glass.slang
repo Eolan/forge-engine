@@ -95,6 +95,14 @@ static const float SHEER_GATHER = 0.22;
 // Before, a sheer or a blind seen from its room took the open sky's light on its near face and no
 // daylight through it: two to four times the frame with rays, and blue.
 static const float ROOM_BACK = 0.08;
+// Without probes, the daylight on a window's outer face that shows through its cloths from the
+// room (#490): the share of the open sky's light the heights leave the pane (its own light, #465),
+// times this, and no more than the whole. The cloths' own figures were fitted on the open sky's
+// whole light, and against the frame with rays, where the probes light the pane's far side, they
+// want more than the heights' share alone: fitted on the five windows of the village's living
+// room at 15:00, noon and a low sun (the mean error 0.50 stops with the whole, 0.60 with the
+// share alone, 0.24 with it times 1.6).
+static const float ROOM_FAR = 1.6;
 // The same by night: the light a lit room's lamp sends onto its window's cloths, over its glow G
 // (0.02 cd/m² a candela, `city-plan`'s ROOM_GLOW). A lamp of I candelas d metres from the window
 // gives it I / (pi d²) over pi, half as much again with the room's bounces: 2.6 G at 3 m (the
@@ -512,6 +520,16 @@ float4 draw_main(GlassVaryings input) : SV_Target0
         // has 970 and 1 700; 916 and 1 555 now), and the hall's fanlight was a blue pane.
         from_room = true;
         far_pi = max(sh_irradiance(f[0].sky_light, -l.normal), float3(0.0));
+        // Of that daylight, what the heights leave the pane (#490), as its cloths take it seen
+        // from the street (#465): with the open sky's whole, a sheer seen from its room stood
+        // 1.3 to 2.1 times the frame with rays at 15:00 where trees or the street's other side
+        // shade its front, and 1.6 to 2 times at a low sun.
+        if (f[0].pane_light != nullptr)
+        {
+            float4 left = f[0].pane_light[input.pane];
+            if (left.a > 0.0)
+                far_pi *= min(ROOM_FAR * max(left.rgb, float3(0.0)), float3(1.0));
+        }
         // The room's lamp too, as `lamp` below, in the sky's units. All of it stays in this
         // branch: with probes the pass's arithmetic is as it was, to the bit.
         float3 room_lamp = input.lamp

@@ -1182,6 +1182,10 @@ mesh to test navigations inside the houses"):
       and an estimate of the room's light, where it glowed with the open sky's: the living
       room's sheers at 15:00 read 1 524 and 1 296 cd/m² at one exposure, 1 366 and 1 095 with
       rays, 2 691 and 2 198 before (D-109).
+    - And the daylight through it is what the heights leave its pane (2027-01-01, #490), not
+      the open sky's whole: over the living room's five windows at 15:00, noon and a low sun
+      the cloths stand 0.24 stops from the frame with rays where they stood 0.50; on a front
+      the heights over-light at a low sun they are still 1.4 to 1.75 times it (#491).
     - `r.glass.sheers 0` draws every pane bare.
   - **Curtains drawn for the night** (D-080 step 2, 2026-12-13): six homes in ten hang lined
     curtains in one of eight fabrics, and after dark a household draws a share of them by what it
