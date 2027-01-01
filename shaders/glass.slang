@@ -101,8 +101,10 @@ static const float ROOM_BACK = 0.08;
 // whole light, and against the frame with rays, where the probes light the pane's far side, they
 // want more than the heights' share alone: fitted on the five windows of the village's living
 // room at 15:00, noon and a low sun (the mean error 0.50 stops with the whole, 0.60 with the
-// share alone, 0.24 with it times 1.6).
-static const float ROOM_FAR = 1.6;
+// share alone, 0.24 with it times 1.6). Fitted again once a walk that runs out of cells counted
+// as stopped (#491: the heights' light on those fronts came down, at a low sun most): 0.19 stops
+// at 1.6, 0.16 at 1.8, 0.21 at 2.
+static const float ROOM_FAR = 1.8;
 // The same by night: the light a lit room's lamp sends onto its window's cloths, over its glow G
 // (0.02 cd/m² a candela, `city-plan`'s ROOM_GLOW). A lamp of I candelas d metres from the window
 // gives it I / (pi d²) over pi, half as much again with the room's bounces: 2.6 G at 3 m (the

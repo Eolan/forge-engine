@@ -1184,8 +1184,9 @@ mesh to test navigations inside the houses"):
       rays, 2 691 and 2 198 before (D-109).
     - And the daylight through it is what the heights leave its pane (2027-01-01, #490), not
       the open sky's whole: over the living room's five windows at 15:00, noon and a low sun
-      the cloths stand 0.24 stops from the frame with rays where they stood 0.50; on a front
-      the heights over-light at a low sun they are still 1.4 to 1.75 times it (#491).
+      the cloths stand 0.16 stops from the frame with rays where they stood 0.50, each within
+      0.80 to 1.31 of it (with #491's fix of the heights' light at a low sun, and their factor
+      fitted again on it).
     - `r.glass.sheers 0` draws every pane bare.
   - **Curtains drawn for the night** (D-080 step 2, 2026-12-13): six homes in ten hang lined
     curtains in one of eight fabrics, and after dark a household draws a share of them by what it
@@ -3430,6 +3431,15 @@ drew the gap between the crowns; it now takes its whole hemisphere's as the surf
 And the walk, as first built, met a wall at every trunk past 11 m, which left the paving round
 the wedges 13 % too dark; it reads the crowns at their own texel there. The wedge stands 7 % over
 its row at most now (the path: 4 %).
+
+**A walk that runs out of cells (#491, 2027-01-01).** Low under a wood's canopy the walk goes a
+metre a cell, and its 48 cells ran out some 40 m off: the direction was left open, to the
+horizon's sky. A house front facing trees took 1.5 times a path's sky at every hour and stood
+1.30 to 1.44 times the path's at a low sun. Such a direction now counts as stopped by what it
+crawls through, at no cost: that front is at 0.96 to 1.07 of the path's at a low sun, the low
+sun's views at 1.00 to 1.09, and the six views' errors go 3.81 → 3.73 stops (the low sun 1.39 →
+1.27, 15:00 1.26, noon 1.17 → 1.20). By day the same front is 0.68 to 0.82 of the path's at
+noon: what the ground sends back is one guessed reflectance, short over a pale paving (#493).
 
 ![A house front and the main street at a low sun without rays: before, with the walk, and the path-traced reference](images/city-plan-village-low-sun-walk.png)
 

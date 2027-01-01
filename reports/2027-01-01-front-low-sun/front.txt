@@ -1,0 +1,156 @@
+Without rays a house front facing trees took 1.5 times a path tracer's sky: a walk that runs out of
+cells was left open (#491)
+2027-01-01, RTX 5060 Laptop, the serial frame, the village at 600 m, the tree before at bbf00c8f.
+800 x 450, linear captures at one exposure (EV 11), the clouds held (--sea-time 9.35): the tier
+(--set r.rays=0) at frame 560, the path (--set r.gi.reference=4) at frame 200. The front the
+living room's long wall looks out of, --view=64.1,1.6,-178.9,236,0; the wall between its windows,
+over them and beside them, medians in cd/m2. Low sun: --time-of-day 0.95, the sun 7.6 degrees up.
+
+1. The front, whole, and the sky's light alone (the tier with r.gi.heights_reflectance 0 and
+   r.gi.heights_wall_reflectance 0; the path with every hit black, black491.py)
+                     whole                                     the sky alone
+             the tier            the path             the tier            the path
+   15:00     5 796 5 400 5 851   5 778 6 143 6 559    3 734 3 416 3 672   3 254 3 023 3 258
+   noon      5 357 5 698 5 391   6 054 7 489 7 288    1 232 1 252 1 217     901   856   894
+   low sun     996   979   999     694   755   763      683   658   697     437   426   444
+   (At 15:00 the sun grazes the front: its direct light is in both columns, the same in both.)
+   The sky alone is 1.36 to 1.46 times the path's at noon and 1.54 to 1.57 times at the low sun.
+   What is left, the bounce: 0.64 to 0.82 of the path's at 15:00, 0.65 to 0.80 at noon, 0.95 to
+   1.22 at the low sun. At noon the two cancel in part; at the low sun the sky is nearly all.
+
+2. Which part of the sky (the low sun, the sky alone)
+   The tier, its open directions in a band over the horizon counted as blocked (band491.py),
+   and the path, its misses in the same band bringing nothing (pathband491.py):
+                          the tier              the path
+   nothing closed         683  658  697         437  426  444
+   0 to 5 degrees         506  512  518         436  425  442
+   0 to 10                464  472  470         414  405  422
+   0 to 20                356  353  352         311  300  315
+   0 to 35                199  174  183
+   35 to 90               538  520  552
+   The lowest 5 degrees bring the tier 177 and the path 1. From 5 to 10: 42 and 22. Over 20:
+   356 and 311.
+   How far the path's rays of the lowest 5 degrees go from the front before meeting something
+   (pathfar491.py): 100 m on average; 11 % meet something within 30 m, 57 % within 100 m, 74 to
+   84 % within 256 m, the march's reach, and all of them further out.
+
+3. What it is not (the sky alone at the low sun; as built 683 658 697)
+   r.gi.heights_closed_density 2.8      662  638  677
+   r.gi.heights_undersides 0            624  582  625
+   r.gi.heights_crowns 0               1348 1350 1346
+   r.gi.heights_walk 0 (the steps)      725  702  723
+   r.gi.heights_reach 128, 512, 1000    690, 684, 690 (between the windows)
+   --tree-ladder 0 (leaf cards all the way)   684
+   The crowns stop half the sky as they are; denser, lower, or a longer reach change nothing.
+
+4. What the heights hold along a ray (mask491.py: each pixel shows the march along its own ray
+   from the camera, white open, black blocked; from the front looking out,
+   --view=67.35,2.0,-176.84,56,0; looking-out.png, masks.png)
+   Under the near crowns the band over the horizon is open, where the view shows trees and a
+   hedge 60 to 250 m off. With the old steps the same. With the walk as first built (before
+   #489) the whole band is blocked: a wall at every trunk.
+
+5. The cause
+   The walk (D-124) looks at 48 cells at most (WALK_READS). A direction that is over a cell's
+   highest point and clear of its crowns crosses it whole and takes a wider cell next, up to
+   64 m. Under a wood's canopy every wide cell holds a trunk's foot, the crowns' lowest
+   underside there is the ground's, and since #489 the direction goes on a cell of a metre at a
+   time: 48 cells are some 40 m of a reach of 256. The walk then ended, and the direction was
+   left open. Before #489 it met a wall at the first trunk, and the paving under the trees was
+   too dark; #489 let it go on and did not count what it then could not reach.
+   The sky alone on the front at the low sun, and the pass (gi/height trace and filter, ms):
+                                            between  above  left    800 x 450
+   48 cells, left open (as built)             683     658    697      1.60
+   48 cells, a walk that runs out stopped     424     435    422      1.59
+   96 cells                                   472     474    482      1.80
+   192 cells                                  469     470    474      1.81
+   384 cells                                  469     470    474      1.83
+   the path                                   437     426    444
+   With cells enough the march settles at 469 to 474, 7 to 10 % over the path: of what the
+   directions that run out brought (683 - 424), 82 % is stopped further out.
+   At 1600 x 900, two runs: 48 cells 2.18 2.23 (the main street), 2.94 2.97 (the garden's tree),
+   2.70 2.77 (the house), 2.80 2.79 (this front); 96 cells 2.33 2.32, 3.17 3.17, 2.84 2.86,
+   3.21 3.18: 0.1 to 0.4 ms more.
+
+6. Built (heights.slang, the walk's end)
+   A walk that runs out of cells counts as stopped by what it crawls through (its light through
+   the crowns set to none), as a direction the crowns have stopped does. No cell more, no cost.
+   And the cloths' factor of #490, which multiplies the heights' light on a pane, fitted again on
+   the corrected light: ROOM_FAR 1.6 -> 1.8 (glass.slang).
+
+7. Measured
+   a. The front, whole (between the windows, over them, beside them), over the path's:
+                  before               now                  the path
+      15:00       5 796 5 400 5 851    5 439 5 055 5 499    5 778 6 143 6 559
+                  1.00  0.88  0.89     0.94  0.82  0.84
+      noon        5 357 5 698 5 391    4 957 5 298 4 984    6 054 7 489 7 288
+                  0.88  0.76  0.74     0.82  0.71  0.68
+      low sun       996   979   999      744   768   736      694   755   763
+                  1.44  1.30  1.31     1.07  1.02  0.96
+      The sky alone at the low sun: 424 435 422 (the path 437 426 444).
+   b. The sixteen view-hours (lumtable.py of reports/2026-12-31-clouds-held/, the village's
+      references): f2 the tree before; fx the build; fxr35 and fxr40 the build with
+      r.gi.heights_reflectance 0.35 and 0.4 (the village's is 0.3).
+      hour   view     | f2           | fx           | fxr35        | fxr40        
+      0.75   g418     | 0.95 e0.327  | 0.94 e0.335  | 0.97 e0.318  | 1.00 e0.319  
+      0.75   main     | 1.01 e0.375  | 1.00 e0.370  | 1.00 e0.381  | 1.00 e0.393  
+      0.75   house    | 1.03 e0.206  | 1.01 e0.203  | 1.07 e0.217  | 1.12 e0.248  
+      0.75   green    | 1.00 e0.084  | 1.00 e0.085  | 1.00 e0.075  | 1.00 e0.073  
+      0.75   garden   | 1.00 e0.171  | 1.00 e0.175  | 1.00 e0.165  | 1.00 e0.164  
+      0.75   junction | 1.01 e0.092  | 1.00 e0.091  | 1.00 e0.090  | 1.01 e0.092  
+      0.5    g418     | 0.89 e0.346  | 0.88 e0.355  | 0.92 e0.320  | 0.96 e0.300  
+      0.5    main     | 1.00 e0.294  | 0.99 e0.293  | 1.00 e0.303  | 1.00 e0.313  
+      0.5    house    | 0.97 e0.232  | 0.96 e0.242  | 0.98 e0.180  | 0.99 e0.141  
+      0.5    green    | 1.00 e0.086  | 1.00 e0.093  | 1.00 e0.076  | 1.00 e0.068  
+      0.5    garden   | 0.99 e0.209  | 0.99 e0.214  | 0.99 e0.192  | 0.99 e0.178  
+      0.95   g418     | 1.13 e0.393  | 1.09 e0.370  | 1.15 e0.426  | 1.21 e0.489  
+      0.95   main     | 1.09 e0.466  | 1.05 e0.439  | 1.05 e0.462  | 1.06 e0.484  
+      0.95   house    | 1.11 e0.244  | 1.08 e0.218  | 1.13 e0.270  | 1.17 e0.322  
+      0.95   green    | 1.07 e0.142  | 1.03 e0.102  | 1.04 e0.112  | 1.04 e0.125  
+      0.95   garden   | 1.01 e0.147  | 1.00 e0.142  | 1.00 e0.144  | 1.01 e0.152  
+      sums of the errors by hour and in all:
+        f2        0.75 1.255  0.5 1.167  0.95 1.392   all 3.814
+        fx        0.75 1.259  0.5 1.197  0.95 1.271   all 3.727
+        fxr35     0.75 1.246  0.5 1.071  0.95 1.414   all 3.731
+        fxr40     0.75 1.289  0.5 1.000  0.95 1.572   all 3.861
+      The colour's errors: 1.803 -> 1.788.
+      The candidates on the same table: the build 3.727; 96 cells, left open 3.762; 96 cells,
+      stopped 3.760.
+   c. The wood's street from above at the low sun (#489's view) over the path's: the median
+      1.07 -> 1.02, the tenth percentile 0.91 -> 0.87, the error 0.292 -> 0.284 stops. #489's
+      wedge across the paving: 1.05 1.05 of its row where it read 1.07 1.07 (the path 1.04 0.99).
+   d. The cloths seen from their room (#490's table, score490.py of
+      reports/2027-01-01-cloths-from-room/), the mean error and the worst, in stops:
+      before this change 0.243 and 0.81; with the walk's end 0.190 and 0.48; with ROOM_FAR 1.8
+      0.162 and 0.39 (2.0: 0.213). The long wall's cloths at the low sun, 1.44 to 1.75 times the
+      frame with rays, are at 1.09 to 1.31; every cloth at every hour is within 0.80 to 1.31.
+
+8. What is left
+   - By day the front is further under: 0.68 to 0.82 of the path's at noon (0.74 to 0.88). The
+     sky's excess hid part of a bounce that is short by a fifth to a third (1). The ground's
+     guessed reflectance at 0.35 or 0.4 mends noon (0.78 to 0.94, 0.88 to 1.05 on this front,
+     the table's noon 1.071 and 1.000) and undoes the low sun (the table's 1.414 and 1.572): one
+     figure for a pale paving and a lawn. Filed as #493.
+   - A walk that runs out and would have left what it crawls through counts as stopped: 18 %
+     of them on this front. Under a tree line with open land behind, the horizon's band reads
+     darker than it is.
+   - No switch gives the frame as it was.
+
+9. Checks
+   - The gate: 65 suites.
+   - Every demo started with rays and without (tools/warm.sh, 257 s); the planet fails for its
+     elevation map, which this machine does not hold.
+   - The map check with rays: 13 views at 0 by day and by night (the hall and the room by day,
+     the walk by night parted on a first run and were equal on a second, #437).
+   - The map check without rays, by day: every view changes, as meant (means 0.004 to 0.025, the
+     main street, the junction and a walk the most); by night every view by 0.0004 to 0.0027.
+     Both sets accepted on the laptop.
+   - A still view (this front at the low sun), its frames three apart: 355 pixels of 360 000
+     differ by more than two levels before, 526 now.
+   - The night's walls (D-122), the garden and the junction at 21:00: within 1 % (0.0514 ->
+     0.0513, 0.0535 -> 0.0532, 0.0184 -> 0.0182 cd/m2).
+   - The wall's blotches (8-pixel blocks' standard deviation over the mean, between the
+     windows): 2.6 % before and 3.0 % now at the low sun, 3.4 and 3.2 at noon.
+
+Files: front.png (the front at the low sun: before, now, the path), looking-out.png and masks.png
+(4); black491.py, band491.py, pathband491.py, pathfar491.py, mask491.py, reads491.py (the trials).

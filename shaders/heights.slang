@@ -357,7 +357,15 @@ HeightHit height_walk(HeightSet* set, float3 origin, float3 d, float reach, floa
         }
         t += cross;
     }
+    // It ran out of cells. That is a direction that crawls: low under a wood's canopy, where every
+    // wide cell holds a trunk's foot and the way on is a metre a cell, some 40 m out of a reach
+    // of 256. It has not left what it crawls through, and counts as stopped there (#491). Left
+    // open, as it was, it brought the sky at the horizon, the brightest at a low sun: a house
+    // front facing trees took 1.5 times a path tracer's sky at every hour, a quarter of it from
+    // the lowest 5 degrees, where the path's rays all meet something (82 % of what these
+    // directions brought was stopped further out, with cells enough to go on).
     hit.cut = true;
+    hit.through = 0.0;
     return hit;
 }
 
