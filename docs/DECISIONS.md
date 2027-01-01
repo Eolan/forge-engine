@@ -13877,6 +13877,8 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 
 **Amended 2026-12-29: step 6 meets the crowns as they are drawn, and marches finer (D-123, #473).** A survey of the tier by day against the path found the shade under the trees of the main street 1.7 times the path's, and every outdoor view 1.2 to 1.5 times at a low sun. A march that sets out from outside a crown now reads the crowns closed (their top, and their underside from the plants drawn from below, the holes their leaf cards leave filled) and takes nothing from what they stop; a plant's own leaves keep the half-open crowns below. A direction that goes the whole reach takes 24 steps, and a steep one's go to the low ones. The measures, the options and the cost are D-123's; `r.gi.heights_undersides` and `r.gi.heights_spread` off with `r.gi.heights_steps 12` give the frame as it was. The same day (#474, D-123's amendment): a wall a blocked direction met sends the sun's light on by a reflectance of its own, the village's 0.7 where the one guess is 0.3 (`r.gi.heights_wall_reflectance`; at 0.3 again with the three switches, the frame as it was).
 
+**Measured 2027-01-01, and put to the owner (#493, D-126).** What a blocked direction's ground sends back is one guessed reflectance, 0.3, for two things: what the ground sends back of the sun (a paving 0.58, a lawn 0.27) and how little of the sky it sees. A figure of its own for the sun's light on the ground, 0.45, as the walls have since #474, takes the six views' table from 3.727 to 3.466 stops and the front of #491 to 0.92 to 1.10 of the path's by day, the low sun unchanged. Nothing is built (`reports/2027-01-01-ground-bounce/`).
+
 **Amended 2027-01-01: a direction whose walk runs out of cells counts as stopped (#491, D-124's correction of that day).** A house front facing trees took 1.5 times a path's sky at every hour, and stood 1.30 to 1.44 times the path's at a low sun: low under a canopy the walk goes a metre a cell, its 48 cells ran out some 40 m off, and the direction was left open to the horizon's sky. Stopped there, the front is at 0.96 to 1.07 of the path's at a low sun and the six views' table goes 3.814 → 3.727 stops. What it showed: by day what the ground sends back is short by a fifth to a third (the front 0.68 to 0.82 of the path's at noon), one guessed reflectance for a pale paving and a lawn (#493).
 
 **Measured 2026-12-31, tried 2027-01-01, and left as it is: a limit of this tier (#487, D-125; the owner, 2027-01-01: "Yes, close on C").** A room lit from its cube stands between 0.6 and 1.4 times a path's across the day. The living room is 1.37 times a path's at 15:00 and 0.97 at noon by two errors that cancel at noon: a room's cube takes its openings' daylight from what its middle sees through them, level, which is short of the daylight on the facade (0.88 of an unfurnished path's room at 15:00, 0.62 at noon), and the furniture's third of the light is not taken. The trial of both put right: the furniture's share of the room's faces gives its third without a fitted figure (0.63 against the path's 0.64); the daylight taken from the heights at each opening does not hold (the hall, whose doors open on sunlit paving, falls to 0.56 of the path's at noon). Nothing is built (`reports/2026-12-31-living-room/`).
@@ -16666,3 +16668,41 @@ Not measured: the room's other two outdoor openings' facades (taken as this one'
 **Recommended: C for now.** What shows is a room nearly half a stop over at mid-afternoon with nothing in the frame to hold it against (the game meters its exposure; what the metering leaves of it was not measured); A is two new mechanisms on a tier that has had this week, and it moves rooms that are right today. If this tier's rooms are to follow the hour, A is the design, by its trial first.
 
 **For the owner:** A (a trial first), B, or C.
+
+## D-126 — Without rays what the ground sends back is one guessed reflectance for two things: a figure of its own for the sun's light 🟡 (proposed 2027-01-01, #493; D-108, D-123, D-124)
+
+**The question** (#493). Since #491 the sky's light on a house front is right, and by day the front is short: over a pale paving in the sun, 0.68 to 0.82 of a path tracer's at noon. What a blocked direction of the heights' march meets sends back its light once, by one guessed reflectance for every ground and roof (`hit_light` in `height_light.slang`; the village's 0.3). Raised to 0.35 it mends noon and undoes the low sun (the six views' table 3.731 stops for 3.727). Nothing is built: this entry is the measure and the choice.
+
+**Measured** (RTX 5060 Laptop, the village at 600 m, 800 × 450, linear captures at one exposure, the clouds held; `reports/2027-01-01-ground-bounce/`, its trials put back after each):
+
+- **What the ground sends back:** the village's paving 0.56 to 0.62, its lawn 0.27, its roofs' tiles 0.37 (every surface drawn as its own reflectance). The guess, 0.3, is right for a lawn and half a paving's.
+- **Nine tenths of that front's bounce is the ground's** (the path with one kind of what its rays meet sending light on): at noon 4 758, 6 114 and 5 972 cd/m² of 5 153, 6 633 and 6 394; the walls send it nothing, the leaves 1 to 9 %. The sun's first bounce is 85 % of the whole.
+- **The one figure stands for two things.** With the paving's own 0.575 for every ground the front reads 1.20 to 1.43 times the path's at noon: the sun's part is then 1.2 to 1.5 times the path's first bounce (the lawn past the forecourt takes the same figure), and the sky's part two to two and a half times what the path has for it, because the sky's light on what a direction meets is the open sky's whole and a face among houses and trees sees about half of it. At 0.3 the figure is right for the sky's part on a paving (0.575 times a half) and half of what the sun's part needs there.
+- **A trial: a figure of its own for the sun's light on the ground**, as the walls have since #474 (0.7), the sky's part kept at 0.3:
+
+| | Today | The one figure at 0.35 | The sun's at 0.40 | 0.45 | 0.50 |
+|---|---|---|---|---|---|
+| The front over the path's, noon | 0.82, 0.71, 0.68 | 0.94, 0.81, 0.78 | 1.01, 0.87, 0.84 | 1.10, 0.95, 0.92 | 1.20, 1.03, 1.00 |
+| The same, 15:00 | 0.94, 0.82, 0.84 | 1.00, 0.87, 0.89 | 1.02, 0.89, 0.91 | 1.06, 0.93, 0.95 | 1.10, 0.97, 0.99 |
+| The same, low sun | 1.07, 1.02, 0.96 | 1.15, 1.09, 1.03 | 1.10, 1.04, 0.98 | 1.11, 1.05, 0.99 | 1.12, 1.06, 0.99 |
+| Six views' errors, stops: 15:00 | 1.259 | 1.246 | 1.207 | 1.198 | 1.205 |
+| Noon | 1.197 | 1.071 | 1.038 | 0.994 | 0.978 |
+| Low sun | 1.271 | 1.414 | 1.274 | 1.274 | 1.274 |
+| In all | 3.727 | 3.731 | 3.519 | 3.466 | 3.457 |
+| The colour's errors | 1.788 | 1.843 | 1.808 | 1.833 | 1.865 |
+
+  The sun's own figure lifts noon and 15:00 and leaves the low sun where it is, the sun being 7.6° up there; the one figure lifts all three.
+
+**Not measured:** the lamps' light off the ground by night (D-122), which takes the reflectance the sun's takes there and would rise by half with it; each ground's own figure, which needs a map of it; any scene but the village.
+
+**Options.**
+
+- **A. Each ground's own reflectance**, read where a direction ends. From the scene's own map of its ground where it has one (the village's footing, its ground's sections at a metre, #318: a byte a square metre, one read a direction that meets the ground), or drawn with the heights from above (a channel beside each level, 8 MiB, and a colour for the rings' draws, which write a depth alone today). A paving's sun would then come back at 0.58 and a lawn's at 0.27, where B gives both 0.45. Not tried: it needs the map before any figure can be given. The sky's part keeps a guess either way (how little of the sky a face sees).
+- **B. A figure of its own for the sun's light on the ground** (`Look::height_ground_sun`, the village's 0.45; a setting beside `r.gi.heights_wall_reflectance`), the sky's part as it is. Measured above: the six views 3.727 → 3.466 stops, that front at 0.92 to 1.11 of the path's over the three hours. One figure still for a paving and a lawn: a wall over a lawn takes what a paving would send it. No cost. The night's walls to check in the build.
+- **C. Leave it**, the limit recorded.
+
+**Recommended: B.** It is the split #474 made for the walls, it is measured on the table and on the front, and it costs nothing. A is the step after it if a wall over a lawn then reads wrong; its map is there for the village and for no other scene yet.
+
+**Where this stands among what is published** (worded web searches on 2027-01-01, no clearance; `reports/2027-01-01-ground-bounce/ground.txt`, 6). One bounce of the sun off what is kept with a depth map is reflective shadow maps (Dachsbacher and Stamminger, I3D 2005); one bounce on a height field is Nowrouzezahrai and Snyder (EGSR 2009) and Unreal Engine 4's Heightfield GI (2015). No patent of theirs was found. Crytek's light propagation volumes (application US 2011/0012901 A1) spread light through a grid, which neither option does. A reflectance read where a marched direction ends is none of these claims as the searches show them.
+
+**For the owner:** A (its map first, as a trial), B, or C.

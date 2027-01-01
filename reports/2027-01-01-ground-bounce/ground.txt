@@ -1,0 +1,109 @@
+Without rays what the ground sends back to a wall is one guessed reflectance: measured, and what
+a figure of its own for the sun's light gives (#493, a proposal: D-126)
+2027-01-01, RTX 5060 Laptop, the serial frame, the village at 600 m, the tree at 97844f53. 800 x
+450, linear captures at one exposure (EV 11), the clouds held (--sea-time 9.35): the tier (--set
+r.rays=0) at frame 560, the path (--set r.gi.reference=4) at frame 200. The front of #491,
+--view=64.1,1.6,-178.9,236,0: the wall between its windows, over them and beside them, medians in
+cd/m2. Nothing in the code changes: the trials' shaders are put back.
+
+1. What each surface sends back (kind493.py albedo: every surface drawn as its own reflectance;
+   what-surfaces-send-back.png), by its luminance
+   the paving            0.56 to 0.62      the white render          0.93
+   the lawn              0.27              the rose render, a planter 0.78
+   the roofs' tiles      0.37              a hedge's leaves          0.18
+   a crown's leaves      0.11              a trunk                   0.08
+   The heights' guess for every ground and roof: 0.3 (the village's). Right for a lawn, near for
+   a roof, half the paving's.
+
+2. The front's bounce in the path, by what sends it (kind493.py: one kind of what a ray meets
+   sends light on, the others black; the sky alone subtracted)
+                        noon                     15:00
+   whole                5 153  6 633  6 394      2 524  3 120  3 301
+   the ground, roofs    4 758  6 114  5 972      2 089  2 842  2 967
+   the walls                9     13     16          8      9     15
+   the leaves              94     89     88        232     70    118
+   Nine tenths of it is the ground's. The walls send this front nothing; the leaves 1 to 9 %.
+   By bounce at noon (r.gi.reference 5 and 6): the sun's first bounce 4 371 5 476 5 393, 85 % of
+   the whole; the second bounce and the sky's first 574 828 764; the rest 208 329 238.
+
+3. The tier's bounce on the same wall (hit493.py: what a blocked direction met sends back its
+   sun alone, or the sky's light on it alone)
+                        noon                     15:00
+   whole                4 131  4 437  4 163      2 108  1 997  2 222
+   the sun's part       3 374  3 652  3 374      1 445  1 359  1 531
+   the sky's part         748    806    768        671    631    686
+   With the walls' sun off nothing moves (5 of 4 957): it is all the ground's.
+   The sun's part is 0.77, 0.67 and 0.63 of the path's first bounce of the sun at noon.
+   With the paving's own 0.575 for every ground (r.gi.heights_reflectance 0.575) the front reads
+   8 666 9 278 8 766 at noon where the path has 6 054 7 489 7 288: 1.43, 1.24 and 1.20 times.
+   Scaled so, the sun's part is 1.2 to 1.5 times the path's first bounce (the lawn past the
+   forecourt sends back half what a paving does, and takes the same figure), and the sky's part
+   1 434 1 545 1 472 where the path's second bounce and its sky's first together are 574 828
+   764: the sky's light on what a direction meets is the open sky's whole, and a face among
+   houses and trees sees about half of it.
+   So the one figure stood for two things: what the ground sends back, and how little of the
+   sky it sees. At 0.3 it is right for the second on a paving (0.575 times a half) and half of
+   what the first needs there.
+
+4. A trial: a figure of its own for the sun's light on the ground, as the walls have since #474
+   (ground493.py; the sky's part kept at the look's 0.3)
+   The front, whole (between the windows, over them, beside them), over the path's:
+                  today               0.40                0.45                0.50
+   15:00          0.94  0.82  0.84    1.02  0.89  0.91    1.06  0.93  0.95    1.10  0.97  0.99
+   noon           0.82  0.71  0.68    1.01  0.87  0.84    1.10  0.95  0.92    1.20  1.03  1.00
+   low sun        1.07  1.02  0.96    1.10  1.04  0.98    1.11  1.05  0.99    1.12  1.06  0.99
+   (cd/m2 at noon: 4 957 5 298 4 985 today; 6 677 7 148 6 714 at 0.45; the path 6 054 7 489
+   7 288.) front-noon.png: today, 0.45 and the path at noon and at a low sun.
+   The sixteen view-hours (lumtable.py of reports/2026-12-31-clouds-held/, the village's
+   references): fx today; fxr35 the one figure at 0.35; gs0.40, gs0.45, gs0.50 the trial.
+   hour   view     | fx           | fxr35        | gs0.40       | gs0.45       | gs0.50       
+   0.75   g418     | 0.94 e0.335  | 0.97 e0.318  | 0.95 e0.327  | 0.96 e0.326  | 0.96 e0.327  
+   0.75   main     | 1.00 e0.370  | 1.00 e0.381  | 1.00 e0.375  | 1.00 e0.377  | 1.00 e0.381  
+   0.75   house    | 1.01 e0.203  | 1.07 e0.217  | 1.05 e0.183  | 1.06 e0.180  | 1.08 e0.186  
+   0.75   green    | 1.00 e0.085  | 1.00 e0.075  | 1.00 e0.072  | 1.00 e0.070  | 1.00 e0.070  
+   0.75   garden   | 1.00 e0.175  | 1.00 e0.165  | 1.00 e0.161  | 1.00 e0.156  | 1.00 e0.152  
+   0.75   junction | 1.00 e0.091  | 1.00 e0.090  | 1.00 e0.089  | 1.00 e0.089  | 1.00 e0.089  
+   0.5    g418     | 0.88 e0.355  | 0.92 e0.320  | 0.92 e0.328  | 0.93 e0.321  | 0.94 e0.318  
+   0.5    main     | 0.99 e0.293  | 1.00 e0.303  | 1.00 e0.300  | 1.00 e0.305  | 1.00 e0.311  
+   0.5    house    | 0.96 e0.242  | 0.98 e0.180  | 0.98 e0.156  | 0.98 e0.127  | 0.98 e0.112  
+   0.5    green    | 1.00 e0.093  | 1.00 e0.076  | 1.00 e0.070  | 1.00 e0.067  | 1.00 e0.068  
+   0.5    garden   | 0.99 e0.214  | 0.99 e0.192  | 0.99 e0.184  | 0.99 e0.174  | 0.99 e0.169  
+   0.95   g418     | 1.09 e0.370  | 1.15 e0.426  | 1.09 e0.371  | 1.09 e0.371  | 1.09 e0.371  
+   0.95   main     | 1.05 e0.439  | 1.05 e0.462  | 1.05 e0.439  | 1.05 e0.439  | 1.05 e0.439  
+   0.95   house    | 1.08 e0.218  | 1.13 e0.270  | 1.08 e0.218  | 1.08 e0.218  | 1.08 e0.218  
+   0.95   green    | 1.03 e0.102  | 1.04 e0.112  | 1.03 e0.103  | 1.03 e0.103  | 1.03 e0.103  
+   0.95   garden   | 1.00 e0.142  | 1.00 e0.144  | 1.00 e0.143  | 1.00 e0.143  | 1.00 e0.143  
+   sums of the errors by hour and in all:
+     fx        0.75 1.259  0.5 1.197  0.95 1.271   all 3.727
+     fxr35     0.75 1.246  0.5 1.071  0.95 1.414   all 3.731
+     gs0.40    0.75 1.207  0.5 1.038  0.95 1.274   all 3.519
+     gs0.45    0.75 1.198  0.5 0.994  0.95 1.274   all 3.466
+     gs0.50    0.75 1.205  0.5 0.978  0.95 1.274   all 3.457
+   The colour's errors: 1.788 today, 1.808, 1.833 and 1.865.
+   The one figure raised lifts noon and the low sun together (3.731); the sun's own lifts noon
+   and 15:00 and leaves the low sun where it is, the sun being 7.6 degrees up there.
+
+5. Not measured
+   - The lamps' light off the ground by night (D-122) takes the reflectance the sun's takes
+     there: with the sun's figure raised it would rise by half. The trial changed the sun's
+     alone; a build has the night's walls to check.
+   - Each ground's own figure (a paving's 0.58, a lawn's 0.27): no trial without a map of it.
+   - Any scene but the village.
+
+6. Where this stands among what is published (by worded web searches on 2027-01-01, no
+   clearance)
+   - One bounce of the sun off what a light sees, kept with a depth map: reflective shadow maps,
+     Dachsbacher and Stamminger, I3D 2005. No patent of theirs found.
+   - One bounce on a height field from pyramids of it: Nowrouzezahrai and Snyder, "Fast Global
+     Illumination on Dynamic Height Fields", EGSR 2009 (Microsoft Research). No patent found by
+     the searches; their horizon maps are not what the walk does (D-124's note names Adobe's
+     US 8,379,021 on horizon sweeps).
+   - A landscape's height field sending back the sun and the sky: Unreal Engine 4's
+     "Heightfield GI" (2015), shipped. No patent found.
+   - Light propagation volumes: Crytek's application US 2011/0012901 A1 (Crytek IP Holding),
+     a grid the light is spread through. Not what is proposed here: nothing is propagated.
+   A reflectance read where a marched direction ends is none of these claims as the searches
+   show them; the owner's rule stands for a build on anything newer found.
+
+Files: front-noon.png, what-surfaces-send-back.png; kind493.py, hit493.py, ground493.py (the
+trials).
