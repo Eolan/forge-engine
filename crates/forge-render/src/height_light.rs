@@ -78,6 +78,9 @@ struct GpuGather {
     /// one and its luminance one (`bounce_colour`, #480).
     bounce_green: f32,
     bounce_blue: f32,
+    /// What the ground and the roofs a blocked direction met reflect of the sun's light (D-126).
+    ground_sun: f32,
+    pad: f32,
 }
 
 /// The green and the blue of the colour a blocked direction's light is sent back in, its red one
@@ -275,6 +278,13 @@ pub struct HeightLightSettings {
     /// tracer's light into a garden's shade. The same as `reflectance` by default; the
     /// village's plaster, 0.7.
     pub wall_reflectance: f32,
+    /// What the ground and the roofs a blocked direction met reflect of the sun's light (D-126,
+    /// #493, `Look::height_ground_reflectance`). `reflectance` stood for two things there: what
+    /// the ground sends back, and how little of the sky it sees; raised for the first, it
+    /// lifted the sky's part with it and the low sun went over. The sky's light on any face
+    /// keeps `reflectance`. The same as `reflectance` by default; the village's 0.45, between
+    /// its paving's 0.58 and its lawn's 0.27.
+    pub ground_reflectance: f32,
     /// Directions a marched pixel takes each frame (the camera's view marches one pixel in four).
     pub directions: u32,
     /// Steps a direction takes.
@@ -350,6 +360,7 @@ impl Default for HeightLightSettings {
             reach: 256.0,
             reflectance: 0.15,
             wall_reflectance: 0.15,
+            ground_reflectance: 0.15,
             directions: 4,
             // 12 grew by 1.68 a step, and past 30 m one sample of a step missed a house or a
             // crown: at a low sun the bright sky near the horizon came in (D-123).
@@ -611,6 +622,8 @@ impl HeightLight {
             lamp_units: scene.lamp_units,
             bounce_green: bounce_colour(settings.bounce_blue).0,
             bounce_blue: bounce_colour(settings.bounce_blue).1,
+            ground_sun: settings.ground_reflectance.clamp(0.0, 1.0),
+            pad: 0.0,
         };
         let buffer = &self.blocks[slot.index];
         buffer.write(index * BLOCK_STRIDE, &[block]);
@@ -1180,7 +1193,9 @@ mod tests {
         // The bounce's colour (#480), two scalars after them.
         assert_eq!(std::mem::offset_of!(GpuGather, bounce_green), 344);
         assert_eq!(std::mem::offset_of!(GpuGather, bounce_blue), 348);
-        assert_eq!(std::mem::size_of::<GpuGather>(), 352);
+        // The ground's own figure for the sun (D-126), and four bytes to the pointers' eight.
+        assert_eq!(std::mem::offset_of!(GpuGather, ground_sun), 352);
+        assert_eq!(std::mem::size_of::<GpuGather>(), 360);
         assert!(std::mem::size_of::<GpuGather>() as u64 <= BLOCK_STRIDE);
         // `Push` in `height_prepare.slang`: a pointer, then vectors of two and scalars, no padding.
         assert_eq!(std::mem::size_of::<PreparePush>(), 48);

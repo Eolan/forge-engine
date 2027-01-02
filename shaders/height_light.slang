@@ -79,6 +79,7 @@ struct Gather
     // The colour of what a blocked direction sends back (#480): its red one, its luminance one.
     float bounce_green;
     float bounce_blue;              // under one: less blue than a grey sends back; both one: grey
+    float ground_sun;               // what the ground and the roofs a blocked direction met reflect of the sun's light (D-126)
 };
 
 struct Push
@@ -190,6 +191,13 @@ float3 bounce_colour(Gather* g)
 // for how little of the sky a face sees, which a sunlit front has no part in (its sun comes from
 // the rings). In a garden the shade's light is two thirds a sunlit front's.
 //
+// The ground and the roofs too (D-126, #493). The guess stood for two things there: what the
+// ground sends back, and how little of the sky it sees. Raised towards a paving's own 0.58 it
+// lifted the sky's part with the sun's, and a low sun's views went over as noon came right; at
+// 0.3 a front over a pale paving took 0.7 of a path tracer's light at noon. With a figure of
+// its own for the sun, the sky's part stays where it is: 0.58 times the half of the sky a face
+// among houses and trees sees.
+//
 // And it comes back in the look's colour, not grey (#480, `bounce_colour`): plaster, lawns and
 // paving send back less blue than red. Grey, the shade read the sky's blue (a house front's 26 %
 // over a path tracer's), and the street cubes' colour laid over it to mend that (#420) was the
@@ -199,7 +207,7 @@ float3 hit_light(Gather* g, HeightHit hit, float turn)
     float ndl = saturate(dot(hit.n, g[0].sun_dir.xyz));
     float lit = ndl > 0.0 ? ring_sun_taps(g[0].rings, hit.at, turn, 1u) * cloud_light(g, hit.at) : 0.0;
     float reflectance = g[0].sun_color.w;
-    float sun_share = abs(hit.n.y) > 0.5 ? reflectance : g[0].wall_sun;
+    float sun_share = abs(hit.n.y) > 0.5 ? g[0].ground_sun : g[0].wall_sun;
     if (sun_share == reflectance)
         return bounce_colour(g) * (reflectance * (g[0].sun_color.rgb * (ndl * lit) + sh_irradiance(g[0].sky, hit.n)));
     return bounce_colour(g) * (sun_share * g[0].sun_color.rgb * (ndl * lit) + reflectance * sh_irradiance(g[0].sky, hit.n));
@@ -237,7 +245,10 @@ float3 street_lamp_lux(Lamp lamp, float3 world, float3 n)
 }
 
 // What a blocked direction met sends back of the street lamps' light (D-122), in the resolve's
-// units: their unshadowed light on its face, times the reflectance the sun's takes there. The
+// units: their unshadowed light on its face, times what the face reflects: the ground and the
+// roofs their own figure, as of the sun's light (D-126: a lamp shines on them as the sun does,
+// and the paving under it at the look's 0.3 left the walls no lamp reaches at 0.7 to 0.9 of a
+// path tracer's), a wall the look's reflectance as before. The
 // lamps of the face's column of their grid where it stands in it, else every lamp of the frame.
 // By night the paving under a lamp and the fronts beside it are what lights the walls no lamp
 // reaches: without it they kept the night sky's light, 0.019 cd/m2 where a path tracer has 0.077.
@@ -267,7 +278,8 @@ float3 hit_lamps(Gather* g, HeightHit hit)
         uint i = listed ? near[0].indices[first + e] : e;
         sum += street_lamp_lux(g[0].lamps[i], world, hit.n);
     }
-    return bounce_colour(g) * (sum * (g[0].lamp_units * g[0].sun_color.w));
+    float share = abs(hit.n.y) > 0.5 ? g[0].ground_sun : g[0].sun_color.w;
+    return bounce_colour(g) * (sum * (g[0].lamp_units * share));
 }
 
 // How far over a crown's top its sun is read from the rings, metres: clear of its own leaves.

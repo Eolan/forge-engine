@@ -112,6 +112,7 @@ pub(crate) struct RenderVars {
     /// What a blocked direction's face is taken to reflect.
     height_reflectance: Var<f64>,
     height_wall_reflectance: Var<f64>,
+    height_ground_reflectance: Var<f64>,
     height_closed_density: Var<f64>,
     /// Directions a pixel marches each frame, and steps a direction takes.
     height_directions: Var<i64>,
@@ -520,6 +521,14 @@ impl Gallery {
                 "Light from the heights: what a wall a blocked direction met reflects of the \
                  sun's light (#474); the sky's light on any face keeps r.gi.heights_reflectance.",
             )),
+            height_ground_reflectance: s.add(Spec::float(
+                "r.gi.heights_ground_reflectance",
+                f64::from(self.renderer.height_settings.ground_reflectance),
+                0.0..=1.0,
+                "Light from the heights: what the ground and the roofs a blocked direction met \
+                 reflect of the sun's light (D-126); the sky's light on them keeps \
+                 r.gi.heights_reflectance.",
+            )),
             height_closed_density: s.add(Spec::float(
                 "r.gi.heights_closed_density",
                 f64::from(self.renderer.height_settings.closed_density),
@@ -792,6 +801,7 @@ impl Gallery {
             reach: s.get(v.height_reach) as f32,
             reflectance: s.get(v.height_reflectance) as f32,
             wall_reflectance: s.get(v.height_wall_reflectance) as f32,
+            ground_reflectance: s.get(v.height_ground_reflectance) as f32,
             closed_density: s.get(v.height_closed_density) as f32,
             directions: s.get(v.height_directions) as u32,
             steps: s.get(v.height_steps) as u32,

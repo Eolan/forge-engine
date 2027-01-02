@@ -107,3 +107,42 @@ cd/m2. Nothing in the code changes: the trials' shaders are put back.
 
 Files: front-noon.png, what-surfaces-send-back.png; kind493.py, hit493.py, ground493.py (the
 trials).
+
+========================================================================================
+7. Built (2027-01-02; the owner: "B, build it"; the tree before at c7805174)
+   a. What is built
+      The ground and the roofs a blocked direction meets send back the light that shines on
+      them, the sun's (the moon's by night, the key light) and the street lamps', by a figure
+      of their own: HeightLightSettings::ground_reflectance, Look::height_ground_reflectance,
+      r.gi.heights_ground_reflectance; the village's 0.45. The sky's light on any face keeps the
+      look's reflectance. A look that gives none keeps its reflectance for both, to the bit.
+   b. By day the build is 4's trial at 0.45: 0 pixels of 360 000 apart on the front at noon;
+      the sixteen view-hours 1.198, 0.994, 1.274, in all 3.466 stops, the colour's 1.833.
+   c. The switch: r.gi.heights_ground_reflectance 0.3 against the shader as it was before, with
+      the same build: 0 pixels of 360 000 on the front at noon and on the garden at 21:00.
+   d. By night (night.sh: 21:00, one exposure, frame 560; the path at frame 200), cd/m2:
+      the garden, --view=222.7,1.7,-84.7,137.4,0: the low house's side wall, the far house's
+      wall, a front under a lamp; the junction, --view=21.6,12,-36.5,-0.0,-30: the left house's
+      wall, a front under a lamp, the wall over a roof.
+                                               the garden                the junction
+      before                                   0.0513 0.0532 0.456       0.0182 0.425 0.0113
+      the sun's figure alone (the moon's part) 0.0534 0.0549 0.456       0.0190 0.429 0.0121
+      the lamps' on the ground too (built)     0.0590 0.0735 0.481       0.0236 0.472 0.0121
+      the lamps' on the walls too, at 0.7      0.0600 0.0744 0.481       0.0237 0.484 0.0121
+      the path                                 0.0592 0.0770 0.461       0.0401 0.557 0.0182
+      5's first line was a misreading: the lamps' light took the look's one figure, whatever
+      the face, not the sun's. It takes the ground's on the ground and the roofs now
+      (lamps493.py ground was the trial); the walls keep the look's.
+   e. Checks
+      - The gate: 65 suites. Its first run stopped at Clippy: the physics lab writes its look
+        out in full (demos/physics-lab/src/lab/hooks.rs), and the field was added there.
+      - Every demo started with rays and without (tools/warm.sh); the planet fails for its
+        elevation map, which this machine does not hold.
+      - The map check with rays: 13 views at 0 by day (the garden parted on a first run and
+        was equal on a second, #437) and by night.
+      - The map check without rays: every view changes, as meant: by day means of 0.004 to
+        0.081 (the house and a walk into it the most), by night 0.0006 to 0.028 (the garden
+        and a walk the most). Both sets accepted on the laptop.
+      - A layout test for the pass's record (the new figure after the bounce's colour).
+
+Files added: lamps493.py (the lamps' trial by night).

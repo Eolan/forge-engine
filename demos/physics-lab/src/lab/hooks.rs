@@ -300,6 +300,7 @@ impl Scenario for LabScenario {
             shade_adapt: None,
             height_reflectance: None,
             height_wall_reflectance: None,
+            height_ground_reflectance: None,
             height_bounce_blue: None,
             exposure_speeds: None,
             ray_glow: None,

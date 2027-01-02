@@ -13877,6 +13877,8 @@ screen, kept until that is well off. A cone takes a slot; anything else six, a c
 
 **Amended 2026-12-29: step 6 meets the crowns as they are drawn, and marches finer (D-123, #473).** A survey of the tier by day against the path found the shade under the trees of the main street 1.7 times the path's, and every outdoor view 1.2 to 1.5 times at a low sun. A march that sets out from outside a crown now reads the crowns closed (their top, and their underside from the plants drawn from below, the holes their leaf cards leave filled) and takes nothing from what they stop; a plant's own leaves keep the half-open crowns below. A direction that goes the whole reach takes 24 steps, and a steep one's go to the low ones. The measures, the options and the cost are D-123's; `r.gi.heights_undersides` and `r.gi.heights_spread` off with `r.gi.heights_steps 12` give the frame as it was. The same day (#474, D-123's amendment): a wall a blocked direction met sends the sun's light on by a reflectance of its own, the village's 0.7 where the one guess is 0.3 (`r.gi.heights_wall_reflectance`; at 0.3 again with the three switches, the frame as it was).
 
+**Amended 2027-01-02: the ground sends back the sun's light by a figure of its own (D-126, #493; the owner: "B, build it").** The village's 0.45 (`Look::height_ground_reflectance`), for the sun, the moon and the street lamps on the ground and the roofs; the sky's light on any face keeps the look's 0.3. The six views' table 3.727 → 3.466 stops, the front of #491 at 0.92 to 1.11 of the path's over the three hours, the night's walls by the garden at 0.95 to 1.00 of the path's (0.69 to 0.87).
+
 **Measured 2027-01-01, and put to the owner (#493, D-126).** What a blocked direction's ground sends back is one guessed reflectance, 0.3, for two things: what the ground sends back of the sun (a paving 0.58, a lawn 0.27) and how little of the sky it sees. A figure of its own for the sun's light on the ground, 0.45, as the walls have since #474, takes the six views' table from 3.727 to 3.466 stops and the front of #491 to 0.92 to 1.10 of the path's by day, the low sun unchanged. Nothing is built (`reports/2027-01-01-ground-bounce/`).
 
 **Amended 2027-01-01: a direction whose walk runs out of cells counts as stopped (#491, D-124's correction of that day).** A house front facing trees took 1.5 times a path's sky at every hour, and stood 1.30 to 1.44 times the path's at a low sun: low under a canopy the walk goes a metre a cell, its 48 cells ran out some 40 m off, and the direction was left open to the horizon's sky. Stopped there, the front is at 0.96 to 1.07 of the path's at a low sun and the six views' table goes 3.814 → 3.727 stops. What it showed: by day what the ground sends back is short by a fifth to a third (the front 0.68 to 0.82 of the path's at noon), one guessed reflectance for a pale paving and a lawn (#493).
@@ -16669,7 +16671,31 @@ Not measured: the room's other two outdoor openings' facades (taken as this one'
 
 **For the owner:** A (a trial first), B, or C.
 
-## D-126 — Without rays what the ground sends back is one guessed reflectance for two things: a figure of its own for the sun's light 🟡 (proposed 2027-01-01, #493; D-108, D-123, D-124)
+## D-126 — Without rays what the ground sends back is one guessed reflectance for two things: a figure of its own for the sun's light, built ✅ (proposed 2027-01-01, #493; the owner 2027-01-02: "B, build it"; built that day; D-108, D-123, D-124)
+
+**Built 2027-01-02** (the owner: "B, build it").
+
+- **What is built.** The ground and the roofs a blocked direction meets send back the sun's light by a figure of their own (`HeightLightSettings::ground_reflectance`, `Look::height_ground_reflectance`, `r.gi.heights_ground_reflectance`; the village's 0.45), as a wall does since #474; the sky's light on any face keeps the look's reflectance. The key light is the moon by night, and takes the same. A look that gives no figure keeps its reflectance for both, and its frame to the bit; `r.gi.heights_ground_reflectance 0.3` gives the village's frame as it was, to the pixel, by day and by night.
+- **The street lamps' light too.** This entry said below that the lamps' light off the ground "takes the reflectance the sun's takes there": it took the look's one figure, whatever the face. It now takes the ground's figure on the ground and the roofs (a lamp shines on the paving under it as the sun does) and the look's on a wall, as before. Measured against the path at 21:00, cd/m² at one exposure:
+
+| | Before | Now | The path |
+|---|---|---|---|
+| Garden view, the low house's side wall | 0.0513 | 0.0590 | 0.0592 |
+| Garden view, the far house's wall | 0.0532 | 0.0735 | 0.0770 |
+| Garden view, a front under a lamp | 0.456 | 0.481 | 0.461 |
+| Junction view, the left house's wall | 0.0182 | 0.0236 | 0.0401 |
+| Junction view, a front under a lamp | 0.425 | 0.472 | 0.557 |
+| Junction view, the wall over a roof | 0.0113 | 0.0121 | 0.0182 |
+
+  With the sun's figure alone (the lamps as they were) the first two read 0.0534 and 0.0549: the moon's part. The walls too at their own 0.7 add 1 to 3 % and were left.
+- **By day** the build is the trial of the table below to the pixel (0 of 360 000 on the front at noon): the six views 3.727 → 3.466 stops (15:00 1.259 → 1.198, noon 1.197 → 0.994, the low sun 1.271 → 1.274), the colour's errors 1.788 → 1.833; the front of #491 at 1.10, 0.95 and 0.92 of the path's at noon (0.82, 0.71, 0.68), 1.06, 0.93 and 0.95 at 15:00, 1.11, 1.05 and 0.99 at a low sun.
+- **Cost:** none (a figure read where another was).
+- **Left:** one figure for a paving and a lawn (option A, each ground's own from a map, is the step after it if a wall over a lawn reads wrong); the junction's walls by night, still 0.6 to 0.85 of the path's.
+- **Checks:** the gate, 65 suites (a first run stopped at Clippy: the physics lab writes its look out in full, and the field was added there); every demo started on both tiers; with rays the map check at 0 on its 13 views by day and by night; without rays every view changes, as meant, by day (means 0.004 to 0.081, the house and a walk into it the most) and by night (0.0006 to 0.028), and both sets are accepted again on the laptop. Figures and pictures: `reports/2027-01-01-ground-bounce/`.
+
+---
+
+*The proposal as written on 2027-01-01:*
 
 **The question** (#493). Since #491 the sky's light on a house front is right, and by day the front is short: over a pale paving in the sun, 0.68 to 0.82 of a path tracer's at noon. What a blocked direction of the heights' march meets sends back its light once, by one guessed reflectance for every ground and roof (`hit_light` in `height_light.slang`; the village's 0.3). Raised to 0.35 it mends noon and undoes the low sun (the six views' table 3.731 stops for 3.727). Nothing is built: this entry is the measure and the choice.
 

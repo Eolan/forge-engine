@@ -3441,6 +3441,17 @@ sun's views at 1.00 to 1.09, and the six views' errors go 3.81 → 3.73 stops (t
 1.27, 15:00 1.26, noon 1.17 → 1.20). By day the same front is 0.68 to 0.82 of the path's at
 noon: what the ground sends back is one guessed reflectance, short over a pale paving (#493).
 
+**What the ground sends back (D-126, #493, 2027-01-02).** One guessed reflectance, 0.3, stood
+for two things: what the ground sends back of the light on it (the village's paving 0.58, its
+lawn 0.27, its roofs 0.37) and how little of the sky it sees. Raised, it mended noon and broke
+the low sun. The ground and the roofs now send back the light that shines on them, the sun's,
+the moon's and the street lamps', by a figure of their own, 0.45
+(`r.gi.heights_ground_reflectance`), and the sky's light by the 0.3 as before. That front is at
+0.92 to 1.10 of the path's at noon and 15:00 and 0.99 to 1.11 at a low sun; the six views'
+errors go 3.73 → 3.47 stops (noon 1.20 → 0.99, 15:00 1.26 → 1.20, the low sun as it was); by
+night the walls no lamp reaches by the garden are at 0.95 to 1.00 of the path's (0.69 to 0.87).
+No cost.
+
 ![A house front and the main street at a low sun without rays: before, with the walk, and the path-traced reference](images/city-plan-village-low-sun-walk.png)
 
 **The shade's colour by the bounce's own (#480, 2026-12-30).** The street cubes' colour was the
