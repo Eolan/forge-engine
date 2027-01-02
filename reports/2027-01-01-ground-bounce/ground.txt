@@ -146,3 +146,4 @@ trials).
       - A layout test for the pass's record (the new figure after the bounce's colour).
 
 Files added: lamps493.py (the lamps' trial by night).
+night-walls.png: the garden and the junction at 21:00 without rays, before, now, and the path.
